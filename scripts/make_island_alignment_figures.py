@@ -27,6 +27,12 @@ Subcommands (outputs in OUTDIR; all sized for a 12.5 x 6 in slide):
              measured from imagery and as predicted from its RPC and metadata.
   model3d    a self-contained interactive 3-D page of the same geometry at three
              scales (orbit, island, one tree crown) for a handful of scenes.
+  topo       the form of the elevation term: why it is linear in height, the model, and
+             its size on the example scene.
+  demsample  where the elevation model is read (the output pixel, not the scene's
+             position) and the error that leaves.
+  demshift   whether an offset of the elevation model can be inferred: the residual
+             of model R with the elevation model shifted.
   all        everything.
 
 Typical usage:
@@ -1048,11 +1054,437 @@ def model3d(outdir):
     click.echo(f'wrote {out} ({out.stat().st_size / 1e3:.0f} kB, {len(scenes)} scenes)')
 
 
+# --------------------------------------------------------------------------- topography correction
+
+def elevation_profile(x):
+    """A stylized plateau-and-shore terrain profile (m) for the schematics."""
+    return 25 + 135 * np.exp(-((x - 1.9) / 0.9) ** 4) + 12 * np.sin(3 * x)
+
+
+@cli.command()
+@out_option
+@click.option('--scene', default=None)
+def topo(outdir, scene):
+    """The mathematical form of the elevation term, its origin and its size on one scene."""
+    scene = scene or example_scene()
+    t, k, row = scene_field(scene)
+    elev, land, hs = terrain()
+    fig = plt.figure(figsize=(W, 7.4))
+    # (a) why the term is linear in height: two lines of sight that agree at one height
+    ax = fig.add_axes([0.05, 0.56, 0.40, 0.37])
+    x = np.linspace(0, 3.8, 400)
+    z = elevation_profile(x)
+    ax.fill_between(x, 0, z, color='#d9c9a3', lw=0)
+    ax.plot(x, z, color='#8c564b', lw=1.2)
+    ax.axhline(ic.HREF, color='0.5', lw=0.8, ls=':')
+    ax.text(3.78, ic.HREF + 3, r'$h_\mathrm{ref}$ = 100 m', ha='right', va='bottom', fontsize=FS_S, color='0.35')
+    xp = 2.25
+    hp = elevation_profile(xp)
+    h0 = 40.0                                  # height at which the two lines of sight meet
+    tan_true, tan_rpc = 0.0045, 0.0085         # horizontal km per m of height, exaggerated
+    for tn, col, ls, name in ((tan_true, '0.15', '-', 'true line of sight'),
+                              (tan_rpc, '#d62728', '--', 'line of sight in the RPC')):
+        xa = xp - (hp - h0) * tan_true          # both lines pass through the same image pixel at h0
+        zz = np.array([h0 - 15, 205])
+        ax.plot(xa + (zz - h0) * tn, zz, color=col, ls=ls, lw=1.5, label=name)
+    xr = xp - (hp - h0) * tan_true + (hp - h0) * tan_rpc
+    ax.plot([xp], [hp], 'o', color='0.15', ms=5, zorder=5)
+    ax.plot([xr], [hp], 'o', mfc='white', mec='#d62728', ms=5, zorder=5)
+    ax.annotate('', xy=(xr, hp + 9), xytext=(xp, hp + 9),
+                arrowprops=dict(arrowstyle='<->', color='k', lw=1, shrinkA=0, shrinkB=0))
+    ax.text(xr + 0.12, hp + 9, r'$\Delta = t\,(h-h_0)$', ha='left', va='center', fontsize=FS)
+    ax.annotate(r'$h_0$', xy=(xp - (hp - h0) * tan_true, h0), xytext=(0.55, h0 - 4), fontsize=FS, va='center',
+                arrowprops=dict(arrowstyle='-', color='0.5', lw=0.6))
+    ax.text(xp - 0.42, hp - 4, 'ground point\nat height h', ha='right', va='top', fontsize=FS_S)
+    ax.text(xr + 0.04, hp - 6, 'where the\northo puts it', ha='left', va='top', fontsize=FS_S, color='#d62728')
+    ax.set_xlim(0, 3.8)
+    ax.set_ylim(0, 205)
+    ax.set_xlabel('distance along the view azimuth (km)', fontsize=FS)
+    ax.set_ylabel('height above sea level (m)', fontsize=FS)
+    ax.tick_params(labelsize=FS_S)
+    ax.legend(fontsize=FS_S, frameon=False, loc='upper left')
+    ax.set_title('(a) A line-of-sight error displaces by height', fontsize=FS_T, loc='left')
+    # (b) the model
+    ax = fig.add_axes([0.50, 0.54, 0.49, 0.40])
+    ax.axis('off')
+    ax.set_title('(b) The correction', fontsize=FS_T, loc='left')
+    lines = [
+        (0.93, r'$\mathbf{d}(\mathbf{p}) \;=\; \mathbf{a}_0 + \mathbf{A}\,\mathbf{p}'
+               r' \;+\; \mathbf{k}\,\left(h(\mathbf{p}) - 100\ \mathrm{m}\right)$', 15, 'k'),
+        (0.78, r'$\mathrm{corrected}(\mathbf{p}) \;=\; \mathrm{scene}\left(\mathbf{p} + \mathbf{d}(\mathbf{p})\right)$',
+         13, 'k'),
+        (0.62, r'$\mathbf{p}$: a 3 m pixel of the output grid (the master scene; the drone mosaic for Ra)', FS, '0.2'),
+        (0.53, r'$h(\mathbf{p})$: GLO-30 elevation read at $\mathbf{p}$ on the same grid, not at $\mathbf{p}+\mathbf{d}$',
+         FS, '0.2'),
+        (0.44, r'$\mathbf{a}_0 + \mathbf{A}\,\mathbf{p}$: affine, 6 parameters fitted per scene to the 192 m tiles',
+         FS, '0.2'),
+        (0.35, r'$\mathbf{k} = \mathbf{t}_\mathrm{scene} - \mathbf{t}_\mathrm{master}$: RPC tilt (RPC line of sight minus',
+         FS, '0.2'),
+        (0.28, r'      the reported one, m per 100 m), fixed; fitted with the affine where there is no RPC', FS, '0.2'),
+        (0.17, r'Ra adds the master’s own $\mathbf{a}_0, \mathbf{A}$ against the drone mosaic and $\mathbf{t}_\mathrm{master}$',
+         FS, '0.2'),
+        (0.06, f'This scene: k = {k["n"]:+.1f} m north, {k["e"]:+.1f} m east per 100 m '
+               f'({"RPC" if row.elev_source == "rpc" else "fitted"}); the island spans 25–190 m', FS, '#1b9e77'),
+    ]
+    for y, txt, fs, col in lines:
+        ax.text(0.02, y, txt, fontsize=fs, color=col, transform=ax.transAxes, va='center')
+    # (c) the elevation term as applied, per pixel
+    ax = fig.add_axes([0.01, 0.03, 0.40, 0.44])
+    kv = np.array([k['e'], k['n']]) / 100                    # m east, north per m of height
+    term = np.where(land, np.hypot(*kv) * (elev - ic.HREF), np.nan)
+    lim = np.nanmax(np.abs(term))
+    island_axes(ax, hs, vmin=-0.3, vmax=1.3)
+    im = ax.imshow(term, extent=ic.extent(), cmap='RdBu_r', vmin=-lim, vmax=lim, alpha=0.8)
+    ic.add_scalebar(ax, 1000, '1 km', loc=(0.72, 0.06), fontsize=FS_S, color='k')
+    u = kv / np.hypot(*kv)
+    l, b, r_, top = ic.ISLAND_BOUNDS
+    x0, y0 = l + 900, b + 900
+    ax.annotate('', xy=(x0 + 600 * u[0], y0 + 600 * u[1]), xytext=(x0, y0),
+                arrowprops=dict(arrowstyle='->', color='k', lw=1.6))
+    ax.text(x0, y0 - 120, 'direction of k', fontsize=FS_S, ha='center', va='top')
+    cax = fig.add_axes([0.385, 0.08, 0.010, 0.30])
+    cb = fig.colorbar(im, cax=cax)
+    cb.set_label('displacement along k (m)', fontsize=FS_S)
+    cb.ax.tick_params(labelsize=FS_S - 1)
+    ax.set_title('(c) Elevation term of this scene, per pixel', fontsize=FS_T, loc='left')
+    # (d) the measured displacement after the affine, against elevation
+    ax = fig.add_axes([0.53, 0.09, 0.45, 0.38])
+    xs = np.array([20, 195])
+    for comp, col, name in (('n', '#d62728', 'north'), ('e', '#1f77b4', 'east')):
+        m = t[f'elev_{comp}'] + t[f'res_{comp}']
+        off = np.median(k[comp] * (t.h - ic.HREF) / 100)
+        ax.scatter(t.h, m, s=3, color=col, alpha=0.3, lw=0)
+        ax.plot(xs, k[comp] * (xs - ic.HREF) / 100 - off, color=col, lw=1.8,
+                label=f'{name}: k = {k[comp]:+.1f} m per 100 m')
+    ax.axvline(ic.HREF, color='0.6', lw=0.6, ls=':')
+    ax.axhline(0, color='0.6', lw=0.6)
+    ax.set_xlim(xs)
+    ax.set_xlabel('mean GLO-30 elevation of the tile (m)', fontsize=FS)
+    ax.set_ylabel('tile displacement minus affine (m)', fontsize=FS)
+    ax.tick_params(labelsize=FS_S)
+    ax.legend(fontsize=FS_S, frameon=False, loc='upper left')
+    ax.set_title('(d) The term on the measured tiles', fontsize=FS_T, loc='left')
+    fig.suptitle(f'PlanetScope {scene_title(scene, row)}', fontsize=FS, y=0.995, color='0.3')
+    save(fig, outdir, 'island_topo_model', f"""
+        Form of the topography correction applied to every PlanetScope scene of Barro Colorado Island. (a) Why
+        the correction is linear in terrain height: a schematic, with the angles exaggerated, of the true line of
+        sight (black) and the line of sight in the scene's rational polynomial coefficients (RPC; red, dashed)
+        through one image pixel. They meet at an arbitrary height h0, and a ground point at height h (black dot)
+        is placed by the orthorectification at the open dot, displaced along the view azimuth by
+        t(h - h0), where t is the RPC tilt (the difference of the tangents of the two view angles, m of
+        displacement per 100 m of height). (b) The model: the content at output pixel p is taken from the scene at p + d(p), where d is an
+        affine function of map position plus k (h(p) - 100 m), with h the Copernicus GLO-30 elevation
+        (bilinearly resampled to the 3 m grid) read at p. k is the tilt of the scene minus that of the master
+        scene {ic.MASTER}; t h0 and the other constants go into the affine. (c) The elevation term of one scene
+        ({scene}) at every land pixel, as displacement in m along the direction of its k (arrow), over a
+        hillshade of the same elevation model. (d) North (red) and east (blue) displacement of that scene's
+        192 m matching tiles relative to the master, with the fitted affine part and the median removed, against
+        each tile's mean elevation; the lines have the slope of k, which is not fitted to these points but taken
+        from the RPC.""")
+
+
+def coef_of(row, prefix=CP):
+    return np.array([[row[f'{prefix}_{k}_{a}'] for k in ('c0', 'cr', 'cc', 'ch')] for a in ('y', 'x')])
+
+
+@cli.command()
+@out_option
+def demsample(outdir):
+    """Where the DEM is read: at the output pixel, so the scene's offset never enters it."""
+    from scipy import ndimage
+    elev, land, hs = terrain()
+    sm = models_table()
+    cm = ic.master_anchor(kind='R')
+    step = 3
+    Y, X = np.mgrid[0:elev.shape[0]:step, 0:elev.shape[1]:step].astype(float)
+    sel = land[::step, ::step]
+    Yl, Xl = Y[sel], X[sel]
+    hl = elev[::step, ::step][sel] - ic.HREF
+    dmy = cm[0, 0] + cm[0, 1] * Yl + cm[0, 2] * Xl + cm[0, 3] * hl   # master against the ground
+    dmx = cm[1, 0] + cm[1, 1] * Yl + cm[1, 2] * Xl + cm[1, 3] * hl
+    hm = ndimage.map_coordinates(elev, [Yl - dmy, Xl - dmx], order=1, mode='nearest') - ic.HREF
+    rows = []
+    for s, r in sm.iterrows():
+        c = coef_of(r)
+        kk = RES * np.hypot(c[0, 3], c[1, 3])
+        dy = c[0, 0] + c[0, 1] * Yl + c[0, 2] * Xl + c[0, 3] * hl + dmy
+        dx = c[1, 0] + c[1, 1] * Yl + c[1, 2] * Xl + c[1, 3] * hl + dmx
+        hs_ = ndimage.map_coordinates(elev, [Yl + dy, Xl + dx], order=1, mode='nearest') - ic.HREF
+        e_used = kk * np.abs(hm - hl)       # tiles are fitted on the master grid, which shows the ground at p - d_m
+        e_naive = kk * np.abs(hs_ - hl)     # if h were read where the scene shows the point
+        rows.append(dict(scene_id=s, k_m100=kk * 100, shift_m=RES * np.hypot(np.median(dy), np.median(dx)),
+                         used_med=np.median(e_used), used_p99=np.percentile(e_used, 99),
+                         naive_med=np.median(e_naive), naive_p99=np.percentile(e_naive, 99)))
+    df = pd.DataFrame(rows).set_index('scene_id')
+    df.to_csv(dg.DIAG / 'dem_lookup_error.csv')
+    big = df.shift_m.idxmax()
+    fig = plt.figure(figsize=(W, 4.9))
+    # (a) the order of operations
+    ax = fig.add_axes([0.0, 0.03, 0.32, 0.86])
+    ax.axis('off')
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.set_title('(a) Order of the lookup', fontsize=FS_T, loc='left', x=0.05)
+    boxes = [(0.90, 'output pixel p\n(ground / master grid)'), (0.67, 'h(p): GLO-30 on the same grid'),
+             (0.44, 'd(p) = a0 + A p + k (h(p) − 100 m)'), (0.21, 'value = scene(p + d(p))')]
+    for y, txt in boxes:
+        ax.text(0.5, y, txt, ha='center', va='center', fontsize=FS,
+                bbox=dict(boxstyle='round,pad=0.45', fc='#eef5f1', ec=C_AFTER, lw=1))
+    for (y1, _), (y2, _) in zip(boxes[:-1], boxes[1:]):
+        ax.annotate('', xy=(0.5, y2 + 0.07), xytext=(0.5, y1 - 0.07),
+                    arrowprops=dict(arrowstyle='->', color='0.3', lw=1.2))
+    ax.text(0.5, 0.03, 'The scene’s offset (global shift up to\n'
+            f'{df.shift_m.max():.0f} m) is the output, never an input of h.', ha='center', va='bottom',
+            fontsize=FS_S, color='0.3')
+    # (b) the error, per scene
+    ax = fig.add_axes([0.37, 0.15, 0.28, 0.72])
+    bins = np.logspace(-3, 1.5, 46)
+    ax.hist(df.used_p99.clip(1e-3), bins=bins, color=C_AFTER, alpha=0.85,
+            label=f'h read at p, as done\n(median {df.used_p99.median():.2f} m)')
+    ax.hist(df.naive_p99.clip(1e-3), bins=bins, color=C_BEFORE, alpha=0.85,
+            label=f'h read at p + d instead\n(median {df.naive_p99.median():.2f} m)')
+    ax.set_xscale('log')
+    ax.set_xticks([0.001, 0.01, 0.1, 1, 10])
+    ax.set_xticklabels(['0.001', '0.01', '0.1', '1', '10'])
+    ax.set_xlabel('99th percentile of the error per scene (m)', fontsize=FS)
+    ax.set_ylabel('scenes', fontsize=FS)
+    ax.tick_params(labelsize=FS_S)
+    ax.legend(fontsize=FS_S, frameon=False, loc='upper left')
+    ax.set_ylim(0, ax.get_ylim()[1] * 1.3)
+    ax.set_title('(b) Error from the elevation lookup', fontsize=FS_T, loc='left')
+    # (c) the scene with the largest offset: what reading h at p + d would do
+    ax = fig.add_axes([0.665, 0.03, 0.29, 0.82])
+    r = sm.loc[big]
+    c = coef_of(r)
+    kk = RES * np.hypot(c[0, 3], c[1, 3])
+    Y, X = np.mgrid[0:elev.shape[0], 0:elev.shape[1]].astype(float)
+    h = elev - ic.HREF
+    dy = (c[0, 0] + cm[0, 0]) + (c[0, 1] + cm[0, 1]) * Y + (c[0, 2] + cm[0, 2]) * X + (c[0, 3] + cm[0, 3]) * h
+    dx = (c[1, 0] + cm[1, 0]) + (c[1, 1] + cm[1, 1]) * Y + (c[1, 2] + cm[1, 2]) * X + (c[1, 3] + cm[1, 3]) * h
+    err = kk * np.abs(ndimage.map_coordinates(elev, [Y + dy, X + dx], order=1, mode='nearest') - elev)
+    island_axes(ax, hs, vmin=-0.3, vmax=1.3)
+    im = ax.imshow(np.where(land, err, np.nan), extent=ic.extent(), cmap='magma_r', vmin=0,
+                   vmax=np.nanpercentile(np.where(land, err, np.nan), 99), alpha=0.85)
+    cax = fig.add_axes([0.962, 0.30, 0.010, 0.40])
+    cb = fig.colorbar(im, cax=cax)
+    cax.set_title('m', fontsize=FS_S, pad=3)
+    cb.ax.tick_params(labelsize=FS_S - 1)
+    ax.set_title(f'(c) h at p + d: {pd.Timestamp(r.acquired):%d %b %Y}', fontsize=FS_T, loc='left')
+    save(fig, outdir, 'island_topo_dem_sampling', f"""
+        How the elevation model is aligned with a PlanetScope scene that is offset to begin with. (a) The
+        correction is an inverse mapping: for each 3 m pixel p of the output grid the Copernicus GLO-30 elevation
+        h is read at p on the same grid, the displacement d(p) is computed from it, and the scene is resampled at
+        p + d(p). Since d(p) is the displacement of the ground point at p, its elevation is h(p): reading h at
+        p is exact on the ground (drone) grid, and the scene's own offset is solved for, never used to look up
+        h. (b) Per scene, the 99th
+        percentile over land pixels (every third pixel in each direction) of the displacement error |k| |h(q) - h(p)| for
+        {len(df)} scenes, where k is the scene's elevation term relative to the master scene {ic.MASTER}. Green: the
+        error that remains, because the master's grid, on which the tiles are fitted, is itself off the ground
+        (as given by the 2024-10-14 drone orthomosaic) by its own affine and elevation terms, so q is where the
+        master shows the point. Orange: the error if h were instead read where the scene shows the point,
+        q = p + d. (c) The orange error at every land pixel for the scene with the largest
+        offset ({big}, {df.loc[big, 'shift_m']:.0f} m, k = {df.loc[big, 'k_m100']:.1f} m per 100 m), over a hillshade
+        of the elevation model.""")
+    click.echo(df[['used_med', 'used_p99', 'naive_med', 'naive_p99']].describe().round(3).to_string())
+
+
+DEM_SHIFTS = np.arange(-30, 31, 3.0)  # m, east and north
+
+
+def tile_means(elev):
+    """Mean of `elev` over every tile of the lattice (as ic.tile_elevation)."""
+    rows, cols = ic.tile_lattice()
+    S = np.pad(elev, ((1, 0), (1, 0))).cumsum(0).cumsum(1)
+    T = ic.TILE
+    r, c = rows[:, None], cols[None, :]
+    return (S[r + T, c + T] - S[r, c + T] - S[r + T, c] + S[r, c]) / T ** 2
+
+
+def shifted_tile_elevations():
+    """{(de, dn): tile mean elevation grid} with the DEM read at p + (de, dn) m."""
+    from scipy import ndimage
+    elev = ic.dem_arrays()[0].astype(float)
+    out = {}
+    for de in DEM_SHIFTS:
+        for dn in DEM_SHIFTS:
+            e = ndimage.shift(elev, (dn / RES, -de / RES), order=1, mode='nearest')
+            out[de, dn] = tile_means(e)
+    return out
+
+
+def shift_scan(tiles, tilts, grids, label):
+    """RMS tile residual of model R (k fixed, affine fitted) per scene and DEM shift.
+    `tiles`: red-band tiles with scene_id, row, col, dy_px, dx_px; `tilts`: scene_id ->
+    (dy, dx) px per m."""
+    rows_, cols_ = ic.tile_lattice()
+    shape = ic.grid_shape()
+    out = []
+    for s, d in tiles.groupby('scene_id'):
+        if s not in tilts or len(d) < ic.R_MIN_AFFINE:
+            continue
+        ri, ci = ic.lattice_index(d)
+        dy, dx = d.dy_px.values.astype(float), d.dx_px.values.astype(float)
+        bad = ic.neighbor_outliers(ri, ci, dy, dx, shape)
+        ri, ci, dy, dx = ri[~bad], ci[~bad], dy[~bad], dx[~bad]
+        k = np.asarray(tilts[s])
+        X3 = np.stack([np.ones(len(dy)), rows_[ri] + ic.TILE / 2, cols_[ci] + ic.TILE / 2], axis=1)
+        h0 = grids[0.0, 0.0][ri, ci] - ic.HREF
+        _, keep = ic.fit_linear(X3, dy - k[0] * h0, dx - k[1] * h0)
+        Xk = X3[keep]
+        for (de, dn), g in grids.items():
+            h = g[ri, ci][keep] - ic.HREF
+            ey, ex = dy[keep] - k[0] * h, dx[keep] - k[1] * h
+            ry = ey - Xk @ np.linalg.lstsq(Xk, ey, rcond=None)[0]
+            rx = ex - Xk @ np.linalg.lstsq(Xk, ex, rcond=None)[0]
+            out.append(dict(set=label, scene_id=s, de=de, dn=dn, n=int(keep.sum()),
+                            k_m100=RES * 100 * np.hypot(*k), sse=float(RES ** 2 * (ry ** 2 + rx ** 2).sum())))
+    return pd.DataFrame(out)
+
+
+def pooled_minimum(df):
+    """Pooled residual surface (change in the RMS tile residual over all scenes from no
+    shift, cm) and its minimum refined with a quadratic fit around the grid minimum."""
+    g = df.groupby(['dn', 'de']).sse.sum().unstack()
+    ntot = df[(df.de == 0) & (df.dn == 0)].n.sum()
+    base = g.loc[0.0, 0.0] / ntot
+    surf = 100 * (np.sqrt(g / ntot) - np.sqrt(base))  # change in RMS tile residual, cm
+    i, j = np.unravel_index(np.argmin(surf.values), surf.shape)
+    i, j = np.clip(i, 1, surf.shape[0] - 2), np.clip(j, 1, surf.shape[1] - 2)
+    sub = surf.values[i - 1:i + 2, j - 1:j + 2]
+    Yg, Xg = np.mgrid[-1:2, -1:2]
+    A = np.stack([np.ones(9), Xg.ravel(), Yg.ravel(), Xg.ravel() ** 2, Yg.ravel() ** 2, (Xg * Yg).ravel()], 1)
+    a = np.linalg.lstsq(A, sub.ravel(), rcond=None)[0]
+    H = np.array([[2 * a[3], a[5]], [a[5], 2 * a[4]]])
+    off = -np.linalg.solve(H, a[1:3])
+    step = DEM_SHIFTS[1] - DEM_SHIFTS[0]
+    return surf, (surf.columns[j] + off[0] * step, surf.index[i] + off[1] * step)
+
+
+def per_scene_minima(df):
+    idx = df.groupby('scene_id').sse.idxmin()
+    return df.loc[idx, ['scene_id', 'de', 'dn', 'k_m100']].set_index('scene_id')
+
+
+def boot_ci(df, n=200, seed=0):
+    rng = np.random.default_rng(seed)
+    ids = df.scene_id.unique()
+    g = {s: d for s, d in df.groupby('scene_id')}
+    est = [pooled_minimum(pd.concat([g[s] for s in rng.choice(ids, len(ids))]))[1] for _ in range(n)]
+    return np.percentile(np.array(est), [2.5, 97.5], axis=0)
+
+
+@cli.command()
+@out_option
+@click.option('--n', default=60, show_default=True, help='Scenes against the master (largest RPC tilt).')
+@click.option('--rerun', is_flag=True)
+def demshift(outdir, n, rerun):
+    """Can an offset of the DEM be inferred? Residual of model R with the DEM shifted."""
+    cache = dg.DIAG / 'dem_shift_scan.csv'
+    tl = ic.load_tilts()
+    if rerun or not cache.exists():
+        grids = shifted_tile_elevations()
+        sm = models_table()
+        sm = sm[(sm.elev_source == 'rpc') & (sm.fraction_clear >= 0.9) & (sm.planar == 'affine')]
+        sm = sm.assign(k=np.hypot(sm.kr_north_m100, sm.kr_east_m100)).sort_values('k', ascending=False)
+        ids = sm.index[:n]
+        t = pd.concat([pd.read_csv(ic.RESULTS / 'tiles' / f'{s}.csv').assign(scene_id=s) for s in ids])
+        t = t[t.band == 'red']
+        rel = {s: ic.tilt_px(s) for s in ids if ic.tilt_px(s) is not None}
+        a = shift_scan(t, rel, grids, 'master')
+        d = pd.read_csv(dg.DIAG / 'drone_tiles.csv.gz')
+        d = d[(d.band == 'red') & d.global_ok]
+        absk = {s: np.array([-tl[s][1], tl[s][0]]) / (RES * 100) for s in d.scene_id.unique() if s in tl}
+        b = shift_scan(d, absk, grids, 'drone')
+        pd.concat([a, b]).to_csv(cache, index=False)
+    df = pd.read_csv(cache)
+    cm = ic.master_anchor(kind='R')
+    elev, land, hs = terrain()
+    Y, X = np.nonzero(land)
+    dmy = np.median(cm[0, 0] + cm[0, 1] * Y + cm[0, 2] * X + cm[0, 3] * (elev[Y, X] - ic.HREF))
+    dmx = np.median(cm[1, 0] + cm[1, 1] * Y + cm[1, 2] * X + cm[1, 3] * (elev[Y, X] - ic.HREF))
+    expect = (-RES * dmx, RES * dmy)    # where the master grid shows the ground: DEM best read at p - d_master
+    fig = plt.figure(figsize=(W, 4.6))
+    res = {}
+    for i, (label, title) in enumerate((('drone', 'Planet scenes against the drone mosaic'),
+                                        ('master', 'Planet scenes against the master scene'))):
+        d = df[df.set == label]
+        surf, best = pooled_minimum(d)
+        ci = boot_ci(d)
+        res[label] = (best, ci, d.scene_id.nunique(), surf)
+        ax = fig.add_axes([0.05 + i * 0.335, 0.13, 0.24, 0.72])
+        ext = (DEM_SHIFTS[0] - 1.5, DEM_SHIFTS[-1] + 1.5, DEM_SHIFTS[0] - 1.5, DEM_SHIFTS[-1] + 1.5)
+        im = ax.imshow(surf.values, origin='lower', extent=ext, cmap='viridis', vmin=surf.values.min(),
+                       vmax=np.percentile(surf.values, 95))
+        cs = ax.contour(surf.columns, surf.index, surf.values, levels=[0, 0.5, 1, 2, 4], colors='w',
+                        linewidths=0.6, alpha=0.8)
+        ax.clabel(cs, fontsize=FS_S - 1.5, fmt='%g')
+        ax.plot(0, 0, '+', color='w', ms=10, mew=1.2)
+        ax.errorbar(best[0], best[1], xerr=[[best[0] - ci[0, 0]], [ci[1, 0] - best[0]]],
+                    yerr=[[best[1] - ci[0, 1]], [ci[1, 1] - best[1]]], fmt='o', color=C_OUTLINE, mec='k', ms=6,
+                    capsize=2, lw=1, label=f'minimum ({best[0]:+.1f} E, {best[1]:+.1f} N m)')
+        if label == 'master':
+            ax.plot(*expect, 'x', color='#ff7f0e', ms=8, mew=2, label='expected from the master’s offset')
+        ax.set_xlabel('DEM read at east offset (m)', fontsize=FS)
+        ax.set_ylabel('north offset (m)', fontsize=FS)
+        ax.tick_params(labelsize=FS_S)
+        ax.legend(fontsize=FS_S - 0.5, loc='lower left', framealpha=0.8)
+        ax.set_title(f'({"ab"[i]}) {title}', fontsize=FS_T, loc='left')
+        cb = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.02)
+        cb.set_label('change in RMS tile residual (cm)', fontsize=FS_S)
+        cb.ax.tick_params(labelsize=FS_S - 1)
+    ax = fig.add_axes([0.735, 0.13, 0.25, 0.72])
+    for label, col, name in (('drone', C_AFTER, 'against drone'), ('master', C_BEFORE, 'against master')):
+        m = per_scene_minima(df[df.set == label])
+        jit = np.random.default_rng(1).uniform(-0.8, 0.8, (len(m), 2))
+        ax.scatter(m.de + jit[:, 0], m.dn + jit[:, 1], s=8 + m.k_m100, color=col, alpha=0.6, lw=0,
+                   label=f'{name} ({len(m)} scenes)')
+    ax.axhline(0, color='0.6', lw=0.6)
+    ax.axvline(0, color='0.6', lw=0.6)
+    ax.set_xlim(DEM_SHIFTS[0] - 2, DEM_SHIFTS[-1] + 2)
+    ax.set_ylim(DEM_SHIFTS[0] - 2, DEM_SHIFTS[-1] + 2)
+    ax.set_aspect('equal')
+    ax.set_xlabel('east offset (m)', fontsize=FS)
+    ax.set_ylabel('north offset (m)', fontsize=FS)
+    ax.tick_params(labelsize=FS_S)
+    ax.legend(fontsize=FS_S, frameon=False, loc='upper left')
+    ax.set_title('(c) Minimum of each scene', fontsize=FS_T, loc='left')
+    (bd, cd, nd, sd), (bm, cmm, nm, smm) = res['drone'], res['master']
+    sd0, sm0 = (np.sqrt(d0.sse.sum() / d0.n.sum()) for d0 in
+                (df[(df.set == lb) & (df.de == 0) & (df.dn == 0)] for lb in ('drone', 'master')))
+    save(fig, outdir, 'island_topo_dem_offset', f"""
+        Test of whether the Copernicus GLO-30 elevation model is offset from the imagery, by refitting the
+        correction with the elevation model read at a shifted position p + (east, north) for shifts of -30 to
+        +30 m in 3 m steps. For each shift, scene and set of 192 m red-band matching tiles, the elevation term
+        k (h - 100 m) is held at the value given by the scene's rational polynomial coefficients (RPC), the affine
+        part is refitted by least squares on the tiles kept at zero shift, and the summed squared residual is
+        recorded. (a) The pooled residual surface (color and white contours, change in the root-mean-square tile
+        residual over all scenes from its value at zero shift, {sd0:.2f} m, in cm) for {nd} PlanetScope scenes matched to the 2024-10-14 whole-island drone
+        orthomosaic, with the elevation term the scene's whole RPC tilt; the yellow dot is the minimum, from a
+        quadratic fit around the lowest grid cell, with the 95 % interval from 200 bootstrap resamples of
+        scenes, and the cross marks zero shift. (b) The same for the {nm} scenes with the largest RPC tilt
+        (relative to the master, at least 90 % clear) matched to the master scene {ic.MASTER}, whose grid is
+        off the ground by the master's own offset (RMS residual at zero shift {sm0:.2f} m); the orange cross is the shift expected from that offset
+        alone if the elevation model matched the drone mosaic. (c) The minimum of each scene separately (green against the drone
+        mosaic, orange against the master; marker size grows with the tilt), jittered by up to 0.8 m. Shifting the
+        elevation model by 30 m raises the RMS residual by only {sd.loc[[-30.0, 30.0], [-30.0, 30.0]].values.mean():.1f}
+        cm (drone) and {smm.loc[[-30.0, 30.0], [-30.0, 30.0]].values.mean():.1f} cm (master), and the best shift
+        lowers it by under 0.1 cm, so an offset of the elevation model of a few tens of meters cannot be inferred
+        from the tiles and none is applied.""")
+    for label, (b, c, nn, _) in res.items():
+        click.echo(f'{label}: RMS change at the minimum {res[label][3].values.min():+.2f} cm, at 9 m '
+                   f'{res[label][3].loc[[-9.0, 9.0], [-9.0, 9.0]].values.mean():+.2f} cm, at 30 m '
+                   f'{res[label][3].loc[[-30.0, 30.0], [-30.0, 30.0]].values.mean():+.2f} cm')
+        click.echo(f'{label}: {nn} scenes, DEM offset minimum {b[0]:+.1f} E, {b[1]:+.1f} N m '
+                   f'(95% {c[0, 0]:+.1f}..{c[1, 0]:+.1f} E, {c[0, 1]:+.1f}..{c[1, 1]:+.1f} N)')
+    click.echo(f'expected for the master set from the master offset: {expect[0]:+.1f} E, {expect[1]:+.1f} N m')
+
+
 @cli.command(name='all')
 @out_option
 @click.pass_context
 def all_(ctx, outdir):
-    for cmd in (problem, diagnosis, steps, method, result, compare, geometry, tilt, rpcmap, model3d):
+    for cmd in (problem, diagnosis, steps, method, result, compare, geometry, tilt, rpcmap, model3d, topo,
+                    demsample, demshift):
         ctx.invoke(cmd, outdir=outdir)
 
 

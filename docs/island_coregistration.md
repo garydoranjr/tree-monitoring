@@ -556,6 +556,22 @@ after translation and after the local warp.
 
 - The elevation in H is the Copernicus GLO-30 surface model resampled from 30 m; it
   does not resolve individual crowns or gaps, and the term is fitted to 192 m tiles.
+- The elevation is read at the output pixel p, never at the scene's displaced position
+  p + d: the correction is an inverse mapping, and d(p) is the displacement of the
+  ground point at p, whose height is h(p). The scene's initial offset (global shifts
+  up to 84 m) is solved for in the affine and is not an input of h. The tiles are
+  fitted on the master grid, which is itself off the ground by the master's offset, so
+  h is read about 7 m from where the master shows the point. That costs a median of
+  0.19 m at the 99th percentile of land pixels per scene (718 scenes;
+  `make_island_alignment_figures.py demsample`, `diagnose/dem_lookup_error.csv`). Reading
+  h at p + d instead would cost 0.21 m (up to 9 m).
+- No offset of GLO-30 relative to the imagery is estimated or applied. Refitting
+  model R with the DEM read at shifts of ±30 m (3 m steps; `demshift`,
+  `diagnose/dem_shift_scan.csv`) changes the RMS tile residual by under 0.1 cm at its
+  minimum and by only 0.8 cm (27 scenes against the drone) or 3.9 cm (60 scenes against
+  the master) at 30 m. The tiles therefore do not constrain a DEM offset of a few tens
+  of meters. The pooled minima (−6, −14 m against the drone; +3.5, −5 m against the
+  master) have wide bootstrap intervals and scatter widely scene by scene.
 - The anchor rests on one drone mosaic (2024-10-14) and on 53 scenes; its affine
   terms are known to about 0.5–1.1 m across the island (MAD over scenes) and its
   elevation term to about 0.3 m per 100 m. Against the drone a common local field
@@ -578,6 +594,14 @@ after translation and after the local warp.
   counts per instrument are in `scene_models.csv`.
 - Thin peninsulas and partial strips have few 90 %-valid tiles, so the local field
   falls back to the affine there.
+
+## Topography-correction figures (`figs/20261201_updates/`)
+
+`make_island_alignment_figures.py topo | demsample | demshift`:
+- `island_topo_model`: why the term is linear in height, the model, and the term on
+  the example scene.
+- `island_topo_dem_sampling`: where h is read and the error that leaves.
+- `island_topo_dem_offset`: the residual with the DEM shifted.
 
 ## Figures and videos (`figs/20261110_updates/`)
 
