@@ -13,6 +13,8 @@ early in other years.
                the number of crowns averaged
   scales-html  interactive version of the species correlation heatmap: each
                cell shows the scatter plot and the time series behind it
+  examples     the per-flight series behind the species and crown
+               correlations, for example species and crowns
   repeat       peak date of flowering and of leaf loss per tree and season,
                and its repeatability between years
 
@@ -422,6 +424,79 @@ def plot_crown_factors(c, outdir):
     axes[0].set_ylabel('Pearson correlation of Planet with\ndrone, per crown (median, quartiles)')
     axes[0].set_ylim(-0.42, 1)
     save(fig, outdir, 'scale_corr_crown_factors')
+    return pd.DataFrame(rows)
+
+
+# ------------------------------------------------------- series examples
+
+# The twelve species of the seasonal-cycle figure of the 2026-11-17 update.
+EXAMPLE_SPECIES = ['Dipteryx oleifera', 'Zanthoxylum ekmanii', 'Jacaranda copaia',
+                   'Quararibea stenophylla', 'Cavanillesia platanifolia',
+                   'Hura crepitans', 'Tabebuia rosea', 'Ceiba pentandra',
+                   'Platypodium elegans', 'Cordia alliodora', 'Tachigali panamensis',
+                   'Handroanthus guayacan']
+CROWN_SPECIES = ['Jacaranda copaia', 'Quararibea stenophylla', 'Dipteryx oleifera',
+                 'Handroanthus guayacan']
+
+
+def _series_panel(ax, t, title):
+    """Drone event probability and Planet score of one unit, flight by flight,
+    with their Pearson correlation in the title."""
+    t = t.sort_values('flight')
+    r = _corr(t['p_event'].values, t['score'].values, 'pearson')
+    ax.plot(t['flight'], t['p_event'], color=INK, lw=1, marker='o', ms=2.2)
+    ax.plot(t['flight'], t['score'], color=C_PLANET, lw=1, marker='o', ms=2.2)
+    ax.set_ylim(0, max(0.05, 1.08 * np.nanmax(t[['p_event', 'score']].values)))
+    ax.set_title(f'{title}\nr = {r:.2f} over {len(t)} flights', fontsize=8.5, loc='left')
+    style(ax)
+    return r
+
+
+def _series_legend(fig):
+    fig.legend(handles=[
+        plt.Line2D([], [], color=INK, marker='o', ms=3, label='drone probability of either event'),
+        plt.Line2D([], [], color=C_PLANET, marker='o', ms=3, label='Planet score')],
+        loc='upper center', ncol=2, frameon=False, fontsize=9)
+
+
+def plot_species_examples(pairs, outdir):
+    means = unit_means(pairs)
+    n = pairs.groupby('species')['tag'].nunique()
+    fig, axes = plt.subplots(3, 4, figsize=(14, 8.4), sharex=True, layout='constrained')
+    rows = []
+    for ax, sp in zip(axes.ravel(), EXAMPLE_SPECIES):
+        r = _series_panel(ax, means[means['species'] == sp],
+                          f'$\\it{{{sp.replace(" ", "~")}}}$ ({n[sp]} crowns)')
+        rows.append({'species': sp, 'n_crowns': int(n[sp]), 'r_event': r})
+    _series_legend(fig)
+    fig.get_layout_engine().set(rect=(0, 0, 1, 0.96))
+    fig.supylabel('mean over the crowns seen at the flight')
+    t0, t1 = pairs['flight'].min(), pairs['flight'].max()
+    fig.supxlabel(f'drone flight ({t0:%Y-%m} to {t1:%Y-%m})')
+    save(fig, outdir, 'species_corr_examples')
+    return pd.DataFrame(rows)
+
+
+def plot_crown_examples(pairs, crowns, outdir):
+    fig, axes = plt.subplots(len(CROWN_SPECIES), 3, figsize=(12, 2.4 * len(CROWN_SPECIES) + 0.8),
+                             sharex=True, layout='constrained')
+    rows = []
+    for row, sp in zip(axes, CROWN_SPECIES):
+        c = crowns[(crowns['species'] == sp) & crowns['r'].notna()].sort_values('r')
+        picks = (('highest', c.iloc[-1]), ('median', c.iloc[(len(c) - 1) // 2]),
+                 ('lowest', c.iloc[0]))
+        for ax, (which, cr) in zip(row, picks):
+            t = pairs[pairs['tag'] == cr['tag']]
+            r = _series_panel(ax, t, f'$\\it{{{short(sp).replace(" ", "~")}}}$ crown {cr["tag"]}, '
+                                     f'{cr["area_m2"]:.0f} m² ({which} of {len(c)})')
+            rows.append({'species': sp, 'which': which, 'tag': cr['tag'],
+                         'area_m2': cr['area_m2'], 'n_flights': len(t), 'r_event': r})
+    _series_legend(fig)
+    fig.get_layout_engine().set(rect=(0, 0, 1, 1 - 0.35 / fig.get_figheight()))
+    fig.supylabel('drone probability or Planet score of the crown')
+    t0, t1 = pairs['flight'].min(), pairs['flight'].max()
+    fig.supxlabel(f'drone flight ({t0:%Y-%m} to {t1:%Y-%m})')
+    save(fig, outdir, 'crown_corr_examples')
     return pd.DataFrame(rows)
 
 
@@ -1687,6 +1762,57 @@ def plot_methods(P, S, table, outdir):
     ax.legend(fontsize=8, frameon=False, loc='upper right')
     style(ax)
     save(fig, outdir, 'corr_pearson_vs_spearman')
+
+
+@cli.command()
+@click.option('--outdir', default=str(DEFAULT_OUT), show_default=True)
+@click.option('--tables', default=str(TABLES), show_default=True)
+@click.option('--source', default='mrcnn', show_default=True)
+def examples(outdir, tables, source):
+    """The series behind the species and crown correlations of `scales`."""
+    outdir = Path(outdir)
+    mat = outdir / 'materials'
+    pairs = build_tables(Path(tables), 10)['pairs'][source]
+    crowns = pd.read_csv(mat / 'corr_crowns.csv')
+    sp = plot_species_examples(pairs, outdir)
+    cr = plot_crown_examples(pairs, crowns, outdir)
+    # The panels recompute the correlations reported by `scales`.
+    ref = pd.read_csv(mat / 'corr_species_means.csv').set_index('species')['r_event']
+    assert np.allclose(sp['r_event'], ref.reindex(sp['species']).values, atol=1e-9)
+    assert np.allclose(cr['r_event'], crowns.set_index('tag').loc[cr['tag'], 'r'].values,
+                       atol=1e-9)
+    sp.to_csv(mat / 'species_corr_examples.csv', index=False)
+    cr.to_csv(mat / 'crown_corr_examples.csv', index=False)
+    t0, t1 = pairs['flight'].min(), pairs['flight'].max()
+    common = (
+        'the Planet score (blue, covered fraction of the crown under Mask R-CNN '
+        'detections, averaged over the clear scenes within 10 days of the flight; '
+        'crown at least 50% clear and at least 36 m², scene coregistered) and the '
+        'drone probability of either event, flowering and/or leaf loss (black, '
+        'uncalibrated classifier output, which sits near 0.2 when nothing happens)')
+    write_caption(outdir, 'species_corr_examples', 'examples', (
+        'The species-level series behind the Planet-drone correlation, for the twelve '
+        'species of the seasonal-cycle figure: at each drone flight, ' + common + ', '
+        'both averaged over the crowns of the species seen at the flight (flights with '
+        'at least 5 such crowns). The title gives the number of crowns of the species '
+        'matched to Planet and the Pearson correlation r of the two series over the '
+        f'flights shown, the value used for the species in `scale_corr_distribution`. '
+        f'Unlike the seasonal-cycle figure, the values are neither thresholded into '
+        f'shares nor folded onto calendar month. The series cover {pairs["flight"].nunique()} '
+        f'drone flights, {t0:%Y-%m} to {t1:%Y-%m}, and no smoothing is applied.'))
+    write_caption(outdir, 'crown_corr_examples', 'examples', (
+        'The crown-level series behind the Planet-drone correlation, for the crowns '
+        'with the highest, median and lowest correlation (columns) within each of four '
+        'species (rows): at each drone flight, ' + common + '. The title gives the crown '
+        'tag, its area, its rank among the crowns of the species with a correlation '
+        '(at least 15 paired flights and 3 drone events, and a Planet detection), and the '
+        'Pearson correlation r of the two series over the flights shown, the value used '
+        f'for the crown in `scale_corr_distribution`. The series cover drone flights '
+        f'{t0:%Y-%m} to {t1:%Y-%m}, and no smoothing is applied.'),
+        notes='The lowest crowns are mostly ones Planet barely detects: the drone sees '
+              'events but the Planet score stays near zero.')
+    click.echo(sp.round(2).to_string(index=False))
+    click.echo(cr.round(2).to_string(index=False))
 
 
 @cli.command('compare-methods')
