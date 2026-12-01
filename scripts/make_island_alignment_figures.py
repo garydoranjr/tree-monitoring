@@ -489,7 +489,9 @@ def drone_offsets():
 
 @cli.command()
 @out_option
-def result(outdir):
+@click.option('--no-fitted', is_flag=True,
+              help='Leave out the deprecated affine + fitted elevation model; writes island_align_result_rpc.')
+def result(outdir, no_fitted):
     """Residual by model, and the offset from the drone mosaic before and after."""
     fig, axes = plt.subplots(1, 2, figsize=(W, 4.4), gridspec_kw=dict(width_ratios=[1.15, 1]))
     fig.subplots_adjust(left=0.06, right=0.985, bottom=0.15, top=0.88, wspace=0.2)
@@ -497,6 +499,8 @@ def result(outdir):
     rm = pd.read_csv(ic.RESULTS / 'remeasure.csv')
     kinds = ['T', 'A', 'L', 'H', 'R']
     labels = ['translation', 'affine', 'local warp', 'affine\n+ fitted\nelevation', 'affine\n+ RPC tilt']
+    if no_fitted:
+        kinds, labels = kinds[:3] + kinds[4:], labels[:3] + labels[4:]
     med = rm.groupby('model')[['med_high_px', 'med_low_px']].median().reindex(kinds) * RES
     x = np.arange(len(kinds))
     ax.bar(x - 0.2, med.med_high_px, 0.4, color=C_HIGH, label='central plateau')
@@ -506,8 +510,8 @@ def result(outdir):
         ax.text(xi + 0.2, b - 0.05, f'{b:.1f}', ha='center', va='top', fontsize=FS_S, color='white')
     noise = RES * models_table().noise_px.median()
     ax.axhline(noise, color='k', ls='--', lw=0.9)
-    ax.set_xlim(-0.55, 4.6)
-    ax.text(4.57, noise + 0.05, 'matching noise', fontsize=FS_S, ha='right')
+    ax.set_xlim(-0.55, len(kinds) - 0.4)
+    ax.text(len(kinds) - 0.43, noise + 0.05, 'matching noise', fontsize=FS_S, ha='right')
     ax.set_xticks(x)
     ax.set_xticklabels(labels, fontsize=FS)
     ax.set_ylabel('residual misalignment (m)', fontsize=FS)
@@ -529,14 +533,14 @@ def result(outdir):
     for a in axes:
         a.tick_params(labelsize=FS_S)
         a.spines[['top', 'right']].set_visible(False)
-    save(fig, outdir, 'island_align_result', f"""
+    fitted = '' if no_fitted else ' an affine plus a fitted term proportional to elevation,'
+    save(fig, outdir, 'island_align_result_rpc' if no_fitted else 'island_align_result', f"""
         Alignment of PlanetScope scenes over Barro Colorado Island before and after the correction. Left: residual
         misalignment between each scene and the master scene {ic.MASTER} after warping the scene with each model,
         as the median over {rm.scene_id.nunique()} scenes (2020-2026, at least 80 % of the island clear) of the
         median displacement of 192 m matching tiles re-measured in the red band, for tiles on the central plateau
         (brown, mean elevation of at least 120 m) and on lower ground (green). The models are one translation per
-        scene, an affine, a local warp (affine plus a 144 m Gaussian-smoothed residual field), an affine plus a
-        fitted term proportional to elevation, and an affine plus the elevation term given by the tilt of the
+        scene, an affine, a local warp (affine plus a 144 m Gaussian-smoothed residual field),{fitted} and an affine plus the elevation term given by the tilt of the
         scene's RPC against its reported view direction (fitted where no RPC is on disk); the dashed line is the matching noise floor ({noise:.1f} m, the median
         red-versus-near-infrared disagreement of a tile's displacement divided by the square root of 2). Right:
         median distance of each scene's tiles from the 2024-10-14 whole-island drone orthomosaic (20 cm, averaged
