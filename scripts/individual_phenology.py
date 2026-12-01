@@ -1625,7 +1625,9 @@ def conclusions(M):
 
 
 def plot_methods(P, S, table, outdir):
-    fig, axes = plt.subplots(1, 3, figsize=(15.5, 5.0),
+    # constrained layout sizes each gap on its own, so the long tick labels of
+    # the third panel do not also push the first two apart
+    fig, axes = plt.subplots(1, 3, figsize=(15.5, 5.0), layout='constrained',
                              gridspec_kw={'width_ratios': [1, 1, 0.72]})
     ax = axes[0]
     for ty in ('event', 'decid', 'flower'):
@@ -1684,7 +1686,6 @@ def plot_methods(P, S, table, outdir):
     ax.set_title('headline numbers', fontsize=10, loc='left')
     ax.legend(fontsize=8, frameon=False, loc='upper right')
     style(ax)
-    fig.tight_layout()
     save(fig, outdir, 'corr_pearson_vs_spearman')
 
 
