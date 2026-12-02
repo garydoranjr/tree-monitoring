@@ -36,6 +36,7 @@ Commands (each takes the site name):
   summary    tables of all of the above (summary.log, summary.csv).
   video      Planet's ortho as delivered beside the corrected product, scene by scene, around
              each named place of the site.
+  overview   the same for the whole site in one frame, reduced, with the named places marked.
 """
 import functools
 import json
@@ -915,6 +916,87 @@ def video(name, outdir, size, zoom, fps):
                f"the site center (shift in meters and elevation term in meters per 100 m of height).")
         path.with_name(path.stem + '_caption.md').write_text(
             f'# {path.name}\n\n{cap}\n\nMade by `python scripts/rpc_site.py video {name}`.\n')
+
+
+@cli.command()
+@site_arg
+@click.option('--outdir', type=click.Path(path_type=Path), default=util.data_root() / 'figs' / '20261201_updates',
+              show_default=True)
+@click.option('--reduce', default=8, show_default=True, help='Grid px averaged into one video px.')
+@click.option('--fps', default=3, show_default=True)
+def overview(name, outdir, reduce, fps):
+    """Planet's ortho as delivered (left) and the corrected product (right) over the whole site,
+    true color, one frame per scene in order of acquisition."""
+    from PIL import Image, ImageDraw, ImageFont
+    from rasterio.enums import Resampling
+    from rasterio.vrt import WarpedVRT
+    st = site(name)
+    outdir.mkdir(parents=True, exist_ok=True)
+    try:
+        font = ImageFont.truetype('/System/Library/Fonts/Helvetica.ttc', 20)
+        small = ImageFont.truetype('/System/Library/Fonts/Helvetica.ttc', 15)
+    except OSError:
+        font = small = ImageFont.load_default()
+    ph, pw = st.shape[0] // reduce, st.shape[1] // reduce
+    coarse = st.transform * Affine.scale(reduce)
+
+    def read(path):
+        with rasterio.open(path) as src, WarpedVRT(src, crs=st.crs, transform=coarse, height=ph, width=pw,
+                                                    resampling=Resampling.average, src_nodata=0, nodata=0) as vrt:
+            return vrt.read([1, 2, 3])
+
+    gap, top, bottom = 12, 70, 36
+    W, H = 2 * pw + gap, top + ph + bottom
+    prod = pd.read_csv(st.results / 'products.csv').set_index('scene_id')
+    ids = [s for s in st.scenes.sort_values('acquired').scene_id if s in prod.index]
+    marks = []
+    for place, (lon, lat) in st.cfg['points'].items():
+        e, n = st.fwd.transform(lon, lat)
+        marks.append((place.replace('_', ' ').title(), (e - st.x0) / RES / reduce, (st.y1 - n) / RES / reduce))
+    path = outdir / f'{name}_delivered_vs_corrected_whole_site.mp4'
+    pipe = ic.ffmpeg_pipe(path, W, H, fps)
+    for s in ids:
+        row = st.scenes.loc[s]
+        frame = Image.new('RGB', (W, H), (20, 20, 20))
+        d = ImageDraw.Draw(frame)
+        for k, (p_, title) in enumerate(((row.ortho_tif, 'Planet ortho, as delivered'),
+                                         (st.dir / 'corrected' / s[:4] / f'{s}_4band.tif', 'Basic scene, corrected RPC'))):
+            a = read(p_)
+            valid = (a > 0).all(axis=0)
+            rgb = to_rgb(a, valid)
+            rgb[~valid] = 45
+            x = k * (pw + gap)
+            frame.paste(Image.fromarray(rgb), (x, top))
+            d.text((x + 6, 40), title, fill=(255, 255, 255), font=font)
+            for label, mx, my in marks:
+                cx, cy = x + mx, top + my
+                d.ellipse([cx - 7, cy - 7, cx + 7, cy + 7], outline=(255, 235, 0), width=2)
+                tw = d.textlength(label, font=small)
+                tx = cx + 11 if cx + 11 + tw < x + pw else cx - 11 - tw
+                d.text((tx + 1, cy - 8), label, fill=(0, 0, 0), font=small)
+                d.text((tx, cy - 9), label, fill=(255, 235, 0), font=small)
+        c = prod.loc[s]
+        d.text((6, 8), f"{st.cfg['name'].split(' (')[0]}    {row.acquired[:10]}    {s}", fill=(255, 255, 255), font=font)
+        bar = int(round(5000 / RES / reduce))
+        d.line([(10, H - 12), (10 + bar, H - 12)], fill=(255, 255, 255), width=4)
+        d.text((18 + bar, H - 22), f'5 km      correction: {RES * np.hypot(c.c_y_c0, c.c_x_c0):.1f} m shift, '
+               f'{300 * np.hypot(c.c_y_ch, c.c_x_ch):.2f} m per 100 m of height', fill=(255, 255, 255), font=small)
+        pipe.stdin.write(np.asarray(frame.convert('RGBA')).tobytes())
+    pipe.stdin.close()
+    pipe.wait()
+    click.echo(f'{path}: {len(ids)} frames, {W} x {H} px, {RES * reduce:g} m per video px')
+    cap = (f"PlanetScope scenes over the whole {st.cfg['name'].split(' (')[0]} site as delivered and after the RPC correction, "
+           f"one frame per scene in order of acquisition ({len(ids)} scenes, {st.scenes.loc[ids[0]].acquired[:10]} to "
+           f"{st.scenes.loc[ids[-1]].acquired[:10]}, {fps} frames per second). Left: Planet's orthorectified scene "
+           f"(ortho_analytic_4b). Right: the basic scene of the same acquisition resampled once through its corrected RPC. Both "
+           f"are true color (red, green, blue radiance) over the {st.shape[1] * RES / 1000:.1f} by {st.shape[0] * RES / 1000:.1f} km "
+           f"site, north up, averaged from the {RES:g} m grid to {RES * reduce:g} m per video pixel and stretched per frame "
+           f"between the 1st and 99th percentiles over the three bands with a gamma of 0.8; dark gray is outside the scene. "
+           f"Yellow circles mark " + ', '.join(m[0] for m in marks) + ". The text below the panels gives the correction applied "
+           f"to that scene at the site center (shift in meters and elevation term in meters per 100 m of height); at this "
+           f"reduction the corrections, about 1 m, are far below one video pixel.")
+    path.with_name(path.stem + '_caption.md').write_text(
+        f'# {path.name}\n\n{cap}\n\nMade by `python scripts/rpc_site.py overview {name}`.\n')
 
 
 if __name__ == '__main__':
