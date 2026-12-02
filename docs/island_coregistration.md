@@ -40,6 +40,15 @@ a per-scene RMSE of 9.5 m at the median and 20.4 m at the 90th percentile agains
 ground, twice Planet's specification of 10 m at the 90th percentile; after the correction
 1.7 and 3.7 m. Details in [Model R](#model-r-the-elevation-term-from-the-rpc).
 
+**Addition of 2026-12-01 (correction in the RPC).** The same correction can be written
+into each scene's RPC, exactly, and the basic scene orthorectified once with it
+(`scripts/island_rpc_ortho.py`). It uses Planet data only, with the master's planar error
+taken from the median of the archive instead of the drone mosaic. Re-measured residual
+0.92 m against 0.97 m for model R on 214 scenes; the output is TOA, not surface
+reflectance, and its frame is 8.4 m north–south from the drone mosaic's. Details and the
+proposal for Planet's rectification in
+[planet_basic_scene_pipeline.md](planet_basic_scene_pipeline.md).
+
 ## Question
 
 Every Planet registration so far is one rigid shift per scene over the 50ha plot
