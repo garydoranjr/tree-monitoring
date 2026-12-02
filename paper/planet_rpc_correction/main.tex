@@ -1,5 +1,6 @@
 % Manuscript for Remote Sensing (MDPI). Build: latexmk -pdf main.tex
-% Needs a LaTeX kernel of 2020-10 or later (the MDPI class uses \AddToHook); Definitions/ is the
+% Needs a LaTeX kernel of 2020-10 or later (the MDPI class uses \AddToHook) and Ghostscript on the
+% PATH (the class converts its EPS logo); built 2026-12-02 with TeX Live 2026. Definitions/ is the
 % MDPI template downloaded 2026-12-01 from https://res.mdpi.com/data/MDPI_template_ACS.zip.
 % Numbers come from docs/planet_basic_scene_pipeline.md, docs/planet_geolocation_literature.md
 % and docs/island_coregistration.md (runs of 2026-11-07 to 2026-12-01).
@@ -19,7 +20,6 @@
 \daterevised{ }
 \dateaccepted{ }
 \datepublished{ }
-\hreflink{https://doi.org/}
 
 \usepackage{amsmath}
 
@@ -29,14 +29,10 @@
 
 \Title{A Height-Dependent Geolocation Error in PlanetScope Rational Polynomial Coefficients and Its Exact Correction in the Sensor Model}
 
-\TitleCitation{A Height-Dependent Geolocation Error in PlanetScope RPCs and Its Exact Correction}
-
 % TODO: complete the author list, affiliations, ORCID and correspondence address.
 \Author{Gary Doran, Jr. $^{1,}$*}
 
 \AuthorNames{Gary Doran, Jr.}
-
-\AuthorCitation{Doran, G., Jr.}
 
 \address{%
 $^{1}$ \quad Jet Propulsion Laboratory, California Institute of Technology, Pasadena, CA 91109, USA}
@@ -180,7 +176,7 @@ Tilt, scenes flagged \texttt{ground\_control} false (6) / true (538), median & 9
 
 \subsection{The Tilt Is Not a Pointing Error}
 
-The archive contains 390 pairs of consecutive frames from the same satellite and strip, a median of 2.2 s apart. The attitude and position of a spacecraft change little in that time, and the reported line of sight changes by a median of 0.012 m per 100 m between the two frames (correlation 1.00). The tilt changes by a median of 4.2 m per 100 m (2.4$^\circ$), against 6.0 m between randomly paired scenes, and its correlation between adjacent frames is 0.36 (east) and 0.21 (north). The jumps are present in the imagery: for the 83 pairs with a measured elevation term in both frames, the change of the term follows the change of the tilt with correlations of 0.96 and 0.97. A boresight that swings by 2.4$^\circ$ in 2 s, or a camera that moves 20 km, is not physical. The tilt is therefore a property of the per-frame fit. The delivered translation behaves in the same way across track (median change 8.2 m north, uncorrelated between adjacent frames).
+The archive contains 390 pairs of consecutive frames from the same satellite and strip, a median of 2.2 s apart. The attitude and position of a spacecraft change little in that time, and the reported line of sight changes by a median of 0.012 m per 100 m between the two frames (correlation 1.00). The tilt changes by a median of 4.2 m per 100 m (2.4$^\circ$), against 6.0 m between randomly paired scenes, and its correlation between adjacent frames is 0.36 (east) and 0.21 (north). The jumps are present in the imagery: for the 83 pairs with a measured elevation term in both frames, the change of the term follows the change of the tilt with correlations of 0.96 and 0.97. A boresight that swings by 2.4$^\circ$ in 2 s, or a camera that moves 20 km, is not physical. The tilt is therefore a property of the per-frame fit. The delivered translation behaves in the same way in its north component (median change 8.2 m, uncorrelated between adjacent frames).
 
 \subsection{Removing the Tilt from Metadata Alone}
 
