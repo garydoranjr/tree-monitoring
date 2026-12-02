@@ -220,7 +220,7 @@ not a shift. Details in [island_coregistration.md](island_coregistration.md#mode
 | Polynomial in position **and elevation** per pair | Mueting and Bookhagen (2024): ramps and stereoscopic effects "can be efficiently modeled through a polynomial fit that takes into account X and Y position and local elevations" | Model H, arrived at independently. They apply it to displacement maps; we apply it to the imagery. |
 | Pair only scenes with the same view direction | Mueting and Bookhagen (2024) | Does not apply: our term does not follow the reported view direction. |
 | Refine the RPC (bias-compensate or re-fit the rational function model from tie points) and orthorectify the basic scenes | Aati and Avouac (2020): reprojection error 0.38 px for PlanetScope without ground control. Aati et al. (2022a): an affine "pointing error" correction per image from tie points projected at a range of heights. Ghuffar (2018): an affine bias per image; he found the delivered RPC bias "typically less than 0.5 pixels", but that is a residual at tie points in image space and does not test the model's dependence on height. Aati et al. (2022b) develop the approach for other sensors. | Not tried. Check 4 shows which correction is needed (a tilt) and gives its value per scene. |
-| Convert the RPC to a frame camera, hold its position at the ephemeris, refine orientation | Ames Stereo Pipeline documentation for SkySat (camera positions from Planet's `frame_index.csv`); Bhushan et al. (2021), not read | The upstream form of our correction. Not available to PlanetScope users, who get no ephemeris; the reported view angles are the substitute. |
+| Convert the RPC to a frame camera, hold its position at the ephemeris, refine orientation | Ames Stereo Pipeline documentation for SkySat (camera positions from Planet's `frame_index.csv`); Bhushan et al. (2021), who build frame cameras for SkySat by resection from the footprint, with the positions in Planet's metadata "used as an initial estimate for camera position during resection", and then refine position and orientation together in a bundle adjustment; relative height error (per-pixel NMAD) fell from 3.59 m with the delivered RPCs to 0.73 m | The upstream form of our correction. Not available to PlanetScope users, who get no ephemeris; the reported view angles are the substitute. |
 | One rotation per image about a camera center derived from the RPC | Marí et al. (2021), SkySat | Attitude only, but about the RPC's own implied center, so a tilt is kept. |
 | Rewrite the RPC with the reported line of sight, then fit a shift or affine | This project, [planet_basic_scene_pipeline.md](planet_basic_scene_pipeline.md) | Model R moved into the sensor model; one resampling from the basic scene. |
 | No correction | Frazier and Hemingway (2021), reviewing PlanetScope applications: "the majority of studies we reviewed did not report any additional geometric correction, raising questions about the spatial integrity and uncertainty of data used in those applications" | — |
@@ -234,9 +234,9 @@ cause, the diagnostic and the fix no.
 | Element | Status | Closest sources |
 |---|---|---|
 | Symptom: relief-related misregistration in PlanetScope orthos that differs between dates or frames | Reported several times | Aati et al. (2022a), Mueting and Bookhagen (2024), both above. Saunier (2020), ESA's quality assessment of Dove: "Comparing two different images observed at two different dates, the terrain relief is causing geometric distortions, meaning that each image are not free from non-systematic distortions as it might be expected from a remote sensing image after Ortho processing has been applied", attributed to "residual errors from the geometric adjustment between the consecutive Ortho scenes (frame)". Ghuffar (2018) found that for his PlanetScope elevation models "a shift in 3D was not sufficient for fine registration with the reference DEM" and fitted a 3-D rotation as well, which tilted lines of sight would require; he gives no cause. |
-| Cause: the height dependence (line of sight) of the delivered RPC | Not stated for PlanetScope | Mueting and Bookhagen (2024): a topographic pattern "can also be observed in disparity maps derived from L3B data, pointing to inaccuracies in the RPCs", without saying which. Aati and Avouac (2020) describe the basic product as "delivered with RPCs derived from external high resolution DEMs and GCPs extracted from a reference Ortho-images (i.e., using the terrain-dependent approach, Figure 1)" and conclude only that such models need refinement. For SkySat, the Ames Stereo Pipeline documentation says the camera positions in Planet's ephemeris file "are more accurate than what cam_gen can get on its own based on the RPC camera". |
+| Cause: the height dependence (line of sight) of the delivered RPC | Not stated for PlanetScope | Mueting and Bookhagen (2024): a topographic pattern "can also be observed in disparity maps derived from L3B data, pointing to inaccuracies in the RPCs", without saying which. Aati and Avouac (2020) describe the basic product as "delivered with RPCs derived from external high resolution DEMs and GCPs extracted from a reference Ortho-images (i.e., using the terrain-dependent approach, Figure 1)" and conclude only that such models need refinement. For SkySat, the Ames Stereo Pipeline documentation says the camera positions in Planet's ephemeris file "are more accurate than what cam_gen can get on its own based on the RPC camera". Bhushan et al. (2021) describe how Planet makes the SkySat RPCs, citing Planet's documentation: "These RPC models are generated using keypoint matches between the individual L1A images and a proprietary reference orthoimage basemap", with heights taken from regional and global elevation models. They add that over relief there are "inconsistencies between the DEM used for SkySat RPC elevation control and that used for orthorectification of the basemap imagery", and conclude that "The bundled RPC models and L1A corner coordinates were not accurate enough to produce usable DEMs", in line with Ghuffar's Dove results. They do not examine the line of sight of the RPCs. |
 | Diagnostic: RPC line of sight against the reported view geometry; jumps between consecutive frames | Not found | Two papers derive geometry from Dove RPCs and take it as correct: Ghuffar (2018), "The satellite position is not explicitly mentioned in the metadata of PlanetScope images. Therefore, the B/H ratio was calculated using RPC data", and Noh and Howat (2023), who recover exterior orientation "from the provided RPCs" and use it "to precisely determine stereo geometry parameters, including convergence angle". The Ames documentation expects, for SkySat, "that the spacecraft position and orientation will change in a slow and smooth manner", the test our check 5 applies to the delivered RPCs. |
-| Principle: for a narrow field of view, position and attitude errors cannot be told apart, and the usual correction acts as a shift of the camera | Standard since 2002 | Dial and Grodecki (2002): "Satellite attitude and ephemeris errors are not independently observable, so their effects are lumped together into these image line and sample biases." Hanley et al. (2002), on the Ikonos bias parameters: "what is taking place is a lateral shift and drift of the sensor platform in two orthogonal directions, i.e. a correction to exterior orientation which, although positional, is more likely in reality to be compensating for sensor attitude errors." Fraser and Hanley (2005): "small attitude or ephemeris errors are equivalent to shifts in image space coordinates". |
+| Principle: for a narrow field of view, position and attitude errors cannot be told apart, and the usual correction acts as a shift of the camera | Standard since 2002 | Grodecki and Dial (2003): "the in-track and cross-track position errors are almost completely correlated with pitch and roll attitude errors so that they cannot be separately estimated". Dial and Grodecki (2002): "Satellite attitude and ephemeris errors are not independently observable, so their effects are lumped together into these image line and sample biases." Hanley et al. (2002), on the Ikonos bias parameters: "what is taking place is a lateral shift and drift of the sensor platform in two orthogonal directions, i.e. a correction to exterior orientation which, although positional, is more likely in reality to be compensating for sensor attitude errors." Fraser and Hanley (2005): "small attitude or ephemeris errors are equivalent to shifts in image space coordinates". |
 | Fix: give the RPC the height dependence of the true view geometry | Not published for PlanetScope | Upstream equivalent for SkySat in the Ames documentation: options that "keep the camera position in place by penalizing any deviations with the given weight, while refining the camera orientation". Marí et al. (2021) refine SkySat RPCs by a rotation only, but about a center taken from the RPC ("The camera center C is derived by regressing a projective model from each RPC model, and it remains fixed during the optimization"), which keeps a wrong implied position. The PlanetScope pipelines we found correct in image space: an affine (Ghuffar 2018), a shift (d'Angelo and Reinartz 2021: "a 2 parameter row and column shift in image space was sufficient"), an image-space correction of the rational function model (Aati and Avouac 2020). |
 
 Three points follow.
@@ -247,7 +247,11 @@ Three points follow.
   orientation data" (abstract), and Fraser and Hanley add that "Where parameters beyond
   A0, B0, A1, and B2 are significant, the RPCs must be re-estimated, rather than simply
   corrected." Substituting a shift for a rotation changes the line of sight by the angle
-  of the rotation. For Ikonos that is a few pixels (microradians); for a Dove with a
+  of the rotation. For Ikonos the errors to absorb were "about one meter for the ephemeris
+  and about one or two arc-seconds for attitude" (Grodecki and Dial 2003), and Ikonos RPCs
+  were computed from the adjusted physical camera model, not from ground control. Two
+  arc-seconds is 10 microradians, a change of the line of sight of 1 mm per 100 m of
+  height; for a Dove with a
   pointing error "of the order of 5 km" it is of the order of 0.6°. The last step is our
   arithmetic, not a statement of any source.
 - **Whether the RPC's height dependence can be trusted was debated and settled for Ikonos
@@ -274,10 +278,15 @@ Three points follow.
 How Planet builds the RPC is not settled by these sources. The specification reads as a
 physical model refined with ground control; Aati and Avouac (2020) call it terrain-dependent
 without citing Planet; nothing found says the camera position is held at the GPS ephemeris
-and nothing says it is not. Planet's own most recent method paper is for a different
+and nothing says it is not. For SkySat, Bhushan et al. (2021, with an author of the Ames
+Stereo Pipeline) state that the RPCs are generated from keypoint matches to a reference
+basemap with heights from elevation models, which is the terrain-dependent construction;
+the PlanetScope specification describes the same tie-down. Planet's own most recent method paper is for a different
 satellite: for the Pelican pushbroom imager "Attitude parameters (roll, pitch, and yaw) are
 modeled as low-order polynomials whose coefficients are iteratively optimized to minimize
-GCP residuals" (Aati et al. 2026), which is the well-posed form proposed in
+GCP residuals", a parameterization chosen for "avoiding overfitting, which is essential
+given that GCPs are not always densely or evenly distributed across the scene" (Aati et al.
+2026), which is the well-posed form proposed in
 [planet_basic_scene_pipeline.md](planet_basic_scene_pipeline.md). A JACIE 2024 abstract
 (Peters, Planet) announces a "sensor model bundle adjustment pipeline" for all of Planet's
 constellations; the slides were not found.
@@ -481,6 +490,16 @@ specification. Abstract only: Grodecki and Dial (2003). Not retrieved: Bhushan e
 slides; two patents on RPC refinement by rotation and on orthorectified mosaics were found
 by title only.
 
+Third pass (2026-12-02), after the remaining papers were added to the library. Now read in
+the library, with the quotations above checked against its text: Grodecki and Dial (2003,
+full text), Bhushan et al. (2021), Aati et al. (2026) and Hu et al. (2004; the library
+record has no authors or year). Marí et al. (2022, the L1B+ product) and Marí et al.
+(2021, stockpile monitoring) were searched for their treatment of RPCs: both correct SkySat
+RPCs by a rotation about a camera center estimated from the RPC, as in Marí et al. (2021,
+IPOL), and the first regenerates an RPC from the corrected models on a grid of points
+localized over a range of heights. Neither examines the height dependence of the delivered
+RPC. The second paper's library title is its conference version (IGARSS 2021).
+
 ## References
 
 Library ids are Scholium ids (tag `planet-geolocation`).
@@ -496,13 +515,14 @@ Library ids are Scholium ids (tag `planet-geolocation`).
   filtering of image geometry artifacts*, Remote Sensing of Environment 277, 113038,
   doi:10.1016/j.rse.2022.113038 — `5f3b405778fb5a87`
 - Aati et al. 2026, *Operational Band-to-Band Correction and Attitude Refinement of
-  Pelican-2 High-Resolution Multispectral Optical Satellite Imagery*, ISPRS Annals
-  XI-1-2026, 45, doi:10.5194/isprs-annals-XI-1-2026-45-2026 — metadata only in the library
+  Pelican-2: Dual-Panchromatic Attitude Restitution and Selective Bundle Adjustment with
+  Preliminary Application to Earthquake Displacement and DEM Generation*, ISPRS Annals
+  XI-1-2026, 45–52, doi:10.5194/isprs-annals-XI-1-2026-45-2026 — `30e09cad7dcd9bed`
 - Ames Stereo Pipeline documentation, *SkySat Stereo and Video data*,
   <https://stereopipeline.readthedocs.io/en/latest/examples/skysat.html>
 - Bhushan et al. 2021, *Automated digital elevation model (DEM) generation from very-high-
   resolution Planet SkySat triplet stereo and video imagery*, ISPRS Journal of
-  Photogrammetry and Remote Sensing 173, doi:10.1016/j.isprsjprs.2020.12.012 — not read
+  Photogrammetry and Remote Sensing 173, doi:10.1016/j.isprsjprs.2020.12.012 — `0f8b75543d8da400`
 - d'Angelo and Reinartz 2021, *Digital elevation models from stereo, video and
   multi-view imagery captured by small satellites*, ISPRS Archives XLIII-B2-2021, 77–82,
   doi:10.5194/isprs-archives-XLIII-B2-2021-77-2021 — `735cb45bab8f4889`
@@ -524,13 +544,13 @@ Library ids are Scholium ids (tag `planet-geolocation`).
   10, 1462, doi:10.3390/rs10091462 — `3fd70d5970ac0b01`
 - Grodecki and Dial 2003, *Block Adjustment of High-Resolution Satellite Images Described
   by Rational Polynomials*, Photogrammetric Engineering & Remote Sensing 69, 59–68,
-  doi:10.14358/PERS.69.1.59 — not in the library (cited by Ghuffar 2018)
+  doi:10.14358/PERS.69.1.59 — `27b02fb615bed870`
 - Hanley, Yamakawa and Fraser 2002, *Sensor orientation for high-resolution satellite
   imagery*, ISPRS Archives XXXIV part 1,
   <https://www.isprs.org/proceedings/xxxiv/part1/paper/00090.pdf>
 - Hu, Tao and Croitoru 2004, *Understanding the rational function model: methods and
   applications*, ISPRS Archives XXXV,
-  <https://www.isprs.org/proceedings/XXXV/congress/comm4/papers/423.pdf>
+  <https://www.isprs.org/proceedings/XXXV/congress/comm4/papers/423.pdf> — `b5421c83cbc0bbc7`
 - Huang et al. 2022, *An evaluation of PlanetScope images for 3D reconstruction and change
   detection – experimental validations with case studies*, GIScience & Remote Sensing 59,
   doi:10.1080/15481603.2022.2060595 — `fbd1f2555c15ce2c`
