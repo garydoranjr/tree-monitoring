@@ -74,7 +74,7 @@ A displacement field $\mathbf{d}(\mathbf{p})$ is defined so that the content at 
 \mathbf{d}(\mathbf{p}) = \mathbf{a}_0 + \mathbf{A}\,\mathbf{p} + \mathbf{k}\,\bigl(h(\mathbf{p}) - h_0\bigr),
 \label{eq:model}
 \end{equation}
-with $h$ the terrain height, $h_0 = 100$ m and $\mathbf{k}$ the elevation term in meters of horizontal displacement per meter of height. Fits used least squares with two passes of 3-MAD clipping. The elevation term of the master scene itself was measured against the drone orthomosaic.
+with $h$ the terrain height, $h_0$ a reference height (100 m here, near the middle of the island's relief) and $\mathbf{k}$ the elevation term in meters of horizontal displacement per meter of height. Fits used least squares with two passes of 3-MAD clipping. The elevation term of the master scene itself was measured against the drone orthomosaic.
 
 \subsection{Line of Sight of an RPC and Its Tilt}
 
@@ -125,13 +125,13 @@ When $\boldsymbol{\delta}$ is a shift or an affine function of position, the arg
 \end{equation}
 where $\mathbf{T}$ is the row of 20 monomials and the $\mathbf{u}_i$ are $K \ge 20$ points of the normalized domain (we used 400 random points), followed by a normalization that restores a leading denominator coefficient of 1. The solution is exact to rounding. Nothing is re-estimated from imagery, which distinguishes this from regenerating an RPC \cite{Fraser2005} and from image-space bias compensation \cite{Grodecki2003,Fraser2005}, which cannot change the dependence on height.
 
-With $\boldsymbol{\delta} = 0$, Equation~(\ref{eq:corrected}) removes the tilt from metadata alone. The pivot height $h_0$ is the mean height of the tie points of the provider's refinement, which users do not know; an error in $h_0$ changes the result by a constant shift, $\tilt\,\Delta h_0$, which a subsequent planar fit absorbs. We express the map-space affine in longitude and latitude through a linearization of the UTM projection about the island center.
+With $\boldsymbol{\delta} = 0$, Equation~(\ref{eq:corrected}) removes the tilt from metadata alone. The pivot height $h_0$ is the mean height of the tie points of the provider's refinement, which users do not know; an error in $h_0$ changes the result by a constant shift, $\tilt\,\Delta h_0$, which a subsequent planar fit absorbs. We used $h_0 = 100$ m for every scene, a value chosen for this site. In general $h_0$ should be set per scene, to the mean terrain height of the area of interest or of the frame; a fixed value far from the terrain, such as sea level for a high-elevation site, would move a scene by $\tilt\,\Delta h_0$, which is tens of meters for 1 km of height, wherever no planar fit follows. We express the map-space affine in longitude and latitude through a linearization of the UTM projection about the island center.
 
 \subsection{Pipeline from Basic Scenes}
 
 The pipeline uses, per scene, the basic image, its RPC, the reported angles, a cloud mask and the elevation model, and one Planet scene as reference:
 \begin{enumerate}
-\item \emph{Tilt.} Compute $\tilt$ from Equation~(\ref{eq:tilt}) and rewrite the RPC with $\boldsymbol{\delta} = 0$ and $h_0 = 100$ m.
+\item \emph{Tilt.} Compute $\tilt$ from Equation~(\ref{eq:tilt}) and rewrite the RPC with $\boldsymbol{\delta} = 0$ and $h_0$ near the terrain height of the scene (100 m here).
 \item \emph{Reference.} Orthorectify the master scene from its basic image with its own tilt removed.
 \item \emph{Planar fit.} Orthorectify the red and near-infrared bands of each scene through its tilt-corrected RPC, measure tile displacements against the reference (Section 2.2), and fit an affine if at least 60 distinct tiles are available, a shift if at least 10, and nothing otherwise.
 \item \emph{Consensus.} A single reference scene passes its own planar error to all others. Because the errors of different frames are independent, we estimate the reference's error as minus the median of the planar fits over all scenes with at least 300 tiles, and subtract that median from every scene's fit.
