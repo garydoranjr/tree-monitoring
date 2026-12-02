@@ -232,13 +232,98 @@ which. Inside either frame the alignment is the same.
 - Scenes too cloudy for the whole-scene match get the tilt correction and no shift. The
   shift tier (10–59 tiles) exists but no scene in this run fell in it.
 - The elevation model is GLO-30 (orthometric heights) used as if ellipsoidal. The
-  difference is a constant height, which becomes a constant shift and is fitted.
+  difference is a constant height, which becomes a constant shift and is fitted. `rpc_site.py`
+  converts the heights.
+- The metadata tilt is applied without a check. At Death Valley two of 53 scenes had
+  wrong view metadata that implied a large tilt their images do not show (see below).
 - One geometric model per scene: the 0.5–0.7 px offset between NIR and red is untouched.
 - The affine is a description of what is left, not a physical model. Under change 3 it
   would be replaced by three angles and should shrink to a shift.
-- Tested on one site with 165 m of relief and a lake around it. The literature review
-  notes a prediction worth testing elsewhere: the tilt should be smaller where tie points
-  span more relief.
+- Developed on one site with 165 m of relief and a lake around it. A second site with
+  1.8 km of relief (Death Valley, below) shows almost no tilt, as the literature review
+  predicted for tie points that span more relief. A flat, cloud-free site with good
+  texture, which would separate few tie points from coplanar ones, is untested.
+
+## A second site: Death Valley
+
+Added 2026-12-02 to test the pipeline away from BCI and in steep terrain. The site is a
+12.5 × 26.6 km box that holds Badwater Basin, Dante's View and Zabriskie Point, with
+terrain from −117 m to 1,717 m above the ellipsoid (1,833 m of relief against 138 m on
+BCI). The scenes are the 53 PlanetScope scenes of 2020–2026 with at most 5 % cloud whose
+footprint contains all three places; all are SuperDove, from 48 satellites. Everything is
+from Planet data (basic scenes, RPCs, metadata and Planet's own orthos for comparison) and
+the Copernicus GLO-30 elevation model.
+
+`scripts/rpc_site.py` is the same correction as `island_rpc_ortho.py` without the ties to
+BCI. Differences: the reference height `h0` is the site's median terrain height (396 m)
+instead of a fixed 100 m; the elevation model is converted to ellipsoidal heights (the
+geoid is −29.3 m here); matching is coarse to fine, so that tens of meters between basin
+and summit are found; the elevation term left after the metadata tilt is fitted from the
+imagery and is part of the consensus; and a second pass orthorectifies with the corrected
+RPC and fits what is left, which removes the error of looking up the elevation model at
+the uncorrected position (displacement × slope × view lean).
+
+| Quantity | BCI | Death Valley |
+|---|---|---|
+| Scenes | 544 with a basic RPC, 718 matched orthos (three generations) | 53 (SuperDove) |
+| Tilt of the RPC from metadata, median / 90th percentile, m per 100 m | 3.03 / 10.65 | 0.22 / 0.47 |
+| Elevation term measured in Planet's orthos, median, m per 100 m | 3.05 | 0.15 (relative to the master) |
+| Shift between scenes, median, m | 7.1 | 1.06 |
+| Planet's orthos after a shift / an affine / affine + elevation term, median tile residual, m | 1.96 / 1.64 / 1.03 | 2.13 / 2.00 / 1.91 |
+| Corrected product, re-measured, m | 0.92 | 1.90 |
+| Own orthorectification with the delivered RPC against Planet's ortho, m | 0.042 | 0.18 (0.15 after a shift) |
+
+What the site shows:
+
+- **The RPCs here are not tilted.** The tilt is 0.22 m per 100 m at the median, the size
+  of the rounding of the reported angles, and the term measured in the images is 0.15.
+  Across 1,833 m of relief that is still 2.8 m, but it is fourteen times smaller per
+  meter of height than on BCI. This is the prediction of the literature review (a
+  smaller tilt where tie points are many and span relief), on one site and one
+  generation.
+- **The correction changes little, as it should.** The corrected product leaves 1.90 m
+  against 2.13 m for Planet's ortho after a shift (better on 98 % of scenes, median
+  difference −0.23 m), and equals what an affine plus elevation term fitted to Planet's
+  ortho leaves (1.91 m).
+- **The metadata tilt is at its noise level here.** The image-measured term follows it
+  (correlation 0.69 east, 0.74 north, slope 0.56) but removing the metadata tilt leaves a
+  term of 0.18 m per 100 m, no smaller than before.
+- **Two scenes have wrong metadata, not wrong RPCs.** `20210914_174517_82_2432` reports a
+  satellite azimuth of exactly 180.0° and `20230507_174208_02_24bf` a scan azimuth of
+  22.6° where the others report about 12°. Their metadata tilts are 11.4 and 8.9 m per
+  100 m and their image-measured terms 0.08 and 0.05. The image fit undid the wrong tilt;
+  a scene that could not be matched would have been moved by about 100 m at the summits.
+  The metadata tilt therefore needs a guard before it is applied without an image fit.
+- **The second pass finds nothing to fix.** After pass 1 and the consensus, the remaining
+  shift is 0.02 m at the median and the remaining elevation term 0.006 m per 100 m. The
+  corrections were about 1 m, so this confirms that one pass is enough here but does not
+  stress the case of large corrections on steep slopes.
+- **The floor is illumination, not geometry.** The re-measured residual rises with the
+  angle between the sun direction of the scene and of the master (Spearman ρ = +0.89):
+  1.35 m for the third of scenes with the nearest sun, 2.76 m for the farthest. Shadows
+  on steep slopes move with the season and the matcher follows them.
+- **The self-test passes.** GLO-30 with ellipsoidal heights and the delivered RPC
+  reproduces Planet's ortho to 0.18 m with no elevation term (0.008 m per 100 m), so
+  Planet's elevation model does not differ from GLO-30 in a way that matters here.
+- **The RPC rewrite stays exact** over 1.8 km of height (largest misfit 9 × 10⁻¹⁴).
+
+Not done at this site: no independent ground reference (the consensus places the master
+within 0.3 m of the archive median); no Dove Classic or Dove-R scenes; one master, chosen
+automatically (full coverage, mid-range sun elevation, smallest tilt).
+
+Data: `rpc_sites/death_valley/` under the data root (`basic/`, `ortho/`, `dem/`,
+`reference/`, `corrected/<YYYY>/<scene>_{4band.tif,clear.tif,RPC.TXT}`, `results/` with
+`scenes.csv`, per-stage tables and `summary.log`). Commands:
+
+```bash
+python scripts/rpc_site_fetch.py select death_valley   # scenes that contain all named places
+python scripts/rpc_site_fetch.py order death_valley    # basic scenes + Planet's orthos (resumable)
+for c in dem index selftest delivered measure consensus refine products summary; do
+  python scripts/rpc_site.py $c death_valley
+done
+```
+
+A site is one block of `config/rpc_sites.yml` (bounds, UTM zone, named places, dates).
 
 ## Data locations
 

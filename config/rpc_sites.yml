@@ -1,0 +1,17 @@
+# Study sites of the RPC-correction pipeline outside Barro Colorado Island
+# (scripts/rpc_site_fetch.py, scripts/rpc_site.py).
+#
+# bounds: west, south, east, north in degrees; the working grid is this box in the UTM zone `crs`.
+# points: named places; only scenes whose footprint contains all of them are selected.
+
+death_valley:
+  name: Death Valley (Badwater Basin, Dante's View, Zabriskie Point)
+  crs: EPSG:32611
+  bounds: [-116.84, 36.20, -116.70, 36.44]
+  points:
+    badwater_basin: [-116.767, 36.230]
+    dantes_view: [-116.726, 36.221]
+    zabriskie_point: [-116.812, 36.420]
+  start: 2020-01-01
+  end: 2026-12-01
+  max_cloud_cover: 0.05
