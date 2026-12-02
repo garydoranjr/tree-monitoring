@@ -34,6 +34,8 @@ Commands (each takes the site name):
              to the final reference, correction updated.
   products   corrected RPC, 4-band ortho and clear mask per scene; residual re-measured.
   summary    tables of all of the above (summary.log, summary.csv).
+  video      Planet's ortho as delivered beside the corrected product, scene by scene, around
+             each named place of the site.
 """
 import functools
 import json
@@ -824,6 +826,95 @@ def summary(name, suspect):
     allt = sc.join(d[cols].add_suffix('_planet')).join(pr[['med_raw_m', 'rpc_misfit']].rename(columns={'med_raw_m': 'med_final_m'}))
     allt.assign(sun_angle_from_master=dsun).drop(columns=[c for c in allt if c.startswith(('basic_', 'ortho_'))]).to_csv(
         st.results / 'summary.csv', index=False)
+
+
+def read_window(path, bands, st, r0, c0, size):
+    """A size x size window of a raster that shares the site lattice, at site row r0, column c0."""
+    with rasterio.open(path) as src:
+        t = src.transform
+        dc, dr = round((st.x0 - t.c) / RES), round((t.f - st.y1) / RES)
+        return src.read(list(bands), window=Window(c0 + dc, r0 + dr, size, size), boundless=True, fill_value=0)
+
+
+def to_rgb(bgr, valid, gamma=0.8):
+    """Blue, green, red DN to an 8-bit RGB image with one 1-99 % stretch over the three bands."""
+    a = bgr[::-1].astype(np.float32)
+    lo, hi = np.percentile(a[:, valid], [1, 99]) if valid.any() else (0, 1)
+    return (255 * np.clip((a - lo) / max(hi - lo, 1e-6), 0, 1) ** gamma).astype(np.uint8).transpose(1, 2, 0)
+
+
+@cli.command()
+@site_arg
+@click.option('--outdir', type=click.Path(path_type=Path), default=util.data_root() / 'figs' / '20261201_updates',
+              show_default=True)
+@click.option('--size', default=240, show_default=True, help='Window side, grid px.')
+@click.option('--zoom', default=3, show_default=True)
+@click.option('--fps', default=3, show_default=True)
+def video(name, outdir, size, zoom, fps):
+    """One video per named place: Planet's ortho as delivered (left) and the basic scene through
+    the corrected RPC (right), true color, one frame per scene in order of acquisition."""
+    from PIL import Image, ImageDraw, ImageFont
+    st = site(name)
+    outdir.mkdir(parents=True, exist_ok=True)
+    try:
+        font = ImageFont.truetype('/System/Library/Fonts/Helvetica.ttc', 22)
+        small = ImageFont.truetype('/System/Library/Fonts/Helvetica.ttc', 17)
+    except OSError:
+        font = small = ImageFont.load_default()
+    P, gap, top, bottom = size * zoom, 12, 78, 40
+    W, H = 2 * P + gap, top + P + bottom
+    prod = pd.read_csv(st.results / 'products.csv').set_index('scene_id')
+    ids = [s for s in st.scenes.sort_values('acquired').scene_id if s in prod.index]
+    for place, (lon, lat) in st.cfg['points'].items():
+        e, n = st.fwd.transform(lon, lat)
+        r0 = int(np.clip(round((st.y1 - n) / RES - size / 2), 0, st.shape[0] - size))
+        c0 = int(np.clip(round((e - st.x0) / RES - size / 2), 0, st.shape[1] - size))
+        path = outdir / f'{name}_delivered_vs_corrected_{place}.mp4'
+        pipe = ic.ffmpeg_pipe(path, W, H, fps)
+        n_frames = 0
+        for s in ids:
+            row = st.scenes.loc[s]
+            a = read_window(row.ortho_tif, (1, 2, 3), st, r0, c0, size)
+            b = read_window(st.dir / 'corrected' / s[:4] / f'{s}_4band.tif', (1, 2, 3), st, r0, c0, size)
+            va, vb = (a > 0).all(axis=0), (b > 0).all(axis=0)
+            if min(va.mean(), vb.mean()) < 0.98:
+                continue
+            frame = Image.new('RGB', (W, H), (20, 20, 20))
+            d = ImageDraw.Draw(frame)
+            for k, (img, valid, title) in enumerate(((a, va, "Planet ortho, as delivered"),
+                                                     (b, vb, 'Basic scene, corrected RPC'))):
+                x = k * (P + gap)
+                frame.paste(Image.fromarray(to_rgb(img, valid)).resize((P, P), Image.BICUBIC), (x, top))
+                d.text((x + 8, 44), title, fill=(255, 255, 255), font=font)
+                cx, cy = x + P // 2, top + P // 2
+                for dx, dy in ((1, 0), (0, 1)):  # fixed crosshair: the ground point under it should not move
+                    d.line([(cx - 14 * dx, cy - 14 * dy), (cx - 4 * dx, cy - 4 * dy)], fill=(255, 235, 0), width=2)
+                    d.line([(cx + 4 * dx, cy + 4 * dy), (cx + 14 * dx, cy + 14 * dy)], fill=(255, 235, 0), width=2)
+            p_ = prod.loc[s]
+            shift = RES * np.hypot(p_.c_y_c0, p_.c_x_c0)
+            d.text((8, 10), f"{st.cfg['name'].split(' (')[0]}: {place.replace('_', ' ')}    {row.acquired[:10]}    {s}",
+                   fill=(255, 255, 255), font=font)
+            bar = int(round(200 / RES * zoom))
+            d.line([(12, H - 14), (12 + bar, H - 14)], fill=(255, 255, 255), width=4)
+            d.text((20 + bar, H - 26), f'200 m      correction at the site center: {shift:.1f} m shift, '
+                   f'{300 * np.hypot(p_.c_y_ch, p_.c_x_ch):.2f} m per 100 m of height', fill=(255, 255, 255), font=small)
+            pipe.stdin.write(np.asarray(frame.convert('RGBA')).tobytes())
+            n_frames += 1
+        pipe.stdin.close()
+        pipe.wait()
+        click.echo(f'{path}: {n_frames} frames, window {size * RES:.0f} m, rows {r0}-{r0 + size}, columns {c0}-{c0 + size}')
+        cap = (f"PlanetScope scenes over {place.replace('_', ' ').title()} ({st.cfg['name'].split(' (')[0]}) as delivered and "
+               f"after the RPC correction, one frame per scene in order of acquisition ({n_frames} scenes, "
+               f"{st.scenes.loc[ids[0]].acquired[:10]} to {st.scenes.loc[ids[-1]].acquired[:10]}, {fps} frames per second). Left: "
+               f"Planet's orthorectified scene (ortho_analytic_4b). Right: the basic scene of the same acquisition resampled once "
+               f"through its corrected RPC (the delivered RPC with the tilt, the planar fit and the consensus frame written into it). "
+               f"Both are true color (red, green, blue radiance) on the same {RES:g} m grid, a {size * RES:.0f} m window enlarged "
+               f"{zoom} times with bicubic interpolation, each stretched per frame between its 1st and 99th percentiles over the "
+               f"three bands with a gamma of 0.8. The yellow crosshair is fixed on the grid: ground under it stays in place when "
+               f"scenes are registered to one another. The text below the panels gives the correction applied to that scene at "
+               f"the site center (shift in meters and elevation term in meters per 100 m of height).")
+        path.with_name(path.stem + '_caption.md').write_text(
+            f'# {path.name}\n\n{cap}\n\nMade by `python scripts/rpc_site.py video {name}`.\n')
 
 
 if __name__ == '__main__':
