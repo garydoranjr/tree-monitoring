@@ -1,0 +1,297 @@
+% Manuscript for Remote Sensing (MDPI). Build: latexmk -pdf main.tex
+% Needs a LaTeX kernel of 2020-10 or later (the MDPI class uses \AddToHook); Definitions/ is the
+% MDPI template downloaded 2026-12-01 from https://res.mdpi.com/data/MDPI_template_ACS.zip.
+% Numbers come from docs/planet_basic_scene_pipeline.md, docs/planet_geolocation_literature.md
+% and docs/island_coregistration.md (runs of 2026-11-07 to 2026-12-01).
+% Items to complete before submission are marked TODO.
+\documentclass[remotesensing,article,submit,pdftex,moreauthors]{Definitions/mdpi}
+
+\firstpage{1}
+\makeatletter
+\setcounter{page}{\@firstpage}
+\makeatother
+\pubvolume{1}
+\issuenum{1}
+\articlenumber{0}
+\pubyear{2026}
+\copyrightyear{2026}
+\datereceived{ }
+\daterevised{ }
+\dateaccepted{ }
+\datepublished{ }
+\hreflink{https://doi.org/}
+
+\usepackage{amsmath}
+
+\newcommand{\los}{\boldsymbol{\ell}}
+\newcommand{\tilt}{\mathbf{t}}
+\newcommand{\X}{\mathbf{X}}
+
+\Title{A Height-Dependent Geolocation Error in PlanetScope Rational Polynomial Coefficients and Its Exact Correction in the Sensor Model}
+
+\TitleCitation{A Height-Dependent Geolocation Error in PlanetScope RPCs and Its Exact Correction}
+
+% TODO: complete the author list, affiliations, ORCID and correspondence address.
+\Author{Gary Doran, Jr. $^{1,}$*}
+
+\AuthorNames{Gary Doran, Jr.}
+
+\AuthorCitation{Doran, G., Jr.}
+
+\address{%
+$^{1}$ \quad Jet Propulsion Laboratory, California Institute of Technology, Pasadena, CA 91109, USA}
+
+\corres{Correspondence: TODO}
+
+\abstract{PlanetScope scenes are orthorectified with a rational polynomial coefficient (RPC) model that Planet refines for every frame against reference imagery. Users report residual misregistration that follows topography, but its source has not been identified. We compare the line of sight of each frame's delivered RPC with the view direction reported in the scene metadata for 544 scenes over Barro Colorado Island, Panama (2020--2026). The two differ by a median of 1.7$^\circ$ (6.1$^\circ$ at the 90th percentile), and the difference equals the elevation-proportional displacement measured independently by image matching (slope 0.975, 97.5\% of the variance). It changes by a median of 2.4$^\circ$ between consecutive frames 2.2 s apart, so it is a free direction of the per-frame fit and not a pointing error. We show that replacing the RPC's line of sight with the reported one is an affine change of ground coordinates, so the corrected model is again a standard RPC, exactly, and requires no image matching. Applied to 541 scenes it reduces the misalignment left after one shift per scene from 1.93 to 1.39 m. With a fitted affine, orthorectifying the basic scenes through the corrected RPC leaves 0.92 m, at the matching noise floor. We recommend a line-of-sight check and a position-constrained refinement in the provider's rectification.}
+
+\keyword{PlanetScope; rational polynomial coefficients; rational function model; geolocation accuracy; orthorectification; co-registration; line of sight; sensor orientation; CubeSat; time series}
+
+\begin{document}
+
+\section{Introduction}
+
+The PlanetScope constellation images the land surface almost daily at about 3 m, which has made it attractive for work at the scale of single tree crowns, fields and small landforms \cite{Frazier2021,Fitts2025}. At that scale the geolocation of each scene matters as much as its radiometry. Planet specifies a positional accuracy of less than 10 m RMSE at the 90th percentile against its reference imagery \cite{PlanetSpec2026}. It makes no statement about the alignment of one scene with another, or about the form of the error within a scene. An assessment for NASA of 175 SuperDove scenes at 25 sites found a circular error of 13.76 m at the 90th percentile, and 3.80 m after removing the mean offset of each site \cite{Semple2023}. A review of PlanetScope applications found that most studies apply no geometric correction at all \cite{Frazier2021}; those that do usually estimate one shift per scene \cite{Fitts2025,PlanetCoregister}.
+
+Several studies have observed that the misregistration between PlanetScope scenes is not a shift. Aati et al.\ \cite{Aati2022} report ``strong relief-related artifacts'' in orthorectified scenes although ``topography-related artifacts should be negligible given the long focal length and quasi-nadir acquisition''. Mueting and Bookhagen \cite{Mueting2024} find a topographic pattern in disparity maps of orthorectified scenes, ``pointing to inaccuracies in the RPCs'', and remove it with a polynomial in position and elevation. An assessment for the European Space Agency concludes that between two dates ``the terrain relief is causing geometric distortions'' in Dove ortho products \cite{Saunier2020}. The explanations offered are an error of the elevation model multiplied by the view angle \cite{Kaab2017,Mueting2024}, the compositing of frames \cite{Aati2022}, and unspecified errors of the geometric model. None of these studies states which property of the model is wrong.
+
+The geometric model delivered with a PlanetScope basic scene is a set of rational polynomial coefficients (RPC). According to the product specification, spacecraft effects are ``corrected using attitude telemetry and best available ephemeris data, and refined using GCPs'', with tie points to reference imagery (ALOS, NAIP, OSM, Landsat) identified for each frame \cite{PlanetSpec2026}. The pointing knowledge that this refinement has to repair is coarse, ``of the order of 5 km prior to georectification'' \cite{Kaab2017}. The photogrammetric literature established for Ikonos that, for a narrow field of view, errors of attitude and of position have nearly the same effect on the image and can be absorbed by a single offset: ``Satellite attitude and ephemeris errors are not independently observable, so their effects are lumped together into these image line and sample biases'' \cite{Dial2002}. Hanley et al.\ \cite{Hanley2002} note what this substitution amounts to physically: ``a lateral shift and drift of the sensor platform \ldots\ which, although positional, is more likely in reality to be compensating for sensor attitude errors''. The substitution is harmless when the errors are small and the RPC is a faithful reparameterization of a rigorous sensor model \cite{Fraser2005,Grodecki2003}. Whether those conditions hold for a CubeSat frame camera has not been tested.
+
+This paper makes three contributions. First, we give a diagnostic that needs only the RPC and the scene metadata: the line of sight of the RPC minus the reported view direction, which we call the tilt of the RPC. We show for 544 scenes that the tilt is large, that it equals the elevation-proportional displacement measured from the imagery, and that it varies from frame to frame in a way no real pointing error can. Second, we show that the tilt can be removed inside the RPC by an exact reparameterization, and that a planar correction fitted by image matching can be folded into the same RPC. Third, we evaluate a pipeline that orthorectifies basic scenes through the corrected RPC, using Planet data alone, and state what we would change in the provider's rectification.
+
+\section{Materials and Methods}
+
+\subsection{Study Site and Data}
+
+Barro Colorado Island (BCI), Panama, is a 5.9 $\times$ 5.4 km forested island in Gatun Lake. The lake surface is at 27 m and the island rises to about 190 m, with a central plateau; a PlanetScope frame of about 25 km therefore sees mostly water and low shoreline around the island. We used every PlanetScope scene (item type PSScene) that covers the island between January 2020 and August 2026 and is at least 50\% clear over it: Dove Classic (instrument PS2), Dove-R (PS2.SD) and SuperDove (PSB.SD). % TODO: state the data access program.
+For each scene we used the orthorectified surface reflectance product, the basic (level 1B) analytic product with its RPC file, and the item metadata. Clouds and shadows were masked with OmniCloudMask \cite{Wright2025}, and water with a static mask eroded by two pixels. Terrain heights are from the Copernicus GLO-30 model \cite{CopDEM} resampled to the 3 m grid of the imagery (EPSG:32617).
+
+A drone orthomosaic of the whole island acquired on 14 October 2024 (20 cm, averaged to 3 m) % TODO: cite the source of the mosaic.
+serves as independent ground reference. It is used only to validate the diagnostic and to compare absolute frames. It is not an input of the correction pipeline.
+
+\subsection{Measuring Displacement Between Scenes}
+
+All scenes were compared with one master scene (20230227\_145542\_89\_24be: SuperDove, fully clear, view angle 1.8$^\circ$). After an integer whole-island shift found by normalized cross-correlation, displacement was measured on 64 $\times$ 64 px (192 m) tiles with a 32 px stride, in the red and the near-infrared band separately, by normalized cross-correlation refined to sub-pixel precision with a masked Lucas--Kanade step. Tiles needed 90\% valid land pixels in both images and a correlation peak of at least 0.35; vectors more than 2 px from the median of their neighbors were discarded. A scene yields about 1,700 tile vectors. The disagreement between the two bands gives a matching noise floor of 1.1 m.
+
+A displacement field $\mathbf{d}(\mathbf{p})$ is defined so that the content at reference position $\mathbf{p}$ appears at $\mathbf{p}+\mathbf{d}$ in the scene. We fitted to each scene (i) a shift, (ii) an affine function of map position, and (iii) an affine function plus a term proportional to terrain height,
+\begin{equation}
+\mathbf{d}(\mathbf{p}) = \mathbf{a}_0 + \mathbf{A}\,\mathbf{p} + \mathbf{k}\,\bigl(h(\mathbf{p}) - h_0\bigr),
+\label{eq:model}
+\end{equation}
+with $h$ the terrain height, $h_0 = 100$ m and $\mathbf{k}$ the elevation term in meters of horizontal displacement per meter of height. Fits used least squares with two passes of 3-MAD clipping. The elevation term of the master scene itself was measured against the drone orthomosaic.
+
+\subsection{Line of Sight of an RPC and Its Tilt}
+
+An RPC maps a ground point (longitude $\lambda$, latitude $\varphi$, height $h$) to image coordinates as ratios of cubic polynomials of the normalized ground coordinates,
+\begin{equation}
+\mathrm{line} = \frac{N_l(u,v,w)}{D_l(u,v,w)}, \qquad \mathrm{sample} = \frac{N_s(u,v,w)}{D_s(u,v,w)},
+\label{eq:rpc}
+\end{equation}
+where $u$, $v$, $w$ are $\lambda$, $\varphi$, $h$ after subtraction of an offset and division by a scale, and each polynomial has 20 coefficients. For a fixed image pixel, inverting Equation~(\ref{eq:rpc}) at two heights gives two ground positions; their difference per unit height,
+\begin{equation}
+\los_{\mathrm{RPC}} = \frac{\X(h_1) - \X(h_0)}{h_1 - h_0},
+\end{equation}
+is the horizontal component of the model's line of sight, in meters east and north per meter of height. We evaluated it at the frame center between 27 and 127 m. The same quantity for the true viewing geometry follows from the position of the spacecraft. PlanetScope products do not include that position, but they report the incidence angle $\theta$ and the satellite azimuth $\alpha$ at the frame center, which give
+\begin{equation}
+\los_{\mathrm{meta}} = \tan\theta\,(\sin\alpha,\ \cos\alpha).
+\end{equation}
+We define the tilt of the RPC as
+\begin{equation}
+\tilt = \los_{\mathrm{RPC}} - \los_{\mathrm{meta}}.
+\label{eq:tilt}
+\end{equation}
+
+An orthorectified product places each image pixel where its model line of sight meets the terrain. If the model agrees with the true geometry at the height $h_0$ of the tie points that constrained it, up to a planar error $\boldsymbol{\delta}$, a point at height $h$ is displaced by
+\begin{equation}
+\mathbf{d} = \boldsymbol{\delta} + \tilt\,(h - h_0).
+\label{eq:disp}
+\end{equation}
+The tilt is therefore a prediction, from metadata, of the elevation term $\mathbf{k}$ of Equation~(\ref{eq:model}), which is measured from imagery. Figure~\ref{fig:geometry} illustrates the geometry for one scene.
+
+\begin{figure}[H]
+\begin{adjustwidth}{-\extralength}{0cm}
+\centering
+\includegraphics[width=\fulllength]{figures/island_rpc_geometry.pdf}
+\end{adjustwidth}
+\caption{Observation geometry of one PlanetScope scene (20210305\_155108\_65\_227a) as reported by the satellite and as modeled by the scene's rational polynomial coefficients (RPC). \textbf{Left}: vertical section from orbit, to scale, along the direction in which the two disagree (azimuth 355$^\circ$), with the line of sight to the island from the camera position implied by the metadata incidence angle and satellite azimuth (dark gray) and from the position implied by the RPC (orange); the two positions are 61 km apart at 496 km above the ground, an angle of 7.0$^\circ$. \textbf{Center}: the same two lines of sight for one image pixel, to scale; they coincide at lake level (27 m) and separate with height, so a tree crown on the plateau (166 m; green) is placed 17 m away by the orthorectification (dashed orange outline). \textbf{Right}: horizontal displacement of a pixel's ground position per 100 m of height, east and north, for the reported line of sight (dark gray arrow), the RPC at the frame center (orange arrow) and their difference, the tilt of the RPC (dashed red arrow); the green circle is the reported line of sight plus the elevation term measured independently by image matching and referred to the ground with the drone orthomosaic of 14 October 2024.\label{fig:geometry}}
+\end{figure}
+
+\subsection{Exact Correction of the RPC}
+
+Let $r(\X, h)$ denote the delivered RPC as a function of horizontal ground position and height. By Equation~(\ref{eq:disp}), the image position of a ground point is given by the delivered model evaluated at the displaced position, so the corrected model is
+\begin{equation}
+r'(\X, h) = r\bigl(\X + \boldsymbol{\delta}(\X) + \tilt\,(h - h_0),\ h\bigr).
+\label{eq:corrected}
+\end{equation}
+When $\boldsymbol{\delta}$ is a shift or an affine function of position, the argument of $r$ is an affine function of $(\X, h)$, and hence of the normalized coordinates: $(u,v,w)^{\mathsf T} \mapsto \mathbf{M}\,(u,v,w)^{\mathsf T} + \mathbf{b}$. A cubic polynomial composed with an affine map is a cubic polynomial. Each of the four polynomials of Equation~(\ref{eq:rpc}) therefore remains in the 20-dimensional space of the RPC format, and $r'$ is an RPC with the same offsets and scales as $r$. Its coefficients $\mathbf{c}'$ follow from those of $r$, $\mathbf{c}$, by solving the linear system
+\begin{equation}
+\mathbf{T}(\mathbf{u}_i)\,\mathbf{c}' = \mathbf{T}(\mathbf{M}\mathbf{u}_i + \mathbf{b})\,\mathbf{c}, \qquad i = 1,\dots,K,
+\end{equation}
+where $\mathbf{T}$ is the row of 20 monomials and the $\mathbf{u}_i$ are $K \ge 20$ points of the normalized domain (we used 400 random points), followed by a normalization that restores a leading denominator coefficient of 1. The solution is exact to rounding. Nothing is re-estimated from imagery, which distinguishes this from regenerating an RPC \cite{Fraser2005} and from image-space bias compensation \cite{Grodecki2003,Fraser2005}, which cannot change the dependence on height.
+
+With $\boldsymbol{\delta} = 0$, Equation~(\ref{eq:corrected}) removes the tilt from metadata alone. The pivot height $h_0$ is the mean height of the tie points of the provider's refinement, which users do not know; an error in $h_0$ changes the result by a constant shift, $\tilt\,\Delta h_0$, which a subsequent planar fit absorbs. We express the map-space affine in longitude and latitude through a linearization of the UTM projection about the island center.
+
+\subsection{Pipeline from Basic Scenes}
+
+The pipeline uses, per scene, the basic image, its RPC, the reported angles, a cloud mask and the elevation model, and one Planet scene as reference:
+\begin{enumerate}
+\item \emph{Tilt.} Compute $\tilt$ from Equation~(\ref{eq:tilt}) and rewrite the RPC with $\boldsymbol{\delta} = 0$ and $h_0 = 100$ m.
+\item \emph{Reference.} Orthorectify the master scene from its basic image with its own tilt removed.
+\item \emph{Planar fit.} Orthorectify the red and near-infrared bands of each scene through its tilt-corrected RPC, measure tile displacements against the reference (Section 2.2), and fit an affine if at least 60 distinct tiles are available, a shift if at least 10, and nothing otherwise.
+\item \emph{Consensus.} A single reference scene passes its own planar error to all others. Because the errors of different frames are independent, we estimate the reference's error as minus the median of the planar fits over all scenes with at least 300 tiles, and subtract that median from every scene's fit.
+\item \emph{Products.} Fold the tilt and the planar fit into one RPC by Equation~(\ref{eq:corrected}), write it in the standard text format, and orthorectify the four bands of the basic image in a single cubic resampling. The cloud mask, made on the delivered ortho, is moved by the same displacement.
+\end{enumerate}
+The corrected image is then matched against the reference again; this re-measured residual is the misalignment a user of the product would see. For comparison we applied Equation~(\ref{eq:model}) with $\mathbf{k}$ fixed at the tilt to Planet's orthorectified scenes by a second resampling (referred to below as the ortho-domain correction). The basic product is top-of-atmosphere radiance; Planet provides surface reflectance only for orthorectified scenes.
+
+\section{Results}
+
+\subsection{The Elevation Term and the Tilt of the RPC}
+
+As delivered, the 718 scenes that could be matched to the master are offset from it by a median of 7.1 m (90th percentile 17 m). After the best shift per scene, a median tile residual of 1.96 m remains, of which an affine removes little (1.64 m). Adding the elevation term of Equation~(\ref{eq:model}) brings the residual to 1.03 m, the matching noise floor. The fitted elevation term has a median magnitude of 3.05 m per 100 m of height and a 90th percentile of 10.6 m; across the 138 m of relief of the island that is 4 m and 14 m. Its direction is unrelated to the reported view direction: regressing it on the difference between each scene's reported line of sight and the master's gives a slope of $-0.02$ and explains none of the variance. An error of the elevation model, which would act along the view direction, is thereby excluded, as it is by the fact that our own orthorectification with the delivered RPC and GLO-30 reproduces Planet's product to 0.04 m.
+
+For the 544 of these scenes whose basic product was available, the tilt of Equation~(\ref{eq:tilt}) has a median magnitude of 3.03 m per 100 m (1.73$^\circ$) and a 90th percentile of 10.65 m (6.08$^\circ$); 30\% of scenes exceed 5 m per 100 m (Table~\ref{tab:tilt}, Figure~\ref{fig:tilt}). Regressing the image-derived elevation term on the tilt gives a slope of 0.975 and explains 97.5\% of the variance of the two components. The two differ by a median of 0.51 m per 100 m. For the master scene the tilt is $+2.13$ m east and $+2.36$ m north per 100 m, and the term measured against the drone orthomosaic is $+2.00$ and $+2.43$. A tilt of 1.7$^\circ$ corresponds to a camera displaced sideways by about 13 km at 475 km altitude.
+
+\begin{table}[H]
+\caption{Tilt of the delivered RPC (RPC line of sight minus reported line of sight) and its agreement with the elevation term measured by image matching, for 544 PlanetScope scenes over Barro Colorado Island, 2020--2026. Values are in meters of horizontal displacement per 100 m of height unless stated.\label{tab:tilt}}
+\begin{tabularx}{\textwidth}{Lc}
+\toprule
+\textbf{Quantity} & \textbf{Value}\\
+\midrule
+Tilt, median / 90th percentile & 3.03 / 10.65 (1.73$^\circ$ / 6.08$^\circ$)\\
+Tilt, median by generation: Dove Classic / Dove-R / SuperDove & 1.88 / 2.75 / 3.45\\
+Elevation term from imagery, median / 90th percentile & 3.05 / 10.62\\
+Elevation term $= c \times$ tilt: $c$, variance explained & 0.975, 97.5\%\\
+Same, Dove Classic (68 scenes) & 0.76, 57.8\%\\
+Same, Dove-R (49 scenes) & 0.92, 92.7\%\\
+Same, SuperDove (427 scenes) & 0.99, 98.8\%\\
+Elevation term minus tilt, median / 90th percentile & 0.51 / 1.42\\
+Tilt, scenes flagged \texttt{ground\_control} false (6) / true (538), median & 9.29 / 3.02\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\begin{adjustwidth}{-\extralength}{0cm}
+\centering
+\includegraphics[width=\fulllength]{figures/island_rpc_tilt.pdf}
+\end{adjustwidth}
+\caption{Line of sight of each PlanetScope scene's rational polynomial coefficients (RPC) against the view direction reported in its metadata, for 544 scenes over Barro Colorado Island acquired from 2020 to 2026. \textbf{Left}: horizontal displacement of the ground position of the frame-center pixel per 100 m of height, east and north, from the metadata incidence angle and satellite azimuth (black) and from the RPC evaluated between 27 and 127 m (colored by satellite generation; 17 scenes fall outside the axes); rings mark the angle off vertical. \textbf{Center}: the elevation term of each scene (displacement per 100 m of terrain height measured by matching image tiles to the master scene and referred to the ground with the drone orthomosaic of 14 October 2024) against the tilt of its RPC, the RPC line of sight minus the reported one (circles, east component; triangles, north component; gray line, equality; 11 scenes outside the axes); black outlines mark the master scene. \textbf{Right}: magnitude of the tilt in degrees, stacked by generation (values above 12$^\circ$ in the last bin), with the equivalent horizontal displacement of the camera at 475 km altitude on the top axis.\label{fig:tilt}}
+\end{figure}
+
+\subsection{The Tilt Is Not a Pointing Error}
+
+The archive contains 390 pairs of consecutive frames from the same satellite and strip, a median of 2.2 s apart. The attitude and position of a spacecraft change little in that time, and the reported line of sight changes by a median of 0.012 m per 100 m between the two frames (correlation 1.00). The tilt changes by a median of 4.2 m per 100 m (2.4$^\circ$), against 6.0 m between randomly paired scenes, and its correlation between adjacent frames is 0.36 (east) and 0.21 (north). The jumps are present in the imagery: for the 83 pairs with a measured elevation term in both frames, the change of the term follows the change of the tilt with correlations of 0.96 and 0.97. A boresight that swings by 2.4$^\circ$ in 2 s, or a camera that moves 20 km, is not physical. The tilt is therefore a property of the per-frame fit. The delivered translation behaves in the same way across track (median change 8.2 m north, uncorrelated between adjacent frames).
+
+\subsection{Removing the Tilt from Metadata Alone}
+
+Table~\ref{tab:fit} and Figure~\ref{fig:residuals} compare, for the same 541 scenes, the misalignment that remains with the delivered RPC and with the RPC rewritten by Equation~(\ref{eq:corrected}) with $\boldsymbol{\delta}=0$. No image matching enters the rewriting. The residual after one shift per scene falls from 1.93 to 1.39 m at the median over scenes and from 3.93 to 2.74 m at the 90th percentile, and it falls for 97\% of scenes. After an affine it is 1.01 m, at the noise floor, against 1.59 m for an affine applied to the delivered orthos. The tilt accounts for 56\% of the gap between a shift on the delivered product and the noise floor; the rest is planar. Dove-R scenes gain least from the tilt alone and most from the affine.
+
+\begin{table}[H]
+\caption{Scene-to-scene misalignment with the delivered RPC and with the tilt removed from metadata, for 541 scenes at least 50\% clear (68 Dove Classic, 49 Dove-R, 424 SuperDove). Values are the per-scene median length of tile displacement vectors relative to the master scene after the stated per-scene fit, given as median / 90th percentile over scenes, in meters. The matching noise floor is about 1.1 m.\label{tab:fit}}
+\begin{tabularx}{\textwidth}{LCC}
+\toprule
+\textbf{Per-scene fit} & \textbf{Delivered RPC} & \textbf{Tilt removed}\\
+\midrule
+One shift & 1.93 / 3.93 & 1.39 / 2.74\\
+Affine & 1.59 / 3.19 & 1.01 / 1.71\\
+One shift, Dove Classic (median) & 1.41 & 1.04\\
+One shift, Dove-R (median) & 2.39 & 2.18\\
+One shift, SuperDove (median) & 2.06 & 1.44\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/island_rpc_residuals.pdf}
+\caption{Scene-to-scene misalignment of PlanetScope scenes over Barro Colorado Island with the delivered rational polynomial coefficients (RPC) and with the tilt of the RPC removed from metadata alone, for 541 scenes at least 50\% clear over the island acquired from 2020 to 2026. The plotted quantity is the per-scene median length of the displacement vectors of 192 m image tiles (red and near-infrared bands) relative to one master scene, after subtracting the stated per-scene fit. (\textbf{a}) Cumulative distribution over scenes for the delivered RPC, measured on the orthorectified product (orange), and for the RPC whose line of sight was replaced by the reported one before orthorectifying the basic scene (blue), after one shift per scene (solid) and after an affine function of map position per scene (dashed); the dotted line is the matching noise floor estimated from the disagreement of the two bands. (\textbf{b}) Each scene after one shift, delivered RPC against tilt removed (points; black line, equality; one scene lies outside the axes).\label{fig:residuals}}
+\end{figure}
+
+\subsection{Orthorectification Through the Corrected RPC}
+
+The rewritten RPC reproduces the composed function of Equation~(\ref{eq:corrected}) with a coefficient misfit of $10^{-13}$, and to 0.001 px in image position for a 33 m test correction once the linearization of the map projection is included. GDAL's RPC transformer with the rewritten file reproduces our orthorectifier to 0.002 m.
+
+Of 570 scenes at least 50\% clear with a basic product, 543 passed the whole-scene match and received an affine; 27 did not (median correlation peak 0.11) and keep the tilt correction alone. The consensus step places the master scene 2.6 m north and 3.4 m west of the archive median at the island center (bootstrap standard deviation 0.24 and 0.21 m), with a scene-to-scene spread (MAD) of 4.9 and 5.4 m.
+
+Table~\ref{tab:remeasure} gives the re-measured residual for 214 scenes at least 80\% clear. Orthorectifying the basic scene through the corrected RPC leaves a median of 0.92 m, against 0.97 m for the ortho-domain correction and 1.93 m for a shift. It is lower than the ortho-domain result for 97\% of scenes, by a median of 0.06 m. The two differ in the images that are matched as well as in geometry, because the corrected-RPC product and its reference are resampled once from the basic pixels; part of the 0.06 m is therefore lower matching noise and not better alignment. A gradient-based sharpness measure (mean gradient magnitude over standard deviation of the red band on common clear pixels) is 15\% higher for the corrected-RPC product than for the twice-resampled one. The median vector remaining after the correction is 0.03 m.
+
+\begin{table}[H]
+\caption{Misalignment re-measured after correction, for 214 scenes at least 80\% clear over the island that have both corrections. Each corrected image was matched again to its reference; values are the per-scene median length of the tile displacement vectors, in meters.\label{tab:remeasure}}
+\begin{tabularx}{\textwidth}{LCC}
+\toprule
+\textbf{Correction} & \textbf{Median over scenes} & \textbf{90th percentile}\\
+\midrule
+Delivered ortho, one shift & 1.93 & 3.64\\
+Delivered ortho, affine + tilt, second resampling & 0.97 & 1.69\\
+Basic scene through the corrected RPC & 0.92 & 1.61\\
+Same, tiles at 120 m or higher & 0.89 & 1.35\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Absolute Frame}
+
+The pipeline aligns scenes with one another in the frame of the archive median. Compared with the drone orthomosaic, which the pipeline does not use, that frame is offset by 0.5 m east--west and 8.4 m north--south. The master scene alone is 6.4 m from the mosaic. In the east--west direction the median of 542 frames thus agrees with an independent reference to half a meter, while in the north--south direction the whole archive shares an offset. Whether that offset belongs to Planet's reference imagery or to the georeferencing of the mosaic cannot be decided from these data.
+
+\section{Discussion}
+
+\subsection{Where the Error Comes From}
+
+Planet's orthorectification is the projection of the delivered RPC onto an elevation model, and that step is accurate. The error is in the RPC, and it has two parts. The planar part (a translation of about 7 m and an affine distortion of about 7 m across the island at the median) grows with cloud cover and behaves like tie-point noise of the per-frame refinement. The height-dependent part, the tilt, is what the present work identifies.
+
+The line of sight at a ground point is the direction from that point to the camera, so it is fixed by the camera's position and not by its attitude. Once tie points pin the footprint of a frame to the ground and the position is known from GPS, the line of sight is determined. A delivered RPC whose line of sight is off by 1.7$^\circ$ behaves as if the camera had been moved by 13 km. For a field of view of a few degrees and tie points on nearly flat ground, a rotation of the camera and a shift of its position have almost the same effect on the tie points, which is the non-observability described for Ikonos \cite{Dial2002,Hanley2002,Fraser2005}. A refinement that corrects the image with anything that acts as a shift (an offset in image space, or an adjustment of position) will fit the tie points and leave the line of sight wrong by the angle that should have been a rotation. For Ikonos that angle is a few pixels' worth and negligible. For a pointing error of the order of 5 km \cite{Kaab2017} it would be about 0.6$^\circ$, and an under-constrained fit can settle further along the same direction. The frame-to-frame jumps show that the latter occurs: the tilt is three times larger than the pointing error and uncorrelated between frames 2 s apart. We did not have access to Planet's adjustment, so this mechanism is inferred from its outputs.
+
+Fraser and Hanley \cite{Fraser2005} argued that bias-compensated RPCs are valid in any terrain, on ``the assumption that the RPCs do in fact constitute rigorous re-parameterisations of the rigorous sensor orientation model''. The tilt measures how far PlanetScope RPCs are from that assumption. Aati and Avouac \cite{Aati2020} describe the PlanetScope RPCs as derived from ground control ``using the terrain-dependent approach'', for which the solution is known to be ``highly dependent on the actual terrain relief, the distribution and the number of GCPs'' \cite{Hu2004}; the consequence for the height dependence of the delivered product had not been drawn.
+
+\subsection{Relation to Earlier Work}
+
+The symptom has been reported repeatedly \cite{Aati2022,Mueting2024,Saunier2020}. Ghuffar \cite{Ghuffar2018} found that elevation models from PlanetScope needed a 3D rotation, not only a shift, to fit a reference, which tilted lines of sight would require. Studies that derive stereo geometry from the delivered RPCs, such as base-to-height ratios \cite{Ghuffar2018} or exterior orientation and convergence angles \cite{Noh2023}, take quantities at face value that our results show to be unreliable for single frames. Existing corrections for PlanetScope act in image space \cite{Ghuffar2018,dAngelo2021,Aati2020} or on displacement maps \cite{Mueting2024,Kaab2017,Kaab2019,Feng2019} and keep the height dependence of the delivered model; a rotation about a camera center derived from the RPC \cite{Mari2021} keeps the implied position. The closest published remedy is for SkySat, where the Ames Stereo Pipeline documentation recommends converting the RPC to a frame camera, taking the position from the ephemeris file because it is ``more accurate than what cam\_gen can get on its own based on the RPC camera'', and refining orientation \cite{ASPSkySat}. For PlanetScope no ephemeris is distributed, and the reported view angles take its place here. Planet's analysis-ready product estimates one shift per image and states that it does not correct misalignment within a scene \cite{PlanetARPS}.
+
+One observation does not fit easily. Elevation models built from delivered PlanetScope RPCs with image-space corrections reach an accuracy of a few meters \cite{Ghuffar2018,dAngelo2021}, and d'Angelo and Reinartz found the RPCs ``already very consistent''. A random tilt of 1.7$^\circ$ per frame should distort single stereo pairs. Their sites have kilometers of relief, their scenes are Dove Classic, which has the smallest tilt in our data, and many pairs are fused. If tie points that span more relief constrain the line of sight, the tilt should be smaller at such sites. We did not test this.
+
+\subsection{Recommendations for the Provider's Rectification}
+
+The results suggest five changes, in order of cost. (1) Compute the tilt for every frame against the ephemeris and report or flag it; the check needs one evaluation of the RPC and no imagery. (2) Repair delivered RPCs by Equation~(\ref{eq:corrected}) with $\boldsymbol{\delta}=0$ and $h_0$ the mean height of the frame's tie points, which leaves the fit to the tie points unchanged to first order and requires no re-matching; from the correlation between the residual shift and the tilt we estimate that the delivered orthos over BCI are correct at $64 \pm 10$ m, between the lake surface and the plateau. (3) In the refinement, hold the camera at its ephemeris position and solve for rotation only, then generate the RPC from that physical model over the full height range; Planet describes an attitude-only refinement for its Pelican imager \cite{Aati2026}. (4) Solve attitude as a smooth function of time along a strip, which pools tie points across frames and addresses the planar part. (5) Distribute the spacecraft position per frame, as is done for SkySat, so that users can compute the tilt exactly.
+
+\subsection{Limitations}
+
+The study covers one site with 165 m of relief surrounded by water, where tie points are few and nearly coplanar; the size of the tilt elsewhere is unknown. The reported angles are rounded, and the tilt derived from them agrees with image matching to a median of 0.5 m per 100 m, which bounds the accuracy of the metadata-only correction. The planar fit is an affine description of what remains and is valid over the island, not over the whole frame. The correction needs the basic product. Scenes too cloudy for a whole-scene match receive the tilt correction only. One geometric model is used per scene, so the offset of 0.5--0.7 px between the near-infrared and red bands is not addressed. The absolute frame is that of the provider's reference imagery.
+
+\section{Conclusions}
+
+The elevation-related misregistration of PlanetScope scenes over Barro Colorado Island is a property of each frame's delivered RPC: its line of sight is tilted from the true view direction by a median of 1.7$^\circ$, independently from frame to frame. The tilt can be computed from the RPC and the scene metadata, it predicts the displacement measured from imagery, and it can be removed by an exact rewriting of the RPC that requires no image matching. Doing so reduces the misalignment left after a per-scene shift from 1.93 to 1.39 m, and with a fitted affine the basic scenes can be orthorectified to the matching noise floor in a single resampling, using Planet data alone. The same reasoning points to a remedy at the source: a refinement that holds the camera at its measured position.
+
+\vspace{6pt}
+
+% TODO: complete the statements below.
+\authorcontributions{TODO.}
+
+\funding{TODO.}
+
+\dataavailability{The code is in the project repository (\texttt{scripts/island\_coreg.py}, \texttt{scripts/island\_coreg\_diagnose.py}, \texttt{scripts/island\_rpc\_ortho.py}). PlanetScope imagery is subject to Planet's license and cannot be redistributed. TODO: repository link and archive of the derived tables.}
+
+% TODO: MDPI requires disclosure of generative AI use; edit this statement to describe the actual use.
+\acknowledgments{During the preparation of this manuscript, the authors used Claude (Anthropic) for analysis code, literature search and drafting of text. The authors have reviewed and edited the output and take full responsibility for the content of this publication.}
+
+\conflictsofinterest{The authors declare no conflicts of interest.}
+
+\abbreviations{Abbreviations}{
+The following abbreviations are used in this manuscript:\\
+
+\noindent
+\begin{tabular}{@{}ll}
+BCI & Barro Colorado Island\\
+GCP & Ground control point\\
+MAD & Median absolute deviation\\
+RMSE & Root mean square error\\
+RPC & Rational polynomial coefficients\\
+UTM & Universal Transverse Mercator
+\end{tabular}
+}
+
+\begin{adjustwidth}{-\extralength}{0cm}
+\reftitle{References}
+\bibliography{references}
+\PublishersNote{}
+\end{adjustwidth}
+\end{document}

@@ -41,6 +41,7 @@ Subcommands (in order):
              final reference.
   summary    residuals next to those of island_coreg's model R for the same scenes,
              and the height at which the delivered orthos are right (the pivot).
+  figures    island_rpc_residuals, with its caption.
 
 Displacement convention as in island_coreg.py: d = (dy, dx) px on the island grid means
 the content at ground pixel p appears at p + d in the uncorrected ortho. Coefficients
@@ -718,6 +719,59 @@ def summary():
                f'against {j.sharp_rpc_own.median():.4f}')
     click.echo(j.groupby('instrument')[['med_fit_px', 'med_final_px']].median().mul(RES).round(2).to_string())
     j.join(dd.set_index('scene_id')).to_csv(RESULTS / 'summary.csv')
+
+
+@cli.command()
+@click.option('--outdir', type=click.Path(path_type=Path), default=ic.FLOWER / 'figs' / '20261201_updates', show_default=True)
+def figures(outdir):
+    """island_rpc_residuals: misalignment left after a shift or an affine per scene, with
+    the delivered RPC and with the tilt removed from metadata."""
+    import matplotlib.pyplot as plt
+    m = pd.read_csv(RESULTS / 'measure.csv').set_index('scene_id')
+    sm = pd.read_csv(ic.RESULTS / 'scene_models.csv')
+    sm = sm[sm.band == 'both'].set_index('scene_id')
+    j = m[m.tier == 'affine'].join(sm[['med_T', 'med_A']], how='inner')
+    blue, orange, ink, grid = '#0072B2', '#D55E00', '#222222', '#dddddd'
+    series = [('med_T', orange, '-', 'Delivered RPC, shift'), ('med_A', orange, '--', 'Delivered RPC, affine'),
+              ('med_shift_px', blue, '-', 'Tilt removed, shift'), ('med_fit_px', blue, '--', 'Tilt removed, affine')]
+    fig, (a, b) = plt.subplots(1, 2, figsize=(9.5, 4.2))
+    for col, c, ls, lab in series:
+        v = np.sort(RES * j[col].values)
+        a.plot(v, np.arange(1, len(v) + 1) / len(v), color=c, ls=ls, lw=2, label=f'{lab} (median {np.median(v):.2f} m)')
+    a.axvline(1.1, color=ink, lw=0.8, ls=':')
+    a.text(1.04, 0.97, 'matching noise\nfloor, 1.1 m', fontsize=8, color=ink, va='top', ha='right')
+    a.set(xlim=(0, 6), ylim=(0, 1), xlabel='Per-scene median tile residual (m)', ylabel='Cumulative share of scenes')
+    a.legend(frameon=False, fontsize=8, loc='lower right')
+    x, y = RES * j.med_T.values, RES * j.med_shift_px.values
+    b.plot([0, 8], [0, 8], color=ink, lw=0.8)
+    b.scatter(x, y, s=14, color=blue, alpha=0.55, edgecolor='white', linewidth=0.4)
+    b.set(xlim=(0, 8), ylim=(0, 8), aspect='equal', xlabel='Delivered RPC, after one shift (m)',
+          ylabel='Tilt removed from metadata, after one shift (m)')
+    b.text(5.2, 5.6, 'no change', fontsize=8, color=ink, rotation=45, ha='center', va='bottom')
+    for ax, t in ((a, 'a'), (b, 'b')):
+        ax.grid(color=grid, lw=0.6)
+        ax.set_axisbelow(True)
+        ax.spines[['top', 'right']].set_visible(False)
+        ax.set_title(f'({t})', loc='left', fontsize=10)
+    fig.tight_layout()
+    outdir.mkdir(parents=True, exist_ok=True)
+    ic.save_fig(fig, outdir, 'island_rpc_residuals', 200)
+    n_out = int(((x > 8) | (y > 8)).sum())
+    caption = (f'Scene-to-scene misalignment of PlanetScope scenes over Barro Colorado Island with the delivered rational '
+               f'polynomial coefficients (RPC) and with the tilt of the RPC removed from metadata alone, for {len(j)} scenes '
+               f'at least 50 % clear over the island acquired from 2020 to 2026. The plotted quantity is the per-scene median '
+               f'length of the displacement vectors of 192 m image tiles (red and near-infrared bands) relative to one master '
+               f'scene, after subtracting the stated per-scene fit. (a) Cumulative distribution over scenes for the delivered '
+               f'RPC, measured on the orthorectified product (orange), and for the RPC whose line of sight was replaced by the '
+               f'reported one before orthorectifying the basic scene (blue), after one shift per scene (solid) and after an '
+               f'affine function of map position per scene (dashed); the dotted line is the matching noise floor estimated '
+               f'from the disagreement of the two bands. (b) Each scene after one shift, delivered RPC against tilt removed '
+               f'(points; black line, equality; scenes outside the axes: {n_out}).')
+    ic.write_caption(outdir, 'island_rpc_residuals', caption, made_by='figures` of `scripts/island_rpc_ortho.py', notes=
+                     ['Delivered-RPC residuals: med_T, med_A of results/island_coreg/scene_models.csv (band both).',
+                      'Tilt-removed residuals: med_shift_px, med_fit_px of results/island_rpc/measure.csv.',
+                      f'{(y < x).mean():.0%} of scenes lie below the line.'])
+    click.echo(caption)
 
 
 if __name__ == '__main__':
