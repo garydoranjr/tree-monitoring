@@ -581,7 +581,9 @@ after translation and after the local warp.
   against the reported view direction equals the term), but why Planet's refinement
   leaves that tilt is not known; the reading in
   [planet_geolocation_literature.md](planet_geolocation_literature.md) (tilt and shift
-  are nearly interchangeable for a narrow field of view over flat tie points) is ours.
+  are nearly interchangeable for a narrow field of view over flat tie points) is ours. The tilt
+  jumps by a median 2.4° between consecutive frames 2 s apart, so it is not a real
+  pointing error but a free direction of Planet's per-frame fit (check 5 there).
 
 - Alignment is relative to one Planet scene. The whole sequence inherits its
   georeferencing error, and its own orthorectification distortion is the zero of
@@ -719,6 +721,7 @@ python scripts/island_coreg_diagnose.py figures
 
 # 2026-11-17: Planet metadata and RPC line of sight against the fitted terms
 python scripts/island_coreg_diagnose.py metadata            # writes diagnose/metadata_checks.csv
+python scripts/island_coreg_diagnose.py adjacent            # 2026-12-01: consecutive frames, diagnose/adjacent_pairs.csv
 
 # 2026-11-17: model R (elevation term from the RPC tilt) and the cloudier scenes
 S=/Volumes/Earth03/flower/results/island_coreg/sparse; O=/Volumes/Earth03/flower/figs/20261118_updates

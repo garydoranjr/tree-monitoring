@@ -25,6 +25,9 @@ Subcommands (in order):
   metadata   Planet's quality flags and ortho XML fields, the reported view
              direction and the line of sight of each basic scene's RPC, against
              the fitted offset and elevation term of every scene.
+  adjacent   consecutive frames of one satellite (about 2 s apart): frame-to-frame
+             change of the reported line of sight, the RPC tilt, the measured
+             elevation term and the delivered translation.
   accuracy   per-scene RMSE and its 90th percentile, as delivered and after each
              correction, in the form of Planet's accuracy specification.
   figures    figures and captions.
@@ -808,6 +811,71 @@ def metadata():
         click.echo(f'  Spearman rho of |RPC - metadata| with {col}: '
                    f'{spearmanr(pd.to_numeric(q[col], errors="coerce"), g, nan_policy="omit").statistic:+.2f}')
     click.echo(f'wrote {DIAG / "metadata_checks.csv"}')
+
+
+ADJ_MAX_S = 30.0  # s; consecutive frames of one satellite closer than this are one pass
+
+
+@cli.command()
+def adjacent():
+    """Consecutive frames of the same satellite on the same pass (about 2 s apart): how
+    the reported line of sight, the RPC tilt, the image-measured elevation term and the
+    delivered translation change from one frame to the next. Attitude and position vary
+    slowly over 2 s, so a real pointing error would be nearly the same in both frames.
+    -> diagnose/adjacent_pairs.csv"""
+    t = pd.read_csv(RESULTS / 'tilts.csv').dropna(subset=['tilt_east'])
+    idx = pd.read_csv(ic.SR / 'index.csv', parse_dates=['acquired'])
+    t = t.merge(idx[['scene_id', 'acquired', 'instrument', 'satellite_id', 'strip_id']], on='scene_id')
+    mc = pd.read_csv(DIAG / 'metadata_checks.csv')[['scene_id', 'k_abs_east', 'k_abs_north']]
+    sm = pd.read_csv(RESULTS / 'scene_models.csv')
+    sm = sm[sm.band == 'both'][['scene_id', 't_dy_px', 't_dx_px']]
+    t = t.merge(mc, on='scene_id', how='left').merge(sm, on='scene_id', how='left')
+    t['t_north_m'], t['t_east_m'] = -RES * t.t_dy_px, RES * t.t_dx_px
+    t = t.sort_values(['satellite_id', 'acquired']).reset_index(drop=True)
+    nx = t.groupby('satellite_id').shift(-1)
+    dt = (nx.acquired - t.acquired).dt.total_seconds()
+    ok = (dt > 0) & (dt < ADJ_MAX_S)
+    a, b = t[ok].reset_index(drop=True), nx[ok].reset_index(drop=True)
+    qs = ['meta_los_east', 'meta_los_north', 'tilt_east', 'tilt_north', 'k_abs_east', 'k_abs_north',
+          't_east_m', 't_north_m']
+    p = pd.DataFrame({'scene_a': a.scene_id, 'scene_b': b.scene_id, 'instrument': a.instrument,
+                      'same_strip': a.strip_id == b.strip_id, 'dt_s': dt[ok].values,
+                      **{f'{q}_a': a[q] for q in qs}, **{f'{q}_b': b[q] for q in qs}})
+    p.to_csv(DIAG / 'adjacent_pairs.csv', index=False)
+    click.echo(f'{len(p)} adjacent pairs (same satellite, under {ADJ_MAX_S:.0f} s apart; median {p.dt_s.median():.2f} s; '
+               f'{p.same_strip.mean():.0%} in the same strip)')
+
+    def row(q, g=p):
+        u = g[[f'{q}_a', f'{q}_b']].dropna()
+        return dict(n=len(u), r_adjacent=u.iloc[:, 0].corr(u.iloc[:, 1]),
+                    median_abs_change=(u.iloc[:, 0] - u.iloc[:, 1]).abs().median(),
+                    median_abs_value=u.iloc[:, 0].abs().median())
+    click.echo('per quantity (m per 100 m of height; translation in m)')
+    click.echo(pd.DataFrame({q: row(q) for q in qs}).T.round(3).to_string())
+    jump = np.hypot(p.tilt_east_a - p.tilt_east_b, p.tilt_north_a - p.tilt_north_b)
+    click.echo(f'tilt vector change between adjacent frames: median {jump.median():.2f} m per 100 m '
+               f'({np.degrees(np.arctan(jump.median() / 100)):.2f} deg; as a camera displacement at 475 km, '
+               f'{jump.median() / 100 * 475:.1f} km)')
+    rng = np.random.default_rng(0)
+    i, j = rng.permutation(len(t)), rng.permutation(len(t))
+    click.echo(f'same between random scene pairs: median '
+               f'{np.median(np.hypot(t.tilt_east.values[i] - t.tilt_east.values[j], t.tilt_north.values[i] - t.tilt_north.values[j])):.2f}')
+    m = p.k_abs_east_a.notna() & p.k_abs_east_b.notna()
+    click.echo(f'pairs with the image-measured term in both frames: {int(m.sum())}')
+    for ax in ('east', 'north'):
+        dk = (p[f'k_abs_{ax}_a'] - p[f'k_abs_{ax}_b'])[m]
+        dtl = (p[f'tilt_{ax}_a'] - p[f'tilt_{ax}_b'])[m]
+        click.echo(f'  {ax}: change in term against change in tilt r = {dk.corr(dtl):+.2f}; median |change| '
+                   f'term {dk.abs().median():.2f}, tilt {dtl.abs().median():.2f}, difference {(dk - dtl).abs().median():.2f}')
+    click.echo('tilt by instrument')
+    for inst, g in p.groupby('instrument'):
+        r = {ax: row(f'tilt_{ax}', g) for ax in ('east', 'north')}
+        jg = np.hypot(g.tilt_east_a - g.tilt_east_b, g.tilt_north_a - g.tilt_north_b)
+        click.echo(f'  {inst:7s} n = {len(g):3d}  r east {r["east"]["r_adjacent"]:+.2f} north {r["north"]["r_adjacent"]:+.2f}'
+                   f'  median |change| {jg.median():.2f}  median |tilt| {np.hypot(g.tilt_east_a, g.tilt_north_a).median():.2f}')
+    n3 = (ok & ok.shift(-1, fill_value=False)).sum()
+    click.echo(f'runs of three consecutive frames: {int(n3)}')
+    click.echo(f'wrote {DIAG / "adjacent_pairs.csv"}')
 
 
 @cli.command()

@@ -7,7 +7,9 @@ side, that it came from each frame's pointing. This document covers three things
 Planet documents about how scenes are geolocated and what accuracy it promises; what
 independent assessments and other users have found and how they correct it; and four
 checks of those explanations against Planet's own metadata and RPCs for our scenes
-(`scripts/island_coreg_diagnose.py metadata`, 2026-11-17).
+(`scripts/island_coreg_diagnose.py metadata`, 2026-11-17), with a fifth on consecutive
+frames (`adjacent`, 2026-12-01). The section
+[Where the error comes from](#where-the-error-comes-from) puts them together.
 
 **Summary.**
 
@@ -33,6 +35,100 @@ checks of those explanations against Planet's own metadata and RPCs for our scen
   registration; "strong relief-related artifacts" in ortho scenes; residual "stereoscopic
   effects" removed with a polynomial that includes elevation) but none we found measures
   the RPC tilt against the reported view direction.
+- **The tilt is not a real pointing error** (check 5, 2026-12-01). It jumps by a median
+  2.4° between consecutive frames 2.2 s apart, and the imagery confirms the jumps, while the
+  reported view direction changes by 0.01 m per 100 m. It is a free direction of Planet's
+  per-frame fit, which does not hold the camera at its known orbital position. Removing it
+  needs no information Planet lacks.
+
+## Where the error comes from
+
+Added 2026-12-01. This combines the checks below and is in part our reading of them:
+Planet's adjustment and raw telemetry were not available, so the mechanism in step 2 is
+inferred from its outputs (RPCs, metadata angles, imagery).
+
+**The chain.**
+
+1. *Attitude knowledge on board is coarse.* "Current pointing error for the satellites is
+   of the order of 5 km prior to georectification" (Kääb et al. 2017, with a Planet
+   co-author), about 0.6° at 475 km. Position comes from GPS and is far better; altitude
+   is part of position.
+2. *So every frame is tied to reference imagery.* The tie-down matches each frame to
+   ALOS, NAIP, OSM or Landsat imagery, fits a corrected sensor model, and delivers it as
+   the RPC. This brings a ~5 km pointing error into the 10 m class of the specification.
+3. *Orthorectification adds nothing.* It projects the RPC onto a 30 m elevation model;
+   our RPC + GLO-30 projection reproduces Planet's ortho to 0.04 m (check 2).
+
+The delivered error is what step 2 leaves. It has three parts:
+
+| Part | Size over BCI | Source | Status |
+|---|---|---|---|
+| Elevation term (the RPC tilt) | 3 m per 100 m of height at the median, 10 m at the 90th percentile; 4 m and 14 m across the island's relief | A direction the per-frame fit barely constrains. Over a narrow field of view and nearly flat tie points, a rotation of the camera and a shift of its position fit the tie points almost equally well, and the fit does not hold the camera at its GPS position, so each frame lands at an arbitrary point along that direction. | That it is the RPC tilt: established (check 4). That it is not real attitude: established (check 5). The degenerate fit: our reading. |
+| Translation | about 7 m median | Tie-down noise per frame (adjacent frames differ by 8 m north, uncorrelated, and 3.5 m east), plus a shared offset of the reference imagery (the master is 6.5 m from the drone mosaic) | Inferred. It grows with cloud cover (ρ = +0.25), that is with fewer tie points. |
+| Affine (scale, rotation, shear) | about 7 m amplitude across the island | As for the translation; a small rotation about the boresight or a scale error left by the tie-down appears this way | Inferred; not separated from the translation. |
+
+**Why the line of sight depends on position and not on attitude.** At a given ground
+point the line of sight is the direction from that point to the camera, so it is set by
+where the camera is. Attitude only decides which pixel sees which ground point. Once the
+tie points pin a frame's footprint to the ground and GPS fixes the camera, the line of
+sight is what Planet's metadata reports, whatever the attitude solution. The delivered RPC
+instead behaves as if the camera were displaced sideways by about 13 km at the median and
+60 km at the 90th percentile. A tie-down that corrects a pointing error with something
+that acts as a translation produces this: a position adjustment in a physical model, or
+the offset-type bias correction common for RPCs (Grodecki and Dial 2003; Fraser and
+Hanley 2005), which amounts to moving the camera. An altitude error cannot produce it:
+100 m of altitude changes the line of sight by about 0.001 m per 100 m and the scale by
+about 5 m across a 25 km frame, which the affine absorbs.
+
+**Two explanations, and which the data favor.** (a) The tie-down absorbed the real
+attitude error as a shift, so the tilt equals the pre-tie-down pointing error. (b) The
+per-frame fit is poorly conditioned and settles anywhere along the rotation–shift
+direction. Real attitude varies slowly over the 2.2 s between frames; the tilt does not
+(check 5), so (a) would need attitude knowledge with 2° of frame-to-frame noise, and the
+median tilt (1.7°) is three times the pointing error Kääb et al. give. The data favor (b),
+as do the larger tilts of `ground_control` false scenes (median 9.3 m per 100 m against
+3.0 m). Planet could separate the two by comparing each frame's tilt with its
+pre-tie-down pointing error from telemetry.
+
+**Is it missing information?** For the elevation term, no: Planet has the GPS position,
+and the view direction it reports from it agrees with our imagery to 0.5 m per 100 m.
+For the translation and affine parts, partly: the per-frame noise could be pooled across a
+strip without new information, but the shared offset is set by the accuracy of the
+reference imagery (Landsat-class absolute accuracy is about 10 m), which better knowledge
+of the spacecraft does not improve, and lake water and cloud leave BCI frames with
+uneven tie points.
+
+**What it would take to need no correction.** To georeference from the spacecraft's own
+state alone, to 1 m on the ground from 475 km:
+
+| Quantity | Needed for 1 m (for one 3 m pixel) | Present state |
+|---|---|---|
+| Attitude knowledge | 2 µrad, 0.4″ (1.3″) | about 0.6° (2,000″): roughly 5,000 times short |
+| Alignment of the camera to the attitude sensors | the same, and stable through the thermal cycle of an orbit | unknown for Doves; on large satellites it drifts around the orbit and is calibrated against ground control |
+| Horizontal position | about 1 m | GPS; Planet publishes no figure that we found |
+| Altitude | loose: an error changes only the scale (100 m is about 5 m across a frame) | adequate |
+| Image timing | about 0.15 ms (7 km/s ground speed) | probably adequate; an error would be an along-track shift |
+| Interior orientation (focal length, distortion, band layout) | about 1 part in 10⁵ of scale (0.25 m across the 6 km island) | calibrated by Planet; not testable from our data |
+
+Even large commercial satellites with high-grade star trackers reach only a few meters
+without ground control, so for a 3U cubesat ground control stays part of the process. The
+realistic upstream fix makes it well posed:
+
+1. *Hold position at the GPS ephemeris* in the tie-down, altitude included. This removes
+   the elevation term and needs no new data.
+2. *Refine attitude only, as a smooth function of time across the strip.* This pools tie
+   points across frames, reduces the per-frame translation noise and stops consecutive
+   frames from disagreeing. Smooth attitude alone would not remove the tilt; holding
+   position does.
+3. *Use a denser and more accurate reference*, for the shared offset and the affine part.
+
+Planet could check the result directly: the RPC line of sight minus the reported view
+direction should be near zero for every frame, and the frame-to-frame jumps of check 5
+should disappear. If the RPC is bias-compensated instead of regenerated, the bias needs a
+rotation-like term, which in object space is the height-dependent term
+X + k·(h − h₀) of model R. Our correction is the after-the-fact version of all three
+steps: the RPC tilt stands in for step 1, the master scene for a dense reference and the
+drone mosaic for an accurate one.
 
 ## What Planet documents
 
@@ -189,6 +285,43 @@ examined. The translation and affine parts of the error (7 m and 7 m median) are
 explained by the tilt (ρ = 0.19 and 0.28) and remain attributed to the reference imagery
 and tie-point distribution.
 
+**5. Consecutive frames** (`island_coreg_diagnose.py adjacent` →
+`diagnose/adjacent_pairs.csv`, 2026-12-01). 390 pairs of consecutive frames of the same
+satellite, all in the same strip, a median 2.2 s apart, all with an RPC; 83 of them have
+the image-measured elevation term in both frames. Attitude and position change slowly
+over 2 s, so a real pointing error would be nearly the same in both frames.
+
+| Quantity | Correlation between adjacent frames, east / north | Median change between adjacent frames | Median value |
+|---|---|---|---|
+| Reported line of sight (m per 100 m) | 1.00 / 1.00 | 0.012 / 0.011 | 5.7 / 0.8 |
+| RPC tilt (m per 100 m) | 0.36 / 0.21 | 1.7 / 2.6 | 1.3 / 1.6 |
+| Image-measured elevation term, 83 pairs (m per 100 m) | 0.38 / 0.42 | 1.8 / 2.4 | 1.7 / 1.7 |
+| Delivered translation, 83 pairs (m) | 0.56 / −0.03 | 3.5 / 8.2 | 5.7 (magnitude) |
+
+- The tilt vector changes by a median 4.2 m per 100 m between adjacent frames (2.4°, or a
+  camera displacement of 20 km at 475 km), against 6.0 between randomly paired scenes:
+  consecutive frames are barely more alike than unrelated ones.
+- The jumps are in the imagery, not only in the RPC files: between adjacent frames the
+  change of the measured term follows the change of the tilt (r = 0.96 east, 0.97 north;
+  median difference 0.4 m per 100 m).
+- A boresight swinging 2.4° in 2 s or a camera moving 20 km is not physical, so the tilt is
+  neither attitude nor position but the fit (explanation (b) in
+  [Where the error comes from](#where-the-error-comes-from)). The reported view direction
+  was not recomputed from the refined models; it agrees with the true camera position.
+  This does not show whether it comes from telemetry before refinement: view and
+  incidence angles follow from position and the frame center alone.
+- The frames are not tied together in this direction. Ghuffar (2018) describes a "bundle
+  adjustment type RPC refinement" for each strip and notes that "this process is only
+  performed for each strip independently"; a strip adjustment with smooth attitude would
+  make the tilt and the translation smooth along the strip, and neither is.
+- By generation: Dove Classic (PS2, 32 pairs) correlation 0.50 / 0.60, median change
+  1.8, median tilt 1.7; Dove-R (PS2.SD, 36) 0.62 / 0.34, 7.3, 3.5; SuperDove (PSB.SD,
+  322) 0.31 / 0.18, 4.2, 2.7. The single-frame generation is the smoothest; whether the
+  compositing of the later generations around an anchor frame is the reason was not
+  tested.
+- Only 9 runs of three consecutive frames exist in our island-centered archive, too few
+  to test smoothness along a strip.
+
 ## What this changes
 
 1. **The elevation term can be read from metadata.** It is the RPC line of sight at the
@@ -209,7 +342,9 @@ and tie-point distribution.
 3. **Re-orthorectifying with a different elevation model will not help**, and neither will
    pairing scenes by view angle. Correcting the RPC would: the published route is RPC
    refinement on the basic scenes (Aati and Avouac 2020), for which check 4 supplies the
-   dominant correction directly.
+   dominant correction directly. Upstream, in Planet's tie-down, the fix is to hold
+   position at the ephemeris and refine attitude only (revised 2026-12-01; see
+   [Where the error comes from](#where-the-error-comes-from)).
 4. **Filter `ground_control` false scenes.** It costs six scenes and removes the worst
    offsets.
 
@@ -271,11 +406,17 @@ Library ids are Scholium ids (tag `planet-geolocation`).
 - Fitts et al. 2025, *Using PlanetScope NDVI time series to detect the phenology of
   individual trees in the Sahel*, Remote Sensing of Environment,
   doi:10.1016/j.rse.2025.114650 — `d98cdadd7f56c243`
+- Fraser and Hanley 2005, *Bias-compensated RPCs for Sensor Orientation of
+  High-resolution Satellite Imagery*, Photogrammetric Engineering & Remote Sensing 71,
+  909–915, doi:10.14358/PERS.71.8.909 — `a425ec95d407fe3c`
 - Frazier and Hemingway 2021, *A Technical Review of Planet Smallsat Data: Practical
   Considerations for Processing and Using PlanetScope Imagery*, Remote Sensing 13, 3930,
   doi:10.3390/rs13193930 — `0f9e161642c24bc2`
 - Ghuffar 2018, *DEM Generation from Multi Satellite PlanetScope Imagery*, Remote Sensing
   10, 1462, doi:10.3390/rs10091462 — `3fd70d5970ac0b01`
+- Grodecki and Dial 2003, *Block Adjustment of High-Resolution Satellite Images Described
+  by Rational Polynomials*, Photogrammetric Engineering & Remote Sensing 69, 59–68,
+  doi:10.14358/PERS.69.1.59 — not in the library (cited by Ghuffar 2018)
 - Huang et al. 2022, *An evaluation of PlanetScope images for 3D reconstruction and change
   detection – experimental validations with case studies*, GIScience & Remote Sensing 59,
   doi:10.1080/15481603.2022.2060595 — `fbd1f2555c15ce2c`
