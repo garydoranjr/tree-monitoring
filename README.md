@@ -137,6 +137,7 @@ python scripts/crown_size_by_species.py <crownmap_shp> <output_plot>
 ```
 scripts/          Python analysis scripts (100+ files)
 config/           YAML configs for workflows
+labeling/         Crown labeling web tool, local version (see labeling/README.md)
 data/             Input data (radiation, crown maps, labels)
 example/          Example images
 results/          Observability outputs (generated); Planet calibration tables are under the data root, see docs/planet_radiometric_calibration.md
