@@ -318,7 +318,6 @@ function syncForm() {
   $('intensity-field').hidden = !(f.is_flowering === 'yes' || f.is_flowering === 'maybe');
   $('f-intensity').value = f.flowering_intensity ?? 50;
   $('f-intensity-out').textContent = f.flowering_intensity == null ? 'not set' : `${f.flowering_intensity}%`;
-  $('f-leafing-range').value = f.leafing ?? 100;
   $('f-notvisible').checked = f.not_visible;
   $('f-dead').checked = f.dead;
   $('f-notes').value = f.notes;
@@ -816,7 +815,6 @@ function wire() {
   segHandler('f-leafing', (v) => { S.form.leafing = +v; });
   segHandler('f-seg', (v) => { S.form.segmentation = v; });
   $('f-intensity').oninput = (e) => { S.form.flowering_intensity = +e.target.value; syncForm(); };
-  $('f-leafing-range').oninput = (e) => { S.form.leafing = +e.target.value; syncForm(); };
   $('f-notvisible').onchange = (e) => { S.form.not_visible = e.target.checked; };
   $('f-dead').onchange = (e) => { S.form.dead = e.target.checked; };
   $('save-btn').onclick = () => saveLabel(false);
