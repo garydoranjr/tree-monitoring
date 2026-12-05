@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS predictions (
 );
 CREATE TABLE IF NOT EXISTS tasks (
     id INTEGER PRIMARY KEY,
-    queue TEXT NOT NULL,                -- events | outlines
+    queue TEXT NOT NULL,                -- events | outlines | review
     crown_id TEXT NOT NULL,
     date TEXT NOT NULL,
     reason TEXT NOT NULL,

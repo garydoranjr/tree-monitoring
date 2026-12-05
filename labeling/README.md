@@ -43,7 +43,7 @@ each command). The database is kept on the local disk, in `labeling/data/`
 |---|---|
 | `make_cogs.py` | Converts each flight's mosaic to an 8-bit RGB JPEG COG (quality 92) at native pixel size with overviews. Mavic mosaics go through the classifier's fixed color transfer (`config/crown_classification_mavic_mkl.yml`). One COG per flight date: phantom up to 2024-03-18, mavic after, global alignment |
 | `build_db.py` | Imports STRI's dated crown map, Vicente's and Paulino's labels, and the deployed classifier's per-crown predictions; then builds the queues. Re-running keeps labels and outline edits made in the tool |
-| `task_queue.py` | The active-learning queue mix and task leases |
+| `task_queue.py` | The three queues (events to label, outlines to check, and disagreements between existing labels and the model) and task leases |
 | `db.py` | Table definitions |
 | `server.py` | The API and static file server |
 | `static/` | The page: `index.html`, `style.css`, `app.js` |
@@ -61,6 +61,15 @@ each command). The database is kept on the local disk, in `labeling/data/`
   (`isFlowering`, `floweringIntensity`, `leafing`, `segmentation`) plus
   "not visible" and "dead or gone" flags. Saving again retires the earlier row
   rather than overwriting it.
+- **Disagreement queue**: crown-dates that already have a label from a person
+  (Vicente's or Paulino's) where the model's probability is at least 0.5 away
+  from it, served largest gap first, to find wrong labels. A quarter each are
+  "labeled flowering, model says no" and "labeled not flowering, model says
+  yes"; half are leaf cover. The reviewer's answer is saved as a new label
+  beside the original, never over it, and "Existing label is right" (A)
+  saves the original values as the reviewer's own. The model was trained on
+  most of these labels, so it tends to agree with them even when they are
+  wrong; the queue will miss some errors outside the test area.
 - **Holdout**: crowns east of the 80th-percentile easting of the training
   chips (the split of `scripts/vicente_dataset_geo_split.py`) are flagged as
   test data.

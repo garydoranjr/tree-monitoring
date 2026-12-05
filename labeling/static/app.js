@@ -262,8 +262,13 @@ const REASONS = {
   random: 'random sample',
   low_stri_score: 'outline has a low quality score',
   marked_bad: 'outline was marked bad or okay',
+  disagree_missed_flowering: 'labeled flowering, but the model gives a low probability',
+  disagree_extra_flowering: 'labeled not flowering, but the model gives a high probability',
+  disagree_leafing: 'labeled leaf cover does not match the model\'s leafless probability',
   inherited_outline: 'outline copied from an earlier flight, never checked',
 };
+
+const EVENT_MODES = new Set(['events', 'review']);   // queues finished by saving a label
 
 function taskMatches() {
   return S.task && S.task.crown_id === S.crownId && S.task.date === S.date;
@@ -274,6 +279,7 @@ async function setMode(mode) {
   for (const b of $('mode').children) b.classList.toggle('on', b.dataset.mode === mode);
   S.task = null;
   $('task-info').textContent = '';
+  $('side').classList.toggle('review', mode === 'review');
   if (mode === 'browse') {
     if (S.crownId) renderSide();
   } else {
@@ -285,7 +291,7 @@ async function refreshProgress() {
   const s = await api('/api/stats');
   const q = s.queues[S.mode === 'browse' ? 'events' : S.mode] || {};
   $('progress').textContent =
-    `${s.today} labeled today · ${q.open || 0} left in ${S.mode === 'outlines' ? 'outline' : 'event'} queue`;
+    `${s.today} labeled today · ${q.open || 0} left in ${{outlines: 'outline', review: 'disagreement'}[S.mode] || 'event'} queue`;
 }
 
 /* ------------------------------------------------------------- side */
@@ -339,6 +345,7 @@ function renderSide() {
   $('label-card').hidden = false;
   $('outline-card').hidden = false;
   $('skip-btn').hidden = S.mode === 'browse' || !taskMatches();
+  $('agree-btn').hidden = !(S.mode === 'review' && existingLabel());
   $('o-ok').hidden = false;
   loadForm();
 
@@ -373,9 +380,22 @@ function once(fn) {
   };
 }
 
+function existingLabel() {
+  // The newest label on this flight that was not made in this tool.
+  return S.crown && S.crown.labels.filter(
+    (l) => l.date === S.date && l.source !== 'tool').pop();
+}
+
 async function saveLabelNow(quick) {
   if (!S.crown) return;
-  if (quick) Object.assign(S.form, {is_flowering: 'no', leafing: 100, segmentation: 'good'});
+  if (quick === 'agree') {
+    const l = existingLabel();
+    if (!l || S.mode !== 'review') return;
+    Object.assign(S.form, {
+      is_flowering: l.is_flowering, flowering_intensity: l.flowering_intensity,
+      leafing: l.leafing,
+      segmentation: ['good', 'okay', 'bad'].includes(l.segmentation) ? l.segmentation : S.form.segmentation});
+  } else if (quick) Object.assign(S.form, {is_flowering: 'no', leafing: 100, segmentation: 'good'});
   const f = S.form;
   if (!f.is_flowering && !f.not_visible && !f.dead) {
     $('save-msg').textContent = 'Choose a flowering answer first (N, M or F).';
@@ -386,10 +406,10 @@ async function saveLabelNow(quick) {
     crown_id: S.crownId, date: S.date, ...f,
     flowering_intensity: f.is_flowering === 'no' ? 0 : f.flowering_intensity,
     seconds: Math.round((performance.now() - S.t0) / 100) / 10,
-    task_id: taskMatches() && S.mode === 'events' ? S.task.id : null});
+    task_id: taskMatches() && EVENT_MODES.has(S.mode) ? S.task.id : null});
   const feat = S.feats.get(S.crownId);
   if (feat) { feat.set('nl', (feat.get('nl') || 0) + 1); feat.set('nt', 1); }
-  if (S.mode === 'events' && taskMatches()) {
+  if (EVENT_MODES.has(S.mode) && taskMatches()) {
     await nextTask();
   } else {
     await refreshCrown();
@@ -785,6 +805,7 @@ function showHelp() {
     ['S', 'Skip this task'],
     ['← / →', 'Previous / next flight with imagery'],
     ['Z / 1:1 button / 0', 'Zoom to crown / full resolution / whole plot'],
+    ['A', 'Disagreements: save the existing label as your own answer'],
     ['H', 'Hide or show outlines'],
     ['E / V / R', 'Outline: edit points / move / redraw'],
     ['Esc', 'Cancel the outline edit'],
@@ -820,6 +841,7 @@ function wire() {
   $('save-btn').onclick = () => saveLabel(false);
   $('quick-btn').onclick = () => saveLabel(true);
   $('skip-btn').onclick = skipTask;
+  $('agree-btn').onclick = () => saveLabel('agree');
   $('o-edit').onclick = () => startEdit('edit');
   $('o-move').onclick = () => startEdit('move');
   $('o-draw').onclick = () => startEdit('draw');
@@ -870,6 +892,7 @@ function wire() {
       g: () => form({segmentation: 'good'}), o: () => form({segmentation: 'okay'}),
       b: () => form({segmentation: 'bad'}),
       Enter: () => saveLabel(false), ' ': () => saveLabel(true), s: skipTask,
+      a: () => saveLabel('agree'),
       ArrowLeft: () => stepDate(-1), ArrowRight: () => stepDate(1),
       z: fitCrown, 0: fitPlot,
       h: () => { $('color-by').value = S.colorBy = S.colorBy === 'off' ? 'plain' : 'off'; updateLegend(); vecLayer.changed(); },

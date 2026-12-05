@@ -142,6 +142,13 @@ Outline tasks get their own queue, ordered by low STRI `iou`/`score`,
 `segmentation` marked bad or okay, and propagated (never-checked) Mavic
 outlines.
 
+A third queue re-checks existing labels: labeled crown-dates ranked by the
+gap between the label and the model's probability, to find wrong human labels
+and confirm real model errors. The second opinion is stored beside the
+original label. Because the deployed model has seen most of these labels, the
+ranking is sharpest in the holdout; out-of-fold predictions from the retrain
+loop would make it sharper everywhere.
+
 Crowns in the eastern-20% holdout can be labeled but never enter training.
 
 Because the loop is offline, the queue is sized to outlast a cycle: with

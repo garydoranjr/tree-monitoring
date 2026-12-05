@@ -31,6 +31,7 @@
   <div class="seg" id="mode">
     <button data-mode="events" title="Label flowering and leafing on crowns the model is unsure about">Event queue</button>
     <button data-mode="outlines" title="Check and correct crown outlines">Outline queue</button>
+    <button data-mode="review" title="Re-check existing labels that the model disagrees with, largest disagreement first">Disagreements</button>
     <button data-mode="browse" title="Pick any crown and flight yourself">Browse</button>
   </div>
   <span id="task-info" class="muted"></span>
@@ -113,6 +114,7 @@
       <div class="actions">
         <button class="primary" id="save-btn"><kbd>Enter</kbd> Save</button>
         <button id="quick-btn" title="Save as: not flowering, 100% leaf cover, outline good"><kbd>Space</kbd> No event</button>
+        <button id="agree-btn" title="Save the existing label as your own answer" hidden><kbd>A</kbd> Existing label is right</button>
         <button id="skip-btn"><kbd>S</kbd> Skip</button>
       </div>
       <p id="save-msg" class="muted"></p>

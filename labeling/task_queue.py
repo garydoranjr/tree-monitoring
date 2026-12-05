@@ -14,6 +14,16 @@ every task can be shown. The event queue is a fixed mix
 The outline queue takes unedited STRI outlines with low score / IoU or a
 "bad" / "okay" segmentation label, plus a random share of mavic crown-dates,
 whose outlines are inherited from the last phantom flight.
+
+The review queue holds crown-dates that already have a label from a person
+and where the model disagrees with it, most-disagreeing first, to find wrong
+labels (and confirm real model errors):
+
+  disagree_missed_flowering   labeled flowering, model probability low
+  disagree_extra_flowering    labeled not flowering, model probability high
+  disagree_leafing            labeled leaf cover unlike the leafless probability
+
+A crown-date leaves the review queue once anyone labels it in the tool.
 """
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -25,6 +35,10 @@ SHARES = {'uncertain': 0.40, 'likely_flowering': 0.20,
           'temporal_outlier': 0.15, 'under_labeled': 0.15, 'random': 0.10}
 LEASE_MINUTES = 15
 MAVIC_OUTLINE_SHARE = 0.2
+REVIEW_SHARES = {'disagree_missed_flowering': 0.25,
+                 'disagree_extra_flowering': 0.25, 'disagree_leafing': 0.5}
+REVIEW_MIN_GAP = 0.5   # smallest |label - probability| worth a second look
+ORDERED_QUEUES = {'review'}   # served in the order built, not shuffled
 
 
 def _now():
@@ -133,16 +147,63 @@ def _outline_tasks(con, dates, size, rng):
     return tasks
 
 
-def rebuild(con, cog_dir, size=2000, outline_size=1000, threshold=0.5, seed=0):
+def _review_tasks(con, dates, size, min_gap=REVIEW_MIN_GAP):
+    """Labeled crown-dates ranked by how far the model is from the label.
+
+    The gap is |label - probability| on a 0-1 scale: for flowering the label
+    is 1 (yes) or 0 (no), with "maybe" left out; for leafing it is the
+    labeled leafless share, 1 - leafing / 100. Returned most-disagreeing
+    first, with at most REVIEW_SHARES of the queue from each kind before the
+    rest is filled by gap alone.
+    """
+    model = con.execute(
+        "SELECT value FROM meta WHERE key = 'deployed_model'").fetchone()[0]
+    df = pd.read_sql(
+        'SELECT l.crown_id, l.date, l.is_flowering, l.leafing, '
+        'p.p_flower, p.p_decid FROM labels l JOIN predictions p '
+        'ON p.crown_id = l.crown_id AND p.date = l.date AND p.model = ? '
+        "WHERE l.superseded = 0 AND l.source != 'tool' "
+        'AND l.not_visible = 0 AND l.dead = 0', con, params=(model,))
+    df = df[df['date'].isin(dates)]
+    seen = set(con.execute(
+        "SELECT crown_id, date FROM labels WHERE source = 'tool' UNION "
+        "SELECT crown_id, date FROM tasks WHERE queue = 'review' "
+        "AND status != 'open'").fetchall())
+    df = df[[k not in seen for k in zip(df['crown_id'], df['date'])]]
+    if df.empty:
+        return []
+    target = df['is_flowering'].map({'yes': 1.0, 'no': 0.0})
+    flower = (target - df['p_flower']).abs()
+    kinds = pd.DataFrame({
+        'disagree_missed_flowering': flower.where(target == 1),
+        'disagree_extra_flowering': flower.where(target == 0),
+        'disagree_leafing': ((1 - df['leafing'] / 100) - df['p_decid']).abs(),
+    })
+    kinds[['crown_id', 'date']] = df[['crown_id', 'date']]
+    long = kinds.melt(['crown_id', 'date'], var_name='reason', value_name='gap')
+    long = long[long['gap'] >= min_gap].sort_values('gap', ascending=False)
+    # One task per crown-date: its largest disagreement.
+    long = long.drop_duplicates(['crown_id', 'date'])
+    quota = pd.concat([g.head(int(size * REVIEW_SHARES[r]))
+                       for r, g in long.groupby('reason')])
+    rest = long.drop(quota.index).head(max(0, size - len(quota)))
+    top = pd.concat([quota, rest]).sort_values('gap', ascending=False)
+    return list(zip(top['crown_id'], top['date'], top['reason']))
+
+
+def rebuild(con, cog_dir, size=2000, outline_size=1000, review_size=1000,
+            threshold=0.5, seed=0):
     """Replace the open tasks; finished and skipped ones stay as history."""
     rng = np.random.default_rng(seed)
     dates = available_dates(cog_dir)
     queues = {'events': _event_tasks(con, dates, size, threshold, rng),
-              'outlines': _outline_tasks(con, dates, outline_size, rng)}
+              'outlines': _outline_tasks(con, dates, outline_size, rng),
+              'review': _review_tasks(con, dates, review_size)}
     with con:
         con.execute("DELETE FROM tasks WHERE status = 'open'")
         for queue, tasks in queues.items():
-            order = rng.permutation(len(tasks))
+            order = (np.arange(len(tasks)) if queue in ORDERED_QUEUES
+                     else rng.permutation(len(tasks)))
             con.executemany(
                 'INSERT INTO tasks (queue, crown_id, date, reason, priority) '
                 'VALUES (?,?,?,?,?)',
