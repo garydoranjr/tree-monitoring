@@ -309,7 +309,6 @@ The local version of all of this is `portal/` (see `portal/README.md`).
 4. Should this replace Vicente's labeling app, or interoperate with it (its
    export has `edited`, `IoU`, `quality`, `bucket_id` columns)?
 5. Is the Google allowlist individual addresses or a whole domain?
-6. Does the Planet license allow hosting scene-derived images (RGB renders
-   at 0.75 m over the plot) for signed-in project members outside the
-   licensed institution? If not, the results viewer can ship without the
-   Planet image layer and keep the per-crown scores.
+6. Resolved (2026-12-05): the Planet license allows hosting scene-derived
+   images for signed-in collaborators, so the results viewer keeps its
+   Planet image layer. The images must stay behind the sign-in.
