@@ -1,40 +1,16 @@
-#!/usr/bin/env python
-"""Local version of the crown labeling tool.
+"""The labeling tool's API (the stand-in for API Gateway + Lambda).
 
-One Flask process stands in for the hosted pieces of
-docs/active_learning_labeling_design.md so the interface can be developed
-before anything is deployed:
-
-  hosted                         here
-  -----------------------------  ---------------------------------------
-  S3 + CloudFront (site, COGs)   static/ and <data-dir>/cogs, served with
-                                 HTTP range requests
-  API Gateway + Lambda           the /api routes below
-  DynamoDB                       labeling/data/labeling.db (SQLite)
-  Cognito + Google log-in        a name typed on the sign-in screen
-
-The browser reads the mosaics straight from the COGs, as it will from S3;
-this server never renders imagery.
-
-    python labeling/make_cogs.py     # once: browser copies of the mosaics
-    python labeling/build_db.py      # once: crowns, labels, predictions, queues
-    python labeling/server.py        # http://127.0.0.1:8060
+Mounted by portal/server.py under /api/labeling. Sign-in, the pages and the
+imagery are the portal's; this module only reads and writes the labeling
+tables (db.py) and hands out queue tasks (task_queue.py).
 """
 import json
-import secrets
-import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-import click
-from flask import (Flask, abort, g, jsonify, request, send_from_directory,
-                   session)
+from flask import Blueprint, abort, current_app, jsonify, request
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-
-import db  # noqa: E402
-import task_queue  # noqa: E402
+from . import db, task_queue
 
 FLOWERING = {'yes', 'maybe', 'no'}
 SEGMENTATION = {'good', 'okay', 'bad'}
@@ -44,79 +20,20 @@ def now():
     return datetime.now(timezone.utc).isoformat(timespec='seconds')
 
 
-def make_app(data_dir, db_path):
+def make_blueprint(conn, user, role, data_dir):
+    """`conn`, `user` and `role` are the portal's request helpers: the open
+    database connection, the signed-in name (401 if none) and their role."""
     cog_dir = Path(data_dir) / 'cogs'
-    app = Flask(__name__, static_folder=str(HERE / 'static'), static_url_path='')
-
-    con = db.init(db_path)
-    key = con.execute("SELECT value FROM meta WHERE key = 'secret'").fetchone()
-    if key is None:
-        key = (secrets.token_hex(32),)
-        with con:
-            con.execute("INSERT INTO meta VALUES ('secret', ?)", key)
-    app.secret_key = key[0]
-    con.close()
-
-    def conn():
-        if 'con' not in g:
-            g.con = db.connect(db_path)
-        return g.con
-
-    @app.teardown_appcontext
-    def close(_exc):
-        c = g.pop('con', None)
-        if c is not None:
-            c.close()
-
-    def user():
-        name = session.get('user')
-        if not name:
-            abort(401)
-        return name
-
-    def role():
-        row = conn().execute('SELECT role FROM users WHERE name = ?',
-                             (user(),)).fetchone()
-        return row['role'] if row else 'labeler'
+    bp = Blueprint('labeling', __name__)
 
     def meta(key_):
         row = conn().execute('SELECT value FROM meta WHERE key = ?',
                              (key_,)).fetchone()
         return row['value'] if row else None
 
-    @app.get('/')
-    def index():
-        return app.send_static_file('index.html')
-
-    @app.get('/cogs/<name>')
-    def cog(name):
-        return send_from_directory(cog_dir, name, conditional=True,
-                                   mimetype='image/tiff', max_age=3600)
-
-    # ---- sign-in (stand-in for Google log-in) ---------------------------
-
-    @app.post('/api/login')
-    def login():
-        name = (request.json.get('name') or '').strip()[:60]
-        if not name:
-            abort(400, 'name required')
-        c = conn()
-        with c:
-            first = c.execute('SELECT COUNT(*) FROM users').fetchone()[0] == 0
-            c.execute('INSERT OR IGNORE INTO users VALUES (?, ?, ?)',
-                      (name, 'admin' if first else 'labeler', now()))
-        session['user'] = name
-        session.permanent = True
-        return jsonify(ok=True)
-
-    @app.post('/api/logout')
-    def logout():
-        session.clear()
-        return jsonify(ok=True)
-
     # ---- read ------------------------------------------------------------
 
-    @app.get('/api/config')
+    @bp.get('/config')
     def config():
         c = conn()
         have = set(task_queue.available_dates(cog_dir))
@@ -124,14 +41,13 @@ def make_app(data_dir, db_path):
                  for r in c.execute('SELECT * FROM mosaics ORDER BY date')]
         ext = c.execute('SELECT MIN(x), MIN(y), MAX(x), MAX(y) FROM crowns'
                         ).fetchone()
-        return jsonify(user=session.get('user'),
-                       role=role() if session.get('user') else None,
-                       dates=dates, extent=list(ext),
+        user()
+        return jsonify(dates=dates, extent=list(ext),
                        model=meta('deployed_model'),
                        holdoutEasting=float(meta('holdout_easting') or 0),
                        leaseMinutes=task_queue.LEASE_MINUTES)
 
-    @app.get('/api/outlines/<date>')
+    @bp.get('/outlines/<date>')
     def outlines(date):
         """Every crown's outline in force on a flight, with its prediction
         and label status on that flight."""
@@ -157,9 +73,9 @@ def make_app(data_dir, db_path):
                 r['version'], json.dumps(r['p_flower']),
                 json.dumps(r['p_decid']), r['n_labels'], r['n_tool'],
                 r['coords']) for r in rows) + ']'
-        return app.response_class(body, mimetype='application/json')
+        return current_app.response_class(body, mimetype='application/json')
 
-    @app.get('/api/crown/<crown_id>')
+    @bp.get('/crown/<crown_id>')
     def crown(crown_id):
         """One crown's whole record: predictions, labels and outlines on
         every flight."""
@@ -195,7 +111,7 @@ def make_app(data_dir, db_path):
         if task_id:
             task_queue.finish(c, int(task_id), name, 'done')
 
-    @app.post('/api/label')
+    @bp.post('/label')
     def save_label():
         name = user()
         p = request.json
@@ -225,7 +141,7 @@ def make_app(data_dir, db_path):
         close_task(c, p, name)
         return jsonify(ok=True)
 
-    @app.post('/api/outline')
+    @bp.post('/outline')
     def save_outline():
         name = user()
         p = request.json
@@ -253,7 +169,7 @@ def make_app(data_dir, db_path):
         close_task(c, p, name)
         return jsonify(ok=True, version=version)
 
-    @app.post('/api/outline/revert')
+    @bp.post('/outline/revert')
     def revert_outline():
         """Remove every version of a crown's outline saved in the tool on
         one flight, back to the imported or inherited outline. This is the
@@ -268,20 +184,20 @@ def make_app(data_dir, db_path):
 
     # ---- queues ----------------------------------------------------------
 
-    @app.get('/api/task/next')
+    @bp.get('/task/next')
     def next_task():
         queue = request.args.get('queue', 'events')
         task = task_queue.lease_next(conn(), queue, user())
         return jsonify(task=task)
 
-    @app.post('/api/task/<int:task_id>/<status>')
+    @bp.post('/task/<int:task_id>/<status>')
     def end_task(task_id, status):
         if status not in ('done', 'skipped'):
             abort(400)
         task_queue.finish(conn(), task_id, user(), status)
         return jsonify(ok=True)
 
-    @app.get('/api/stats')
+    @bp.get('/stats')
     def stats():
         name = user()
         c = conn()
@@ -311,26 +227,10 @@ def make_app(data_dir, db_path):
                        users=users, labelsBySource=totals,
                        flights=len(task_queue.available_dates(cog_dir)))
 
-    @app.post('/api/queue/rebuild')
+    @bp.post('/queue/rebuild')
     def rebuild():
         if role() != 'admin':
             abort(403)
         return jsonify(task_queue.rebuild(conn(), cog_dir))
 
-    return app
-
-
-@click.command()
-@click.option('--data-dir', default=str(db.DATA_DIR), show_default=True,
-              help='Directory holding cogs/.')
-@click.option('--db', 'db_path', default=str(db.DB_PATH), show_default=True)
-@click.option('--port', default=8060, show_default=True)
-@click.option('--debug/--no-debug', default=True, show_default=True,
-              help='Reload the server when its Python files change.')
-def main(data_dir, db_path, port, debug):
-    app = make_app(data_dir, db_path)
-    app.run(host='127.0.0.1', port=port, debug=debug, threaded=True)
-
-
-if __name__ == '__main__':
-    main()
+    return bp

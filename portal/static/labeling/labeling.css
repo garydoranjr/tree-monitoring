@@ -1,0 +1,38 @@
+/* Labeling tool only; the shared look is ../shared/shell.css. */
+.field { margin-bottom: 9px; }
+.field .name { display: block; color: var(--text-secondary); margin-bottom: 3px; }
+.field input[type=range] { width: 70%; vertical-align: middle; padding: 0; }
+.field .seg { width: 100%; }
+.field .seg button { flex: 1; padding: 5px 4px; }
+.checks label { display: block; margin: 2px 0; }
+#side.review #existing-card { order: -1; border-color: var(--accent); }
+#side.review #crown-card { order: -2; }
+#existing table { width: 100%; border-collapse: collapse; }
+#existing td, #existing th { text-align: left; padding: 2px 6px 2px 0; font-weight: normal; }
+#existing th { color: var(--text-secondary); }
+
+#chart-wrap { position: relative; flex: 0 0 156px; padding: 5px 10px 0; display: flex; flex-direction: column; }
+#chart-head { display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; color: var(--text-secondary); font-size: 11px; }
+#chart-title { color: var(--text-primary); font-size: 12px; font-weight: 600; }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; }
+.sw { display: inline-block; margin-right: 4px; vertical-align: middle; }
+.sw.line { width: 14px; height: 2px; }
+.sw.dot { width: 8px; height: 8px; border-radius: 50%; }
+.sw.ring { width: 8px; height: 8px; border-radius: 50%; background: none !important; border: 2px solid; }
+.sw.sq { width: 8px; height: 8px; }
+.sw.tick { width: 2px; height: 8px; background: var(--text-secondary); }
+.sw.s1 { background: var(--series-1); border-color: var(--series-1); }
+.sw.s2 { background: var(--series-2); border-color: var(--series-2); }
+#chart-box { position: relative; flex: 1; min-height: 0; }
+#chart { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+#tip {
+  position: absolute; pointer-events: none; padding: 5px 8px; border-radius: 5px;
+  background: #000; border: 1px solid var(--border); font-size: 11px; white-space: nowrap; z-index: 5;
+}
+#chips { flex: 1; display: flex; gap: 6px; padding: 4px 10px 6px; overflow-x: auto; align-items: flex-start; }
+.chip { flex: 0 0 auto; cursor: pointer; border: 2px solid transparent; border-radius: 5px; padding: 2px; text-align: center; font-size: 11px; }
+.chip.current { border-color: var(--text-primary); }
+.chip canvas { display: block; width: 104px; height: 104px; background: #000; border-radius: 3px; }
+.chip .cap { color: var(--text-secondary); margin-top: 1px; }
+.chip.current .cap { color: var(--text-primary); }
+

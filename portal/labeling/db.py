@@ -1,4 +1,4 @@
-"""SQLite store for the local labeling tool.
+"""SQLite store for the local portal: the labeling tables and the users.
 
 The tables mirror the hosted design (docs/active_learning_labeling_design.md,
 "Data model"), so the same API can later sit on DynamoDB. Labels and outlines
@@ -12,8 +12,8 @@ from pathlib import Path
 # Imagery (about 49 GB of COGs) lives on the data volume. The database stays
 # on the local disk: it is small, and queries stall when it shares a busy
 # external drive.
-DATA_DIR = Path('/Volumes/Earth03/flower/labeling')
-DB_PATH = Path(__file__).resolve().parent / 'data' / 'labeling.db'
+DATA_DIR = Path('/Volumes/Earth03/flower/portal')
+DB_PATH = Path(__file__).resolve().parents[1] / 'data' / 'portal.db'
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS crowns (

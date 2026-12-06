@@ -1,0 +1,15 @@
+/* Results viewer only; the shared look is ../shared/shell.css. */
+:root { --bottom-h: clamp(300px, 44vh, 520px); }
+#curdate { min-width: 150px; text-align: center; }
+#fillop { width: 70px; padding: 0; vertical-align: middle; }
+#bottom { padding: 2px 4px 0; }
+#ts { flex: 1; min-height: 0; }
+#find-card .row, .card .row { display: block; color: var(--text-secondary); margin-bottom: 8px; }
+.card .row select, .card .row input { display: block; width: 100%; margin-top: 3px; color: var(--text-primary); }
+#agree table { width: 100%; border-collapse: collapse; }
+#agree td, #agree th { text-align: left; padding: 2px 6px 2px 0; font-weight: normal; }
+#agree th { color: var(--text-secondary); }
+#agree p { margin: 6px 0 0; }
+#map-legend { align-items: center; flex-wrap: wrap; max-width: calc(100% - 80px); }
+#map-legend .ramp { display: inline-block; width: 140px; height: 10px; border-radius: 2px; vertical-align: middle; margin: 0 5px; }
+.warn { color: #fbb315; }

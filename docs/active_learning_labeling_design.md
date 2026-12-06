@@ -253,7 +253,51 @@ start each cycle. A weekly cadence is realistic; same-day feedback is not.
 5. Active-learning queue mix and admin dashboard.
 6. Phase 2 outline model.
 
-## 11. Open questions
+## 11. One portal, two apps
+
+The same site also serves a results viewer, so the hosting is shared rather
+than built twice. A landing page links to:
+
+- **Labeling** (sections 4-6), the only app with an API and a database.
+- **Review results**: the per-crown comparison of the drone classifier, the
+  temporal Planet model and the manual labels
+  (`scripts/serve_crown_timeseries.py`), rebuilt so that everything it shows
+  is a static file.
+
+| Shared piece | Used by labeling | Used by results |
+|---|---|---|
+| Static site bucket + CloudFront | page | page |
+| Drone COGs (46 GB) | map, thumbnails | drone image layer |
+| Cognito sign-in and allowlist | yes | yes |
+| Page shell (header, sign-in, styles, map helpers) | yes | yes |
+| API Gateway + Lambda + DynamoDB | yes | no |
+
+What the results viewer adds to the bucket, built on gattaca2 or a laptop by
+`portal/results/build.py` and uploaded with the predictions:
+
+| Item | Size | Cost per month |
+|---|---|---|
+| Per-crown data, one JSON per result set | 17.5 MB (served compressed) | under $0.01 |
+| Planet layers: RGB, detection scores and cloud mask for each of 792 scenes | 0.2 GB | under $0.01 |
+
+So the second app adds essentially nothing to the $4/month estimate. Two
+things change in the design:
+
+- **Static files need the sign-in too.** With only the labeling tool, the
+  API checked the Cognito token and the imagery could sit behind an
+  unguessable path. A results viewer made only of files needs CloudFront
+  itself to require a signed-in user: CloudFront signed cookies issued by a
+  small Lambda after the Cognito log-in (or a Lambda@Edge token check). The
+  local server mirrors this by serving imagery and data only to signed-in
+  sessions.
+- **Results follow the retrain loop.** The push step of section 7 also
+  uploads a rebuilt results data file, so the viewer shows the deployed
+  model. Manual labels in the viewer should then come from the label
+  snapshot rather than the original label files.
+
+The local version of all of this is `portal/` (see `portal/README.md`).
+
+## 12. Open questions
 
 1. Which AWS account: a JPL or Caltech institutional account (different
    pricing, security review, possibly restrictions on Google log-in) or a
@@ -265,3 +309,7 @@ start each cycle. A weekly cadence is realistic; same-day feedback is not.
 4. Should this replace Vicente's labeling app, or interoperate with it (its
    export has `edited`, `IoU`, `quality`, `bucket_id` columns)?
 5. Is the Google allowlist individual addresses or a whole domain?
+6. Does the Planet license allow hosting scene-derived images (RGB renders
+   at 0.75 m over the plot) for signed-in project members outside the
+   licensed institution? If not, the results viewer can ship without the
+   Planet image layer and keep the per-crown scores.

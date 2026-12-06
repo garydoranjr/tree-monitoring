@@ -3,12 +3,15 @@
  * The map and the crown thumbnails read the mosaics directly from
  * cloud-optimized GeoTIFFs (/cogs/<date>.tif) with HTTP range requests:
  * OpenLayers for the map, geotiff.js for the thumbnails. Everything else
- * goes through the small JSON API in server.py.
+ * goes through the JSON API in portal/labeling/api.py. The page shell
+ * (sign-in, header, dialog) and the map helpers are shared with the results
+ * viewer: ../shared/shell.js and ../shared/map.js.
  */
 'use strict';
 
-const $ = (id) => document.getElementById(id);
-const C1 = '#338ced', C2 = '#e76624';        // flowering, leafless
+const C1 = COLORS.flowering, C2 = COLORS.leafless;
+const {proj, cachedStyle, selectedStyle} = CrownMap;
+const API = '/api/labeling';
 const CHIP_PX = 104, CHIPS_EACH_SIDE = 4;
 
 const S = {
@@ -20,38 +23,10 @@ const S = {
   nativeRes: null, token: 0,
 };
 
-async function api(path, body) {
-  const opt = body === undefined ? {} : {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify(body)};
-  const r = await fetch(path, opt);
-  if (r.status === 401) { showLogin(); throw new Error('signed out'); }
-  if (!r.ok) throw new Error(`${path}: ${r.status} ${await r.text()}`);
-  return r.json();
-}
-
 /* ---------------------------------------------------------------- map */
 
-const proj = new ol.proj.Projection({code: 'EPSG:32617', units: 'm'});
-ol.proj.addProjection(proj);
 const imgLayer = new ol.layer.WebGLTile({});
 const vecSource = new ol.source.Vector();
-const styleCache = new Map();
-
-function cachedStyle(color, width) {
-  const key = color + width;
-  if (!styleCache.has(key)) {
-    styleCache.set(key, new ol.style.Style({
-      stroke: new ol.style.Stroke({color, width}),
-      fill: new ol.style.Fill({color: 'rgba(0,0,0,0)'})}));
-  }
-  return styleCache.get(key);
-}
-const selectedStyle = [
-  new ol.style.Style({stroke: new ol.style.Stroke({color: 'rgba(0,0,0,.75)', width: 5})}),
-  new ol.style.Style({stroke: new ol.style.Stroke({color: '#ffffff', width: 2.5}),
-                      fill: new ol.style.Fill({color: 'rgba(0,0,0,0)'})}),
-];
 
 function probStyle(p, rgb) {
   if (p == null) return cachedStyle('rgba(255,255,255,.25)', 1);
@@ -75,10 +50,7 @@ function crownStyle(f) {
 }
 const vecLayer = new ol.layer.Vector({source: vecSource, style: crownStyle});
 
-const view = new ol.View({
-  projection: proj, center: [626000, 1012000], resolution: 0.6,
-  minResolution: 0.004, maxResolution: 3, constrainResolution: false,
-});
+const view = CrownMap.makeView();
 const map = new ol.Map({target: 'map', layers: [imgLayer, vecLayer], view});
 
 function updateLegend() {
@@ -93,38 +65,9 @@ function updateLegend() {
 }
 
 function updateScale() {
-  const res = view.getResolution();
-  if (!res) return;
-  const cm = res * 100;
-  let text = `${cm < 10 ? cm.toFixed(1) : cm.toFixed(0)} cm per screen pixel`;
-  if (S.nativeRes) {
-    const k = S.nativeRes / (res * (window.devicePixelRatio || 1));
-    text += k >= 0.995 ? ` · full resolution${k > 1.05 ? ` ×${k.toFixed(1)}` : ''}`
-                       : ` · ${(k * 100).toFixed(0)}% of full resolution`;
-  }
-  $('scale').textContent = text;
+  $('scale').textContent = CrownMap.scaleText(view.getResolution(), S.nativeRes);
 }
 view.on('change:resolution', updateScale);
-
-// Image sources of the last few flights are kept, so stepping back and forth
-// between neighboring flights does not reload tiles. Evicted sources are left
-// to the garbage collector: disposing a source the layer has just released
-// left the map black.
-const sources = new Map();
-const MAX_SOURCES = 5;
-
-function imageSource(date) {
-  let src = sources.get(date);
-  sources.delete(date);
-  if (!src) {
-    src = new ol.source.GeoTIFF({
-      sources: [{url: `/cogs/${date}.tif`}], convertToRGB: true,
-      projection: proj, interpolate: false});
-  }
-  sources.set(date, src);
-  while (sources.size > MAX_SOURCES) sources.delete(sources.keys().next().value);
-  return src;
-}
 
 function setImagery(date) {
   const info = S.dates[S.dateIdx];
@@ -132,11 +75,11 @@ function setImagery(date) {
   if (!info.cog) {
     imgLayer.setSource(null);
     $('map-msg').textContent = `The browser copy of the ${date} mosaic has not `
-      + 'been made yet (labeling/make_cogs.py). Outlines are still shown.';
+      + 'been made yet (portal/make_cogs.py). Outlines are still shown.';
     $('map-msg').hidden = false;
   } else {
     $('map-msg').hidden = true;
-    const src = imageSource(date);
+    const src = CrownMap.droneSource(date);
     imgLayer.setSource(src);
     src.getView().then((v) => {
       if (imgLayer.getSource() !== src) return;
@@ -164,7 +107,7 @@ async function loadDate(date, idx) {
   $('sensor').textContent = S.dates[idx].sensor;
   $('label-date').textContent = date;
   setImagery(date);
-  const rows = await api(`/api/outlines/${date}`);
+  const rows = await api(`${API}/outlines/${date}`);
   if (S.date !== date) return;
   vecSource.clear();
   S.feats.clear();
@@ -207,11 +150,7 @@ function fitPlot() {
 
 map.on('singleclick', (ev) => {
   if (S.edit) return;
-  let best = null, bestArea = Infinity;
-  map.forEachFeatureAtPixel(ev.pixel, (f) => {
-    const a = f.getGeometry().getArea();
-    if (a < bestArea) { best = f; bestArea = a; }
-  }, {layerFilter: (l) => l === vecLayer});
+  const best = CrownMap.smallestAt(map, ev.pixel, vecLayer);
   if (best) goTo(best.getId(), S.date, {keepView: true});
 });
 
@@ -225,7 +164,7 @@ async function goTo(crownId, date, opts = {}) {
   if (crownId && crownId !== S.crownId) {
     S.crownId = crownId;
     S.crown = null;
-    S.crown = await api(`/api/crown/${crownId}`);
+    S.crown = await api(`${API}/crown/${crownId}`);
     if (token !== S.token) return;
   }
   vecLayer.changed();
@@ -237,12 +176,12 @@ async function goTo(crownId, date, opts = {}) {
 }
 
 async function refreshCrown() {
-  S.crown = await api(`/api/crown/${S.crownId}`);
+  S.crown = await api(`${API}/crown/${S.crownId}`);
   renderSide(); drawChart(); renderChips();
 }
 
 async function nextTask() {
-  const {task} = await api(`/api/task/next?queue=${S.mode}`);
+  const {task} = await api(`${API}/task/next?queue=${S.mode}`);
   S.task = task;
   if (!task) {
     $('task-info').textContent = 'This queue is empty.';
@@ -288,16 +227,13 @@ async function setMode(mode) {
 }
 
 async function refreshProgress() {
-  const s = await api('/api/stats');
+  const s = await api('/api/labeling/stats');
   const q = s.queues[S.mode === 'browse' ? 'events' : S.mode] || {};
   $('progress').textContent =
     `${s.today} labeled today · ${q.open || 0} left in ${{outlines: 'outline', review: 'disagreement'}[S.mode] || 'event'} queue`;
 }
 
 /* ------------------------------------------------------------- side */
-
-function pct(p) { return p == null ? '–' : `${Math.round(p * 100)}%`; }
-function esc(s) { return String(s ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c])); }
 
 function setSeg(id, value) {
   for (const b of $(id).children) b.classList.toggle('on', b.dataset.v === String(value));
@@ -341,7 +277,8 @@ function renderSide() {
       <dt>Model on ${S.date}</dt><dd>flowering ${pct(pred.pf)} · leafless ${pct(pred.pd)}</dd>
       <dt>Labels</dt><dd>${S.crown.labels.length} on ${new Set(S.crown.labels.map((l) => l.date)).size} flights</dd>
       ${c.holdout ? '<dt>Split</dt><dd>test area (labels here are never trained on)</dd>' : ''}
-    </dl>`;
+    </dl>
+    ${c.tag && !c.tag_shared ? `<p style="margin-top:8px"><a href="/results/#${c.tag}">Compare drone and Planet results for this crown</a></p>` : ''}`;
   $('label-card').hidden = false;
   $('outline-card').hidden = false;
   $('skip-btn').hidden = S.mode === 'browse' || !taskMatches();
@@ -402,7 +339,7 @@ async function saveLabelNow(quick) {
     return;
   }
   f.notes = $('f-notes').value;
-  await api('/api/label', {
+  await api('/api/labeling/label', {
     crown_id: S.crownId, date: S.date, ...f,
     flowering_intensity: f.is_flowering === 'no' ? 0 : f.flowering_intensity,
     seconds: Math.round((performance.now() - S.t0) / 100) / 10,
@@ -422,7 +359,7 @@ const saveLabel = once(saveLabelNow);
 
 const skipTask = once(async () => {
   if (!taskMatches()) return;
-  await api(`/api/task/${S.task.id}/skipped`, {});
+  await api(`${API}/task/${S.task.id}/skipped`, {});
   await nextTask();
 });
 
@@ -512,7 +449,7 @@ const saveOutline = once(async (confirmOnly) => {
   if (!f) return;
   const coords = f.getGeometry().getCoordinates()[0];
   const task = taskMatches() && S.mode === 'outlines' ? S.task.id : null;
-  const r = await api('/api/outline', {
+  const r = await api('/api/labeling/outline', {
     crown_id: S.crownId, date: S.date, coords, task_id: task,
     source: confirmOnly ? 'confirmed' : 'edited'});
   f.set('od', S.date); f.set('v', r.version);
@@ -529,7 +466,7 @@ const saveOutline = once(async (confirmOnly) => {
 async function revertOutline() {
   if (!confirm('Discard every edit made in this tool to this crown on this flight?')) return;
   cancelEdit();
-  await api('/api/outline/revert', {crown_id: S.crownId, date: S.date});
+  await api('/api/labeling/outline/revert', {crown_id: S.crownId, date: S.date});
   const date = S.date;
   S.date = null;
   await setDate(date);
@@ -761,15 +698,10 @@ function renderChips() {
 
 /* ----------------------------------------------------------- dialogs */
 
-function showDialog(html) {
-  $('dialog-body').innerHTML = html;
-  $('dialog').hidden = false;
-}
-
 async function showStats() {
-  const s = await api('/api/stats');
+  const s = await api('/api/labeling/stats');
   const row = (cells, tag = 'td') => `<tr>${cells.map((c) => `<${tag}>${esc(c)}</${tag}>`).join('')}</tr>`;
-  showDialog(`
+  Shell.dialog(`
     <h2>Progress</h2>
     <p class="muted">${s.flights} of ${S.dates.length} flights have imagery in the tool.
       Deployed model: ${esc(S.cfg.model)}.</p>
@@ -789,7 +721,7 @@ async function showStats() {
   const b = $('rebuild-btn');
   if (b) b.onclick = async () => {
     b.disabled = true; b.textContent = 'Rebuilding…';
-    await api('/api/queue/rebuild', {});
+    await api('/api/labeling/queue/rebuild', {});
     await showStats();
     if (S.mode !== 'browse') nextTask();
   };
@@ -810,13 +742,11 @@ function showHelp() {
     ['E / V / R', 'Outline: edit points / move / redraw'],
     ['Esc', 'Cancel the outline edit'],
   ];
-  showDialog(`<h2>Keyboard shortcuts</h2><table>${
+  Shell.dialog(`<h2>Keyboard shortcuts</h2><table>${
     keys.map(([k, t]) => `<tr><td><kbd>${k}</kbd></td><td>${t}</td></tr>`).join('')}</table>
     <p class="muted">Scroll to zoom the map; you can zoom past full resolution.
     Click any crown to select it. Click the chart or a thumbnail to change flight.</p>`);
 }
-
-function showLogin() { $('login').hidden = false; $('login-name').focus(); }
 
 /* ------------------------------------------------------------ wiring */
 
@@ -860,16 +790,6 @@ function wire() {
   $('fit-plot').onclick = fitPlot;
   $('stats-btn').onclick = showStats;
   $('help-btn').onclick = showHelp;
-  $('dialog-close').onclick = () => { $('dialog').hidden = true; };
-  $('dialog').onclick = (e) => { if (e.target === $('dialog')) $('dialog').hidden = true; };
-  $('user-btn').onclick = async () => {
-    if (confirm('Sign out?')) { await api('/api/logout', {}); location.reload(); }
-  };
-  $('login-form').onsubmit = async (e) => {
-    e.preventDefault();
-    await api('/api/login', {name: $('login-name').value});
-    location.reload();
-  };
   const cv = $('chart');
   cv.onmousemove = chartHover;
   cv.onmouseleave = () => { chart.hover = null; $('tip').hidden = true; drawChart(); };
@@ -878,10 +798,7 @@ function wire() {
 
   document.addEventListener('keydown', (ev) => {
     if (ev.target.matches('input[type=text], input:not([type]), textarea, select') || ev.metaKey || ev.ctrlKey) return;
-    if (!$('dialog').hidden || !$('login').hidden) {
-      if (ev.key === 'Escape') $('dialog').hidden = true;
-      return;
-    }
+    if (Shell.modalKey(ev)) return;
     const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
     const form = (patch) => { if (S.form) { Object.assign(S.form, patch); syncForm(); } };
     const actions = {
@@ -905,19 +822,32 @@ function wire() {
 }
 
 async function main() {
+  const me = await Shell.init('labeling');
+  if (!me) return;
   wire();
-  S.cfg = await (await fetch('/api/config')).json();
-  if (!S.cfg.user) { showLogin(); return; }
+  S.cfg = {...await api(`${API}/config`), ...me};
   S.dates = S.cfg.dates;
-  $('user-btn').textContent = `${S.cfg.user}${S.cfg.role === 'admin' ? ' (admin)' : ''}`;
   $('date-select').innerHTML = S.dates.map(
     (d) => `<option value="${d.date}"${d.cog ? '' : ' disabled'}>${d.date} · ${d.sensor}${d.cog ? '' : ' (no imagery yet)'}</option>`).join('');
   fitPlot();
   drawChart();
   const first = S.dates.find((d) => d.cog) || S.dates[0];
   await setDate(first.date);
-  await setMode('events');
+  // A link from the results viewer: /labeling/#tag=<stem tag>&date=<flight>.
+  const link = new URLSearchParams(location.hash.slice(1));
+  const linked = link.get('tag') && await openTag(+link.get('tag'), link.get('date'));
+  if (!linked) await setMode('events');
   refreshProgress();
+}
+
+async function openTag(tag, date) {
+  const flight = S.dates.find((d) => d.date === date && d.cog);
+  if (flight) await setDate(flight.date);
+  const f = [...S.feats.values()].find((x) => x.get('tag') === tag);
+  if (!f) return false;
+  await setMode('browse');
+  await goTo(f.getId(), S.date);
+  return true;
 }
 
 main().catch((e) => { console.error(e); });

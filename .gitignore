@@ -26,5 +26,5 @@
 *.har
 wandb
 
-# Local labeling-tool database
-labeling/data/
+# Local portal database
+portal/data/

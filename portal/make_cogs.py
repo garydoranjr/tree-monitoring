@@ -16,8 +16,8 @@ One mosaic is written per flight date, as crown_viewer_imagery.drone_file
 picks it (phantom up to 2024-03-18, mavic after), in the global alignment.
 Existing outputs are skipped, so the command can be re-run to resume.
 
-    python labeling/make_cogs.py                       # every flight
-    python labeling/make_cogs.py --dates 2021-11-24 --dates 2025-01-28
+    python portal/make_cogs.py                       # every flight
+    python portal/make_cogs.py --dates 2021-11-24 --dates 2025-01-28
 """
 import os
 import sys
@@ -35,7 +35,7 @@ from rasterio.windows import Window
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / 'scripts'))
 
-DATA_DIR = Path('/Volumes/Earth03/flower/labeling')
+DATA_DIR = Path('/Volumes/Earth03/flower/portal')
 SCALING = REPO / 'config/crown_classification_mavic_mkl.yml'
 ROWS_PER_CHUNK = 2048
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Create the labeling tool's database from the existing project data.
 
-Imports, into labeling/data/labeling.db:
+Imports, into portal/data/portal.db:
 
 - crowns: the 2,345 crowns of STRI's dated crown map
   (crowns_20240803/BCI_50ha_crownmap_timeseries.shp), keyed by GlobalID, with
@@ -19,7 +19,7 @@ Imports, into labeling/data/labeling.db:
 Re-running rebuilds the imported rows and keeps labels and outline edits made
 in the tool.
 
-    python labeling/build_db.py
+    python portal/labeling/build_db.py
 """
 import json
 import sys
@@ -31,12 +31,11 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'scripts'))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(REPO))
 
-import db  # noqa: E402
-import task_queue  # noqa: E402
+from portal.labeling import db, task_queue  # noqa: E402
 
 BASELINE_MODEL = 'drone_geo_epoch_020'
 
