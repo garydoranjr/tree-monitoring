@@ -374,7 +374,11 @@ function updateDateLabel() {
     el.title = '';
   } else {
     const i = cur.sceneI;
-    el.textContent = `Planet scene ${SC.date[i]}${SC.coreg[i] ? '' : ' · not coregistered'}`;
+    // coreg: the apply run's verdict, which the crown scores rest on.
+    // aligned: whether the image layers were registered to the drone mosaic.
+    const notes = (SC.coreg[i] ? '' : ' · scores not coregistered')
+      + (SC.aligned && !SC.aligned[i] ? ' · image not aligned' : '');
+    el.textContent = `Planet scene ${SC.date[i]}${notes}`;
     el.title = `${SC.name[i]}: ${SC.ddrone[i]} days from the nearest drone flight, `
       + `${SC.dtrain[i]} days from the nearest training date`
       + (SC.env[i] ? '' : ' (more than 30 days: outside what the model was trained for)');
@@ -557,7 +561,12 @@ function showAbout() {
       score on a clear pixel of the crown. <i>Covered fraction</i> is the share of the crown's
       clear pixels under a detection scoring at least 0.5; 0.25 or more counts as an event.
       Gray points are scenes more than 30 days from any training date. Open circles are
-      scenes that could not be coregistered to the drone mosaic.</p>
+      scenes the Planet run could not coregister to the drone mosaic, so their crown scores
+      were read in raw Planet geometry and may belong to a neighboring crown.</p>
+    <p><b>Planet images.</b> The scene, score and cloud layers are registered to the drone
+      mosaic separately, scene by scene, so they line up with the outlines even where the
+      run's coregistration failed. A scene too cloudy to register is marked
+      <i>image not aligned</i>.</p>
     <p><b>Manual labels.</b> Labels made by eye on the drone images: Vicente's, and
       Paulino's unverified ones where Vicente made none (diamonds). Leafless means a labeled
       leaf cover below 50%.</p>

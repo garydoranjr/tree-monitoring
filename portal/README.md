@@ -113,9 +113,17 @@ Planet aqua (`COLORS` in `shell.js`).
   when the crown was scored.
 - **Outlines** are STRI's single 2022 crown map, the one the Planet model was
   applied with, not the per-flight outlines the labeling tool shows.
-- **Planet layers** follow the run's own coregistration verdict
-  (`scene_summary.csv`): 543 of 792 scenes are shown in crown-map geometry,
-  the rest in their raw geometry and marked "not coregistered".
+- **Planet layers** are registered to the drone mosaic by the build, scene by
+  scene (`results/align.py`: masked cross-correlation of the Planet scene with
+  the nearest flight's mosaic over clear pixels). The run's own coregistration
+  (`scene_summary.csv`) accepted only 543 of 792 scenes and left the rest in
+  raw Planet geometry, tens of meters off. `planet/<run>/align.json` records
+  how far each scene was moved; a scene too cloudy to register stays where the
+  run put it and is marked "image not aligned".
+- **Planet crown scores are not corrected.** The apply run scored crowns on
+  the scenes it could not coregister with no shift, so those scores (open
+  circles, "scores not coregistered") were read away from the crown even
+  though the image layers now line up.
 - **Manual labels** come from the label files, not from the labeling tool's
   database, so labels made in the tool do not appear until that is wired up.
 - A crown opens directly from a link: `/results/#<stem tag>`.
