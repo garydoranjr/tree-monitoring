@@ -256,7 +256,9 @@ start each cycle. A weekly cadence is realistic; same-day feedback is not.
 ## 11. One portal, two apps
 
 The same site also serves a results viewer, so the hosting is shared rather
-than built twice. A landing page links to:
+than built twice. The site's domain is `crownphenology.org` (registered
+2026-12-07), with the apps at paths under it (`/labeling/`, `/results/`) as
+in the local version. A landing page links to:
 
 - **Labeling** (sections 4-6), the only app with an API and a database.
 - **Review results**: the per-crown comparison of the drone classifier, the
