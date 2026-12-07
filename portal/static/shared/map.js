@@ -49,19 +49,6 @@ const CrownMap = (() => {
       minResolution: 0.004, maxResolution: 3, constrainResolution: false});
   }
 
-  /* "8.8 cm per screen pixel · 27% of full resolution" */
-  function scaleText(res, nativeRes) {
-    if (!res) return '';
-    const cm = res * 100;
-    let text = `${cm < 10 ? cm.toFixed(1) : cm.toFixed(0)} cm per screen pixel`;
-    if (nativeRes) {
-      const k = nativeRes / (res * (window.devicePixelRatio || 1));
-      text += k >= 0.995 ? ` · full resolution${k > 1.05 ? ` ×${k.toFixed(1)}` : ''}`
-                         : ` · ${(k * 100).toFixed(0)}% of full resolution`;
-    }
-    return text;
-  }
-
   /* The smallest feature under a pixel, so a crown inside another can be picked. */
   function smallestAt(map, pixel, layer) {
     let best = null, bestArea = Infinity;
@@ -72,5 +59,5 @@ const CrownMap = (() => {
     return best;
   }
 
-  return {proj, droneSource, cachedStyle, selectedStyle, makeView, scaleText, smallestAt};
+  return {proj, droneSource, cachedStyle, selectedStyle, makeView, smallestAt};
 })();

@@ -28,23 +28,30 @@
   <section id="map-wrap">
     <div id="map"></div>
     <div id="map-bar">
-      <button id="prev-date" title="Previous flight (←)">◀</button>
-      <select id="date-select" title="Flight date"></select>
-      <button id="next-date" title="Next flight (→)">▶</button>
-      <span id="sensor" class="chip-tag"></span>
-      <label>Outlines
-        <select id="color-by">
-          <option value="plain">plain</option>
-          <option value="status">by label status</option>
-          <option value="pf">by flowering probability</option>
-          <option value="pd">by leafless probability</option>
+      <div class="group" title="Step through drone flights (← →)">
+        <span class="group-name">Date</span>
+        <button id="prev-date" title="Previous flight (←)">◀</button>
+        <select id="date-select" title="Flight date"></select>
+        <button id="next-date" title="Next flight (→)">▶</button>
+      </div>
+      <div class="group">
+        <span class="group-name">Crowns</span>
+        <select id="color-by" title="What the crown outlines are colored by (H hides them)">
+          <option value="plain">outlines only</option>
+          <option value="status">label status</option>
+          <option value="pf">flowering probability</option>
+          <option value="pd">leafless probability</option>
           <option value="off">hidden</option>
         </select>
-      </label>
-      <button id="fit-crown" title="Zoom to the selected crown (Z)">Crown</button>
-      <button id="fit-native" title="Zoom to one image pixel per screen pixel">Full resolution</button>
-      <button id="fit-plot" title="Zoom to the whole plot (0)">Plot</button>
-      <span id="scale" class="muted"></span>
+      </div>
+      <div class="group">
+        <span class="group-name">Zoom to</span>
+        <div class="seg">
+          <button id="fit-crown" title="Zoom to the selected crown (Z)">Crown</button>
+          <button id="fit-plot" title="Zoom to the whole plot (0)">Plot</button>
+          <button id="fit-native" title="Zoom to one drone image pixel per screen pixel">Full resolution</button>
+        </div>
+      </div>
     </div>
     <div id="map-legend"></div>
     <div id="map-msg" hidden></div>

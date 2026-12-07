@@ -52,6 +52,7 @@ const vecLayer = new ol.layer.Vector({source: vecSource, style: crownStyle});
 
 const view = CrownMap.makeView();
 const map = new ol.Map({target: 'map', layers: [imgLayer, vecLayer], view});
+map.addControl(new ol.control.ScaleLine({units: 'metric', minWidth: 90}));
 
 function updateLegend() {
   const items = {
@@ -64,10 +65,6 @@ function updateLegend() {
     ([c, t]) => `<span><i style="border-color:${c}"></i>${t}</span>`).join('');
 }
 
-function updateScale() {
-  $('scale').textContent = CrownMap.scaleText(view.getResolution(), S.nativeRes);
-}
-view.on('change:resolution', updateScale);
 
 function setImagery(date) {
   const info = S.dates[S.dateIdx];
@@ -84,7 +81,6 @@ function setImagery(date) {
     src.getView().then((v) => {
       if (imgLayer.getSource() !== src) return;
       S.nativeRes = Math.min(...v.resolutions);
-      updateScale();
     });
   }
 }
@@ -104,7 +100,6 @@ async function loadDate(date, idx) {
   cancelEdit();
   S.dateIdx = idx; S.date = date;
   $('date-select').value = date;
-  $('sensor').textContent = S.dates[idx].sensor;
   $('label-date').textContent = date;
   setImagery(date);
   const rows = await api(`${API}/outlines/${date}`);

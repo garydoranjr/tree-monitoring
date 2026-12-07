@@ -76,6 +76,23 @@ main {
   background: rgba(25, 25, 25, .88); border: 1px solid var(--border);
 }
 #map-bar label { display: flex; gap: 5px; align-items: center; }
+/* Map toolbar: one labeled group per job (date, layers, crowns, zoom), in both apps. */
+#map-bar { gap: 6px 0; padding: 6px 4px; }
+#map-bar .group { display: flex; align-items: center; gap: 6px; padding: 0 10px; }
+#map-bar .group + .group { border-left: 1px solid var(--border); }
+#map-bar .group-name {
+  font-size: 11px; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--text-secondary);
+}
+/* Scale bar, beside the zoom buttons. */
+.ol-scale-line {
+  left: auto; right: 46px; bottom: 8px; padding: 4px 6px; border-radius: 5px;
+  background: rgba(25, 25, 25, .88);
+}
+.ol-scale-line-inner {
+  color: var(--text-primary); border: 1px solid var(--text-primary); border-top: none;
+  font-size: 11px; margin: 0;
+}
 #map-legend {
   position: absolute; left: 8px; bottom: 8px; padding: 5px 9px;
   border-radius: 7px; background: rgba(25, 25, 25, .88);
