@@ -98,6 +98,7 @@ const view = CrownMap.makeView();
 const map = new ol.Map({
   target: 'map', view,
   layers: [droneLayer, planetLayers.rgb, planetLayers.cloud, planetLayers.score, vecLayer]});
+map.addControl(new ol.control.ScaleLine({units: 'metric', minWidth: 90}));
 
 function hex(h) { return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); }
 function rampRgb(v) {
@@ -153,6 +154,13 @@ function buildFeatures() {
   vecSource.addFeatures([...feats.values()]);
 }
 
+// The base image is a row of buttons; give it the `value` of a select.
+Object.defineProperty($('imglayer'), 'value', {
+  get() { return this.querySelector('button.on').dataset.value; },
+  set(v) {
+    for (const b of this.querySelectorAll('button')) b.classList.toggle('on', b.dataset.value === v);
+  },
+});
 const imgLayer = () => $('imglayer').value;
 const wantScore = () => $('lscore').checked;
 const wantCloud = () => $('lcloud').checked;
@@ -182,7 +190,6 @@ function drawImagery() {
     src.getView().then((v) => {
       if (droneLayer.getSource() !== src) return;
       nativeRes = Math.min(...v.resolutions);
-      updateScale();
     });
   }
   setPlanet('rgb', imgLayer() === 'planet');
@@ -190,12 +197,6 @@ function drawImagery() {
   setPlanet('score', wantScore());
   $('fit-native').disabled = !flight;
 }
-
-function updateScale() {
-  $('scale').textContent = CrownMap.scaleText(
-    view.getResolution(), imgLayer() === 'drone' ? nativeRes : null);
-}
-view.on('change:resolution', updateScale);
 
 function drawLegend() {
   const sw = (col, text) => `<span><span class="swatch" style="background:${col}"></span>${text}</span>`;
@@ -220,7 +221,6 @@ function drawMap() {
   drawLegend();
   updateDateLabel();
   drawImagery();
-  updateScale();
 }
 
 function fitCrown() {
@@ -605,7 +605,9 @@ function wire() {
   $('prev-date').onclick = () => step(-1);
   $('next-date').onclick = () => step(1);
   $('mode').onchange = onModeChange;
-  $('imglayer').onchange = onModeChange;
+  for (const b of $('imglayer').querySelectorAll('button')) {
+    b.onclick = () => { $('imglayer').value = b.dataset.value; onModeChange(); };
+  }
   $('lscore').onchange = $('lcloud').onchange = onModeChange;
   $('fillop').oninput = () => vecLayer.changed();
   $('fit-crown').onclick = fitCrown;

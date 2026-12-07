@@ -22,18 +22,25 @@
   <section id="map-wrap">
     <div id="map"></div>
     <div id="map-bar">
-      <button id="prev-date" title="Previous flight or scene (←)">◀</button>
-      <span id="curdate">loading…</span>
-      <button id="next-date" title="Next flight or scene (→)">▶</button>
-      <label>Image
-        <select id="imglayer">
-          <option value="drone">drone flight</option>
-          <option value="planet">Planet scene</option>
-          <option value="none">none</option>
-        </select>
-      </label>
-      <label>Crowns
-        <select id="mode">
+      <div class="group" title="Step through drone flights or Planet scenes (← →)">
+        <span class="group-name">Date</span>
+        <button id="prev-date" title="Previous flight or scene (←)">◀</button>
+        <span id="curdate">loading…</span>
+        <button id="next-date" title="Next flight or scene (→)">▶</button>
+      </div>
+      <div class="group">
+        <span class="group-name">Layers</span>
+        <div class="seg" id="imglayer" title="The image under the crowns (D drone, P Planet)">
+          <button data-value="drone" class="on">Drone</button>
+          <button data-value="planet">Planet</button>
+          <button data-value="none">None</button>
+        </div>
+        <label class="inline" title="Highest Planet detection score per pixel, drawn over the image"><input id="lscore" type="checkbox"> Planet scores</label>
+        <label class="inline" title="Pixels Planet's mask marks as not clear, drawn over the image"><input id="lcloud" type="checkbox"> Clouds</label>
+      </div>
+      <div class="group">
+        <span class="group-name">Crowns</span>
+        <select id="mode" title="What the crown outlines are colored by (H hides them)">
           <option value="species">highlight species</option>
           <option value="drone">drone event probability</option>
           <option value="planet">Planet max score</option>
@@ -43,16 +50,18 @@
           <option value="plain">outlines only</option>
           <option value="off">hidden</option>
         </select>
-      </label>
-      <label title="How strongly crowns are filled with their color">Fill
-        <input id="fillop" type="range" min="0" max="1" step="0.05" value="0.35">
-      </label>
-      <label class="inline" title="Highest Planet detection score per pixel"><input id="lscore" type="checkbox"> Planet scores</label>
-      <label class="inline" title="Pixels Planet's mask marks as not clear"><input id="lcloud" type="checkbox"> clouds</label>
-      <button id="fit-crown" title="Zoom to the selected crown (Z)">Crown</button>
-      <button id="fit-native" title="Zoom to one drone image pixel per screen pixel">Full resolution</button>
-      <button id="fit-plot" title="Zoom to the whole plot (0)">Plot</button>
-      <span id="scale" class="muted"></span>
+        <label title="How strongly crowns are filled with their color">Fill
+          <input id="fillop" type="range" min="0" max="1" step="0.05" value="0.35">
+        </label>
+      </div>
+      <div class="group">
+        <span class="group-name">Zoom to</span>
+        <div class="seg">
+          <button id="fit-crown" title="Zoom to the selected crown (Z)">Crown</button>
+          <button id="fit-plot" title="Zoom to the whole plot (0)">Plot</button>
+          <button id="fit-native" title="Zoom to one drone image pixel per screen pixel">Full resolution</button>
+        </div>
+      </div>
     </div>
     <div id="map-legend"></div>
     <div id="map-tip" class="tip" hidden></div>
