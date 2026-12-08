@@ -28,7 +28,32 @@ async function api(path, body) {
   return r.json();
 }
 
+const INFO_ICONS = {
+  // "i" in a circle; "!" in a triangle.
+  info: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="10" cy="6.3" r="1.1" fill="currentColor"/><path d="M10 9.2v5.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  warn: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.6 18.3 17H1.7Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M10 8v4.3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="14.6" r="1.1" fill="currentColor"/></svg>',
+};
+
 const Shell = {
+  /* Fill an .info control (shell.css). sections: [{title, rows: [[name,
+     value], ...]}]; cautions: sentences. Any caution turns the (i) into an
+     amber warning triangle. Values are escaped here. */
+  setInfo(id, sections, cautions = []) {
+    const el = $(id), btn = el.querySelector('.info-btn'), pop = el.querySelector('.info-pop');
+    el.classList.toggle('alert', cautions.length > 0);
+    btn.innerHTML = INFO_ICONS[cautions.length ? 'warn' : 'info'];
+    btn.setAttribute('aria-label', cautions.length ? 'Image details: needs care' : 'Image details');
+    pop.hidden = false;
+    pop.innerHTML = sections.map((s) => `<h4>${esc(s.title)}</h4><dl>${
+      s.rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`).join('')
+      + cautions.map((c) => `<p class="caution">${esc(c)}</p>`).join('');
+    if (!btn.onclick) {
+      btn.onclick = (ev) => { ev.stopPropagation(); el.classList.toggle('open'); };
+      document.addEventListener('click', (ev) => {
+        if (!el.contains(ev.target)) el.classList.remove('open');
+      });
+    }
+  },
   APPS: [
     {id: 'labeling', href: '/labeling/', name: 'Labeling',
      blurb: 'Label flowering and leaf cover on crowns in the drone images, '

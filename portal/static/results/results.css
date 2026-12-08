@@ -1,6 +1,6 @@
 /* Results viewer only; the shared look is ../shared/shell.css. */
 :root { --bottom-h: clamp(300px, 44vh, 520px); }
-#curdate { min-width: 150px; text-align: center; }
+#curdate { min-width: 82px; text-align: center; font-variant-numeric: tabular-nums; }
 #fillop { width: 70px; padding: 0; vertical-align: middle; }
 #bottom { padding: 2px 4px 0; }
 #ts { flex: 1; min-height: 0; }

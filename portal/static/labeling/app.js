@@ -66,6 +66,18 @@ function updateLegend() {
 }
 
 
+const CAMERA = {phantom: 'DJI Phantom 4 Pro', mavic: 'DJI Mavic 3M'};
+function updateDateInfo() {
+  const info = S.dates[S.dateIdx];
+  if (!info) return;
+  const rows = [['Date', info.date],
+                ['Camera', `${CAMERA[info.sensor] || info.sensor} (${info.sensor})`]];
+  if (S.nativeRes) rows.push(['Pixel size', `${(S.nativeRes * 100).toFixed(1)} cm`]);
+  rows.push(['Flight', `${S.dateIdx + 1} of ${S.dates.length}`]);
+  Shell.setInfo('date-info', [{title: 'Drone flight', rows}], info.cog ? []
+    : ['The browser copy of this mosaic has not been made yet, so only outlines are shown.']);
+}
+
 function setImagery(date) {
   const info = S.dates[S.dateIdx];
   S.nativeRes = null;
@@ -81,8 +93,10 @@ function setImagery(date) {
     src.getView().then((v) => {
       if (imgLayer.getSource() !== src) return;
       S.nativeRes = Math.min(...v.resolutions);
+      updateDateInfo();
     });
   }
+  updateDateInfo();
 }
 
 let dateLoad = Promise.resolve();
@@ -823,7 +837,7 @@ async function main() {
   S.cfg = {...await api(`${API}/config`), ...me};
   S.dates = S.cfg.dates;
   $('date-select').innerHTML = S.dates.map(
-    (d) => `<option value="${d.date}"${d.cog ? '' : ' disabled'}>${d.date} · ${d.sensor}${d.cog ? '' : ' (no imagery yet)'}</option>`).join('');
+    (d) => `<option value="${d.date}"${d.cog ? '' : ' disabled'}>${d.date}</option>`).join('');
   fitPlot();
   drawChart();
   const first = S.dates.find((d) => d.cog) || S.dates[0];

@@ -190,6 +190,7 @@ function drawImagery() {
     src.getView().then((v) => {
       if (droneLayer.getSource() !== src) return;
       nativeRes = Math.min(...v.resolutions);
+      updateDateLabel();
     });
   }
   setPlanet('rgb', imgLayer() === 'planet');
@@ -366,22 +367,47 @@ function setDate(dateStr, sceneI) {
   cur.sceneI = sceneI != null ? sceneI : nearest(sceneT, t);
   cur.date = series() === 'planet' ? SC.date[cur.sceneI] : D.droneDates[cur.droneI];
 }
+const CAMERA = {phantom: 'DJI Phantom 4 Pro', mavic: 'DJI Mavic 3M'};
+const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
 function updateDateLabel() {
-  const el = $('curdate');
-  if (series() === 'drone') {
-    const d = D.droneDates[cur.droneI];
-    el.textContent = `drone flight ${d} · ${d > D.phantomEnd ? 'mavic' : 'phantom'}`;
-    el.title = '';
-  } else {
-    const i = cur.sceneI;
+  // The date alone; what the image is and how far to trust it go in the
+  // (i) beside it, which turns into a warning for a Planet scene whose
+  // geometry is in doubt.
+  const flight = D.droneDates[cur.droneI], i = cur.sceneI;
+  const stepsPlanet = series() === 'planet';
+  $('curdate').textContent = stepsPlanet ? SC.date[i] : flight;
+  $('curdate').title = stepsPlanet ? 'Date of the Planet scene' : 'Date of the drone flight';
+  const sections = [], cautions = [];
+  const sensor = flight > D.phantomEnd ? 'mavic' : 'phantom';
+  const rows = [['Date', flight], ['Camera', `${CAMERA[sensor]} (${sensor})`]];
+  if (nativeRes && imgLayer() === 'drone') rows.push(['Pixel size', `${(nativeRes * 100).toFixed(1)} cm`]);
+  sections.push({title: 'Drone flight', rows});
+  if (planetOn() || isPlanet()) {
+    const aligned = !SC.aligned || SC.aligned[i];
+    sections.push({title: 'Planet scene', rows: [
+      ['Date', SC.date[i]],
+      ['Scene', SC.name[i]],
+      ['Nearest flight', `${days(SC.ddrone[i])} away`],
+      ['Nearest training date', `${days(SC.dtrain[i])} away${SC.env[i] ? '' : ' (over 30: outside what the model was trained for)'}`],
+      ['Crown scores', SC.coreg[i] ? 'coregistered to the drone mosaic' : 'not coregistered'],
+      ['Image', !aligned ? 'not aligned'
+        : `aligned to the drone mosaic${SC.moved && SC.moved[i] ? `, moved ${SC.moved[i]} m` : ''}`],
+    ]});
     // coreg: the apply run's verdict, which the crown scores rest on.
     // aligned: whether the image layers were registered to the drone mosaic.
-    const notes = (SC.coreg[i] ? '' : ' · scores not coregistered')
-      + (SC.aligned && !SC.aligned[i] ? ' · image not aligned' : '');
-    el.textContent = `Planet scene ${SC.date[i]}${notes}`;
-    el.title = `${SC.name[i]}: ${SC.ddrone[i]} days from the nearest drone flight, `
-      + `${SC.dtrain[i]} days from the nearest training date`
-      + (SC.env[i] ? '' : ' (more than 30 days: outside what the model was trained for)');
+    if (!SC.coreg[i]) {
+      cautions.push('The Planet run could not coregister this scene, so its crown scores '
+        + 'were read in raw Planet geometry and may belong to a neighboring crown.');
+    }
+    if (!aligned) {
+      cautions.push('This scene could not be aligned to the drone mosaic (usually too '
+        + 'cloudy), so its image, scores and clouds may be drawn off the outlines.');
+    }
+  }
+  Shell.setInfo('date-info', sections, cautions);
+  for (const b of $('imglayer').querySelectorAll('button')) {
+    b.title = {drone: `Drone flight ${flight}`, planet: `Planet scene ${SC.date[i]}`,
+               none: 'No image under the crowns'}[b.dataset.value];
   }
 }
 function step(dir) {
@@ -565,8 +591,9 @@ function showAbout() {
       were read in raw Planet geometry and may belong to a neighboring crown.</p>
     <p><b>Planet images.</b> The scene, score and cloud layers are registered to the drone
       mosaic separately, scene by scene, so they line up with the outlines even where the
-      run's coregistration failed. A scene too cloudy to register is marked
-      <i>image not aligned</i>.</p>
+      run's coregistration failed. The icon beside the date gives the details of
+      the image on screen; it becomes an amber warning triangle when the scene's crown scores
+      were not coregistered or its image could not be aligned.</p>
     <p><b>Manual labels.</b> Labels made by eye on the drone images: Vicente's, and
       Paulino's unverified ones where Vicente made none (diamonds). Leafless means a labeled
       leaf cover below 50%.</p>

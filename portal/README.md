@@ -119,10 +119,10 @@ Planet aqua (`COLORS` in `shell.js`).
   (`scene_summary.csv`) accepted only 543 of 792 scenes and left the rest in
   raw Planet geometry, tens of meters off. `planet/<run>/align.json` records
   how far each scene was moved; a scene too cloudy to register stays where the
-  run put it and is marked "image not aligned".
+  run put it; the warning icon beside the date says "not aligned".
 - **Planet crown scores are not corrected.** The apply run scored crowns on
   the scenes it could not coregister with no shift, so those scores (open
-  circles, "scores not coregistered") were read away from the crown even
+  circles, and a warning icon beside the date) were read away from the crown even
   though the image layers now line up.
 - **Manual labels** come from the label files, not from the labeling tool's
   database, so labels made in the tool do not appear until that is wired up.
