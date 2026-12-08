@@ -55,12 +55,12 @@ const Shell = {
     }
   },
   APPS: [
-    {id: 'labeling', href: '/labeling/', name: 'Labeling',
-     blurb: 'Label flowering and leaf cover on crowns in the drone images, '
-       + 'and correct crown outlines. Queues pick the crowns where a label helps most.'},
     {id: 'results', href: '/results/', name: 'Review results',
      blurb: 'Compare the drone and Planet classifications of each crown over '
        + 'time, against the labels made by eye, on the drone and Planet images.'},
+    {id: 'labeling', href: '/labeling/', name: 'Labeling',
+     blurb: 'Label flowering and leaf cover on crowns in the drone images, '
+       + 'and correct crown outlines. Queues pick the crowns where a label helps most.'},
   ],
   user: null, role: null,
 
