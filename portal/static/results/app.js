@@ -461,19 +461,25 @@ function drawPlot() {
       hovertemplate: '%{x}<br>leafless probability %{y:.2f}<extra></extra>'});
   }
   if (c.ps) {
-    const idx = [];
-    c.ps.forEach((s, i) => { if (c.pc[i] >= minClear() && sceneShown(s)) idx.push(i); });
-    const cd = idx.map((i) => {
-      const s = c.ps[i];
-      return [s, c.pc[i] / 100, SC.ddrone[s], SC.dtrain[s], SC.coreg[s] ? 'yes' : 'no'];
+    // Two series, so the legend says what an open circle is: scenes the
+    // Planet run coregistered, and scenes it could not (scores read off-crown).
+    const groups = {yes: [], no: []};
+    c.ps.forEach((s, i) => {
+      if (c.pc[i] >= minClear() && sceneShown(s)) groups[SC.coreg[s] ? 'yes' : 'no'].push(i);
     });
-    traces.push({x: idx.map((i) => SC.date[c.ps[i]]), y: idx.map((i) => (c.pm[i] < 0 ? 0 : c.pm[i] / 100)),
-      name: 'Planet: max score', mode: 'markers', customdata: cd, isPlanet: true,
-      hovertemplate: '%{x}<br>Planet max score %{y:.2f}<br>clear fraction %{customdata[1]:.2f}'
-        + '<br>%{customdata[2]} days to drone flight, %{customdata[3]} to training'
-        + '<br>coregistered: %{customdata[4]}<extra></extra>',
-      marker: {color: P, size: 8, symbol: idx.map((i) => (SC.coreg[c.ps[i]] ? 'circle' : 'circle-open')),
-               line: {width: 1.5, color: P}}});
+    for (const [key, name, symbol] of [
+      ['yes', 'Planet: max score', 'circle'],
+      ['no', 'Planet: max score, scene not coregistered', 'circle-open']]) {
+      const idx = groups[key];
+      traces.push({x: idx.map((i) => SC.date[c.ps[i]]), y: idx.map((i) => (c.pm[i] < 0 ? 0 : c.pm[i] / 100)),
+        name, mode: 'markers', isPlanet: true,
+        customdata: idx.map((i) => [c.ps[i], c.pc[i] / 100, SC.ddrone[c.ps[i]], SC.dtrain[c.ps[i]]]),
+        hovertemplate: '%{x}<br>Planet max score %{y:.2f}<br>clear fraction %{customdata[1]:.2f}'
+          + '<br>%{customdata[2]} days to drone flight, %{customdata[3]} to training'
+          + (key === 'no' ? '<br>scene not coregistered: score may belong to a neighboring crown' : '')
+          + '<extra></extra>',
+        marker: {color: P, size: 8, symbol, line: {width: 1.5, color: P}}});
+    }
   }
   if (c.nLab) {
     const src = (k) => (c.lsrc[k] ? 'Paulino (unverified)' : 'Vicente');
