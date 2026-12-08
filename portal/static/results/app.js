@@ -461,36 +461,26 @@ function drawPlot() {
       hovertemplate: '%{x}<br>leafless probability %{y:.2f}<extra></extra>'});
   }
   if (c.ps) {
-    const groups = {in: [], out: []};
-    c.ps.forEach((s, i) => {
-      if (c.pc[i] >= minClear() && sceneShown(s)) groups[SC.env[s] ? 'in' : 'out'].push(i);
+    const idx = [];
+    c.ps.forEach((s, i) => { if (c.pc[i] >= minClear() && sceneShown(s)) idx.push(i); });
+    const cd = idx.map((i) => {
+      const s = c.ps[i];
+      return [s, c.pc[i] / 100, SC.ddrone[s], SC.dtrain[s], SC.coreg[s] ? 'yes' : 'no'];
     });
-    for (const [key, color, name] of [['in', P, 'Planet: max score'],
-                                       ['out', G, 'Planet: max score, > 30 days from training']]) {
-      const idx = groups[key];
-      const cd = idx.map((i) => {
-        const s = c.ps[i];
-        return [s, c.pc[i] / 100, c.pp[i] < 0 ? 0 : c.pp[i] / 100, SC.ddrone[s], SC.dtrain[s],
-                SC.coreg[s] ? 'yes' : 'no'];
-      });
-      const ht = '%{x}<br>Planet %{meta}: %{y:.2f}<br>covered fraction %{customdata[2]:.2f}'
-        + '<br>clear fraction %{customdata[1]:.2f}<br>%{customdata[3]} days to drone flight, '
-        + '%{customdata[4]} to training<br>coregistered: %{customdata[5]}<extra></extra>';
-      traces.push({x: idx.map((i) => SC.date[c.ps[i]]), y: idx.map((i) => (c.pm[i] < 0 ? 0 : c.pm[i] / 100)),
-        name, mode: 'markers', customdata: cd, meta: 'max score', hovertemplate: ht, isPlanet: true,
-        marker: {color, size: 8, symbol: idx.map((i) => (SC.coreg[c.ps[i]] ? 'circle' : 'circle-open')),
-                 line: {width: 1.5, color}}});
-      traces.push({x: idx.map((i) => SC.date[c.ps[i]]), y: idx.map((i) => (c.pp[i] < 0 ? 0 : c.pp[i] / 100)),
-        name: key === 'in' ? 'Planet: covered fraction' : 'Planet: covered fraction, > 30 days',
-        mode: 'markers', customdata: cd, meta: 'covered fraction', hovertemplate: ht, isPlanet: true,
-        visible: 'legendonly', marker: {color, size: 8, symbol: 'diamond-open', line: {width: 1.5, color}}});
-    }
+    traces.push({x: idx.map((i) => SC.date[c.ps[i]]), y: idx.map((i) => (c.pm[i] < 0 ? 0 : c.pm[i] / 100)),
+      name: 'Planet: max score', mode: 'markers', customdata: cd, isPlanet: true,
+      hovertemplate: '%{x}<br>Planet max score %{y:.2f}<br>clear fraction %{customdata[1]:.2f}'
+        + '<br>%{customdata[2]} days to drone flight, %{customdata[3]} to training'
+        + '<br>coregistered: %{customdata[4]}<extra></extra>',
+      marker: {color: P, size: 8, symbol: idx.map((i) => (SC.coreg[c.ps[i]] ? 'circle' : 'circle-open')),
+               line: {width: 1.5, color: P}}});
   }
   if (c.nLab) {
     const src = (k) => (c.lsrc[k] ? 'Paulino (unverified)' : 'Vicente');
     const pv = (v) => (v == null || v < 0 ? 'n/a' : (v / 100).toFixed(2));
     const row = (name, label, ks, marker, text) => traces.push({
       x: ks.map((k) => dd[c.li[k]]), y: ks.map(() => label), name, yaxis: 'y3', mode: 'markers', marker,
+      showlegend: false,  // the row names on the axis say what these are
       text: ks.map(text), hovertemplate: '%{x}<br>%{text}<extra></extra>'});
     const all = c.li.map((_, k) => k);
     const fText = (k) => `labeled flowering: ${['no', 'maybe', 'yes'][c.lf[k]] ?? 'n/a'} (${src(k)})`
@@ -520,7 +510,7 @@ function drawPlot() {
   const sIdx = SC.date.map((_, s) => s).filter((s) => sh.pn[s][1] >= MIN_OBS);
   traces.push({x: sIdx.map((s) => SC.date[s]), y: sIdx.map((s) => sh.pn[s][0] / sh.pn[s][1]),
     name: 'species: Planet share', xaxis: 'x', yaxis: 'y2', legend: 'legend2', mode: 'markers',
-    marker: {size: 6, color: sIdx.map((s) => (SC.env[s] ? P : G))},
+    marker: {size: 6, color: P},
     customdata: sIdx.map((s) => [...sh.pn[s], s]), isPlanet: true, sceneAt: 2,
     hovertemplate: '%{x}<br>Planet: %{customdata[0]} of %{customdata[1]} clear crowns<extra></extra>'});
 
@@ -586,7 +576,7 @@ function showAbout() {
       (${esc(D.run.title)}; ${esc(D.run.applyDir)}). <i>Max score</i> is the highest detection
       score on a clear pixel of the crown. <i>Covered fraction</i> is the share of the crown's
       clear pixels under a detection scoring at least 0.5; 0.25 or more counts as an event.
-      Gray points are scenes more than 30 days from any training date. Open circles are
+      The chart plots the max score. Open circles are
       scenes the Planet run could not coregister to the drone mosaic, so their crown scores
       were read in raw Planet geometry and may belong to a neighboring crown.</p>
     <p><b>Planet images.</b> The scene, score and cloud layers are registered to the drone
@@ -681,8 +671,6 @@ async function main() {
     `<option value="${esc(r.id)}"${r.id === run ? ' selected' : ''}>${esc(r.title)}</option>`).join('');
   $('run').hidden = runs.runs.length < 2;
   prepare(await api(`/results-data/${run}/data.json`));
-  $('run-info').textContent = `${D.run.title} · ${C.length.toLocaleString()} crowns · `
-    + `${D.droneDates.length} flights · ${SC.date.length} Planet scenes`;
   wire();
   cur.mode = $('mode').value;   // the browser may restore the controls on reload
   buildFeatures();
