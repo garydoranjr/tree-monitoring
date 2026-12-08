@@ -156,7 +156,17 @@ data() {
   # missed, so rebuilds that keep sizes need `aws s3 cp` for those files.
   aws s3 sync "$DATA_DIR/labeling-data/" "s3://$BUCKET/labeling-data/" --delete "${quiet[@]}"
   aws s3 sync "$DATA_DIR/results/" "s3://$BUCKET/results-data/" --delete "${quiet[@]}" \
-    --cache-control 'no-cache'
+    --exclude '*/data.json' --cache-control 'no-cache'
+  # A result set's data file is past the 10 MB up to which CloudFront will
+  # compress, so it is stored compressed (17.5 MB becomes about 3).
+  local f run gz; gz=$(mktemp)
+  for f in "$DATA_DIR"/results/*/data.json; do
+    run=$(basename "$(dirname "$f")")
+    gzip -9 -c "$f" > "$gz"
+    aws s3 cp --only-show-errors "$gz" "s3://$BUCKET/results-data/$run/data.json" \
+      --content-encoding gzip --content-type application/json --cache-control 'no-cache'
+  done
+  rm -f "$gz"
   aws s3 sync "$DATA_DIR/planet/" "s3://$BUCKET/planet/" --delete "${quiet[@]}" \
     --exclude '*.json' --cache-control 'private, max-age=3600'
   aws s3 sync "$DATA_DIR/cogs/" "s3://$BUCKET/cogs/" --size-only "${quiet[@]}" \
