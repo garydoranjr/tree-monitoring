@@ -1,0 +1,29 @@
+/* Admin console only; the shared look is ../shared/shell.css. */
+body { overflow: auto; }
+main#admin { display: block; max-width: 980px; margin: 0 auto; padding: 30px 20px 60px; }
+#admin h1 { font-size: 22px; margin: 0 0 6px; }
+#admin .lead { color: var(--text-secondary); max-width: 700px; margin: 0 0 20px; }
+#admin .card { margin-bottom: 14px; padding: 14px 16px; background: var(--surface-1); }
+.add-row { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+#add-email { flex: 1 1 240px; min-width: 200px; padding: 6px 9px; }
+.tool-boxes { display: inline-flex; gap: 14px; }
+.tool-boxes label { display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; }
+.msg { margin: 10px 0 0; }
+.msg.bad { color: #fbb315; }
+.msg.good { color: #2fbf71; }
+#people { width: 100%; border-collapse: collapse; }
+#people th, #people td { text-align: left; padding: 7px 14px 7px 0; border-bottom: 1px solid var(--border); vertical-align: middle; }
+#people th { color: var(--text-secondary); font-weight: normal; white-space: nowrap; }
+#people th.tool, #people td.tool { text-align: center; padding-right: 18px; }
+#people td.num { font-variant-numeric: tabular-nums; }
+#people td.actions { text-align: right; padding-right: 0; white-space: nowrap; }
+#people td.actions button { margin-left: 6px; }
+#people tr:last-child td { border-bottom: none; }
+#people .you { color: var(--text-secondary); }
+.status { display: inline-block; padding: 1px 8px; border-radius: 9px; font-size: 11px; border: 1px solid var(--border); color: var(--text-secondary); white-space: nowrap; }
+.status.invited { color: #fbb315; border-color: #6b5210; }
+.status.active { color: #2fbf71; border-color: #1d5c3a; }
+button.danger:hover:not(:disabled) { border-color: #dc3c3d; color: #ff8a8b; }
+#tool-notes dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin: 0; }
+#tool-notes dt { color: var(--text-primary); }
+#tool-notes dd { margin: 0; }

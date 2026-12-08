@@ -308,7 +308,7 @@ function renderSide(c) {
       <dt>Planet events</dt><dd>${nP} of ${nObs} clear scenes</dd>
       <dt>Manual labels</dt><dd>${c.nLab ? `on ${c.nLab} flights` : 'none'}</dd>
     </dl>
-    <p style="margin-top:8px"><a href="/labeling/#tag=${c.tag}&date=${flight}">Open this crown in the labeling tool</a></p>`;
+    ${Shell.can('labeling') ? `<p style="margin-top:8px"><a href="/labeling/#tag=${c.tag}&date=${flight}">Open this crown in the labeling tool</a></p>` : ''}`;
   $('agree-card').hidden = !c.nLab;
   if (c.nLab) $('agree').innerHTML = manualSummary(c);
 }

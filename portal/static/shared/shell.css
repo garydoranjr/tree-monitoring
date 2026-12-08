@@ -183,6 +183,14 @@ main {
 #split:focus-visible { outline: 2px solid var(--accent); }
 body.splitting { cursor: row-resize; user-select: none; }
 body.splitting #map, body.splitting #bottom { pointer-events: none; }
+.dialog #login-body { display: flex; flex-direction: column; gap: 10px; }
+a.button {
+  display: inline-block; padding: 6px 12px; border-radius: 5px; text-align: center;
+  text-decoration: none; border: 1px solid var(--border); color: var(--text-primary);
+}
+a.button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.warn { color: #fbb315; }
+.notice { max-width: 460px; margin: 12vh auto; padding: 0 20px; grid-column: 1 / -1; }
 .overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, .6); display: flex; align-items: center; justify-content: center; z-index: 50; }
 .dialog { position: relative; background: var(--surface-1); border: 1px solid var(--border); border-radius: 9px; padding: 20px; width: 340px; display: flex; flex-direction: column; gap: 10px; }
 .dialog.wide { width: 620px; max-height: 80vh; overflow-y: auto; }

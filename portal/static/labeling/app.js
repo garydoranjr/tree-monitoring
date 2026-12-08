@@ -287,7 +287,7 @@ function renderSide() {
       <dt>Labels</dt><dd>${S.crown.labels.length} on ${new Set(S.crown.labels.map((l) => l.date)).size} flights</dd>
       ${c.holdout ? '<dt>Split</dt><dd>test area (labels here are never trained on)</dd>' : ''}
     </dl>
-    ${c.tag && !c.tag_shared ? `<p style="margin-top:8px"><a href="/results/#${c.tag}">Compare drone and Planet results for this crown</a></p>` : ''}`;
+    ${c.tag && !c.tag_shared && Shell.can('results') ? `<p style="margin-top:8px"><a href="/results/#${c.tag}">Compare drone and Planet results for this crown</a></p>` : ''}`;
   $('label-card').hidden = false;
   $('outline-card').hidden = false;
   $('skip-btn').hidden = S.mode === 'browse' || !taskMatches();
@@ -721,12 +721,12 @@ async function showStats() {
     <table>${row(['Queue', 'Chosen because', 'Tasks'], 'th')}${
       s.reasons.map((r) => row([r.queue, REASONS[r.reason] || r.reason, r.n])).join('')}</table>
     <h3>People</h3>
-    <table>${row(['Name', 'Role', 'Labels', 'Outline saves'], 'th')}${
+    <table>${row(['Person', 'Role', 'Labels', 'Outline saves'], 'th')}${
       s.users.map((u) => row([u.name, u.role, u.labels, u.outline_edits])).join('')}</table>
     <h3>All labels</h3>
     <table>${row(['Source', 'Labels'], 'th')}${
       Object.entries(s.labelsBySource).map(([k, v]) => row([k, v])).join('')}</table>
-    ${S.cfg.role === 'admin' ? '<button id="rebuild-btn">Rebuild queues from current predictions</button>' : ''}`);
+    ${S.cfg.canRebuild ? '<button id="rebuild-btn">Rebuild queues from current predictions</button>' : ''}`);
   const b = $('rebuild-btn');
   if (b) b.onclick = async () => {
     b.disabled = true; b.textContent = 'Rebuilding…';

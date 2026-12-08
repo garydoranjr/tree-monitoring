@@ -1,0 +1,393 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  The BCI crown portal (crownphenology.org): one private bucket behind
+  CloudFront for the pages, imagery and results; a Lambda function for the
+  labeling and admin APIs and sign-in; DynamoDB for what people do in the
+  tools; Cognito for the sign-in accounts. Deployed by portal/deploy/deploy.sh.
+
+Parameters:
+  DomainName:
+    Type: String
+  CertificateArn:
+    Type: String
+    Description: ACM certificate in us-east-1 covering DomainName and www.DomainName.
+  CookiePublicKey:
+    Type: String
+    Description: PEM public key matching the private key the function signs CloudFront cookies with.
+  OriginSecret:
+    Type: String
+    NoEcho: true
+    Description: Header value CloudFront sends the function, so nothing else can call it.
+  CodeBucket:
+    Type: String
+  CodeKey:
+    Type: String
+  SsmPrefix:
+    Type: String
+    Default: /crownphenology
+  SignInDomainPrefix:
+    Type: String
+    Default: crownphenology
+    Description: The sign-in page is https://<prefix>.auth.<region>.amazoncognito.com.
+
+Resources:
+
+  # ---- storage -----------------------------------------------------------
+
+  Bucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub 'crownphenology-${AWS::AccountId}'
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+
+  BucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Bucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          # CloudFront may read the pages and the data files. The labeling
+          # reference files (labeling-data/) are read by the function only.
+          - Effect: Allow
+            Principal: {Service: cloudfront.amazonaws.com}
+            Action: s3:GetObject
+            Resource:
+              - !Sub '${Bucket.Arn}/site/*'
+              - !Sub '${Bucket.Arn}/cogs/*'
+              - !Sub '${Bucket.Arn}/planet/*'
+              - !Sub '${Bucket.Arn}/results-data/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}'
+
+  Table:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: crownphenology
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: pk, AttributeType: S}
+        - {AttributeName: sk, AttributeType: S}
+        - {AttributeName: gsi1pk, AttributeType: S}
+        - {AttributeName: gsi1sk, AttributeType: S}
+      KeySchema:
+        - {AttributeName: pk, KeyType: HASH}
+        - {AttributeName: sk, KeyType: RANGE}
+      GlobalSecondaryIndexes:
+        - IndexName: gsi1
+          KeySchema:
+            - {AttributeName: gsi1pk, KeyType: HASH}
+            - {AttributeName: gsi1sk, KeyType: RANGE}
+          Projection: {ProjectionType: ALL}
+      # Labels are the one thing here that cannot be rebuilt: keep 35 days
+      # of point-in-time recovery.
+      PointInTimeRecoverySpecification: {PointInTimeRecoveryEnabled: true}
+
+  # ---- sign-in -----------------------------------------------------------
+
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolName: crownphenology
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - {Name: verified_email, Priority: 1}
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true       # nobody can register themselves
+        InviteMessageTemplate:
+          EmailSubject: Your access to the BCI crown portal
+          EmailMessage: !Sub >-
+            You have been given access to the BCI crown portal.<br><br>
+            Go to <a href="https://${DomainName}">https://${DomainName}</a> and choose
+            Sign in.<br><br>
+            Email address: {username}<br>
+            Temporary password: {####}<br><br>
+            You will be asked to choose your own password the first time. The
+            temporary password works for 14 days.
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 10
+          RequireLowercase: true
+          RequireUppercase: false
+          RequireNumbers: true
+          RequireSymbols: false
+          TemporaryPasswordValidityDays: 14
+
+  UserPoolDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      UserPoolId: !Ref UserPool
+      Domain: !Ref SignInDomainPrefix
+      ManagedLoginVersion: 1
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref UserPool
+      ClientName: portal
+      GenerateSecret: true
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email]
+      CallbackURLs: [!Sub 'https://${DomainName}/auth/callback']
+      LogoutURLs: [!Sub 'https://${DomainName}/']
+      SupportedIdentityProviders: [COGNITO]
+      ExplicitAuthFlows: [ALLOW_USER_SRP_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      PreventUserExistenceErrors: ENABLED
+
+  # ---- the API -----------------------------------------------------------
+
+  FunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: crownphenology-api
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: access
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem,
+                         dynamodb:DeleteItem, dynamodb:Query, dynamodb:BatchWriteItem]
+                Resource: [!GetAtt Table.Arn, !Sub '${Table.Arn}/index/*']
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub 'arn:aws:s3:::crownphenology-${AWS::AccountId}/labeling-data/*'
+              # A missing reference file should read as "not found", not "denied".
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub 'arn:aws:s3:::crownphenology-${AWS::AccountId}'
+                Condition:
+                  StringLike: {'s3:prefix': 'labeling-data/*'}
+              - Effect: Allow
+                Action: ssm:GetParameters
+                Resource: !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmPrefix}/*'
+              - Effect: Allow
+                Action: [cognito-idp:AdminCreateUser, cognito-idp:AdminDeleteUser,
+                         cognito-idp:ListUsers]
+                Resource: !GetAtt UserPool.Arn
+
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: crownphenology-api
+      Runtime: python3.12
+      Architectures: [arm64]
+      Handler: portal.app.lambda_handler.handler
+      Role: !GetAtt FunctionRole.Arn
+      MemorySize: 1024
+      Timeout: 25
+      Code: {S3Bucket: !Ref CodeBucket, S3Key: !Ref CodeKey}
+      Environment:
+        Variables:
+          PORTAL_MODE: cloud
+          PORTAL_ORIGIN: !Sub 'https://${DomainName}'
+          PORTAL_TABLE: !Ref Table
+          PORTAL_BUCKET: !Sub 'crownphenology-${AWS::AccountId}'
+          PORTAL_SSM_PREFIX: !Ref SsmPrefix
+          CF_KEY_PAIR_ID: !Ref CookieKey
+          COGNITO_POOL_ID: !Ref UserPool
+          COGNITO_DOMAIN: !Sub 'https://${SignInDomainPrefix}.auth.${AWS::Region}.amazoncognito.com'
+          COGNITO_CLIENT_ID: !Ref UserPoolClient
+          COGNITO_CLIENT_SECRET: !GetAtt UserPoolClient.ClientSecret
+
+  FunctionLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/crownphenology-api
+      RetentionInDays: 90
+
+  FunctionUrl:
+    Type: AWS::Lambda::Url
+    Properties:
+      TargetFunctionArn: !GetAtt Function.Arn
+      AuthType: NONE       # guarded by the x-origin-secret header instead
+
+  # A public Function URL needs both of these, or every request is refused.
+  FunctionUrlPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Function
+      Action: lambda:InvokeFunctionUrl
+      Principal: '*'
+      FunctionUrlAuthType: NONE
+
+  FunctionInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Function
+      Action: lambda:InvokeFunction
+      Principal: '*'
+      InvokedViaFunctionUrl: true
+
+  # ---- CloudFront --------------------------------------------------------
+
+  OriginAccess:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: crownphenology-s3
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  CookieKey:
+    Type: AWS::CloudFront::PublicKey
+    Properties:
+      PublicKeyConfig:
+        Name: crownphenology-cookies
+        CallerReference: crownphenology-cookies-1
+        EncodedKey: !Ref CookiePublicKey
+
+  CookieKeyGroup:
+    Type: AWS::CloudFront::KeyGroup
+    Properties:
+      KeyGroupConfig:
+        Name: crownphenology-cookies
+        Items: [!Ref CookieKey]
+
+  PageRouter:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: crownphenology-pages
+      AutoPublish: true
+      FunctionConfig:
+        Comment: www to the bare domain; folders to their index.html
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+        function handler(event) {
+          var request = event.request;
+          var host = request.headers.host ? request.headers.host.value : '';
+          var uri = request.uri;
+          if (host.indexOf('www.') === 0) {
+            return {statusCode: 301, statusDescription: 'Moved Permanently',
+                    headers: {location: {value: 'https://' + host.slice(4) + uri}}};
+          }
+          if (uri.charAt(uri.length - 1) === '/') {
+            request.uri = uri + 'index.html';
+          } else if (uri.lastIndexOf('.') < uri.lastIndexOf('/')) {
+            return {statusCode: 301, statusDescription: 'Moved Permanently',
+                    headers: {location: {value: uri + '/'}}};
+          }
+          return request;
+        }
+
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: crownphenology.org
+        Aliases: [!Ref DomainName, !Sub 'www.${DomainName}']
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: PriceClass_100
+        ViewerCertificate:
+          AcmCertificateArn: !Ref CertificateArn
+          SslSupportMethod: sni-only
+          MinimumProtocolVersion: TLSv1.2_2021
+        Origins:
+          - Id: site
+            DomainName: !GetAtt Bucket.RegionalDomainName
+            OriginPath: /site
+            OriginAccessControlId: !Ref OriginAccess
+            S3OriginConfig: {OriginAccessIdentity: ''}
+          - Id: data
+            DomainName: !GetAtt Bucket.RegionalDomainName
+            OriginAccessControlId: !Ref OriginAccess
+            S3OriginConfig: {OriginAccessIdentity: ''}
+          - Id: api
+            DomainName: !Select [2, !Split ['/', !GetAtt FunctionUrl.FunctionUrl]]
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
+              OriginReadTimeout: 30
+            OriginCustomHeaders:
+              - {HeaderName: x-origin-secret, HeaderValue: !Ref OriginSecret}
+        # The pages: public (they hold no data), always revalidated.
+        DefaultCacheBehavior:
+          TargetOriginId: site
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD]
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6          # CachingOptimized
+          ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03  # SecurityHeadersPolicy
+          FunctionAssociations:
+            - {EventType: viewer-request, FunctionARN: !GetAtt PageRouter.FunctionARN}
+        CacheBehaviors:
+          # The API and sign-in: never cached, everything passed through.
+          - PathPattern: /api/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            Compress: false
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad          # CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # AllViewerExceptHostHeader
+          - PathPattern: /auth/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            Compress: false
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad          # CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # AllViewerExceptHostHeader
+          # Imagery and results: only for browsers holding the signed cookies
+          # the function gives to users with a tool that needs them.
+          - PathPattern: /cogs/*
+            TargetOriginId: data
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6          # CachingOptimized
+            TrustedKeyGroups: [!Ref CookieKeyGroup]
+          - PathPattern: /planet/*
+            TargetOriginId: data
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6          # CachingOptimized
+            TrustedKeyGroups: [!Ref CookieKeyGroup]
+          - PathPattern: /results-data/*
+            TargetOriginId: data
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6          # CachingOptimized
+            TrustedKeyGroups: [!Ref CookieKeyGroup]
+
+Outputs:
+  BucketName:
+    Value: !Ref Bucket
+  TableName:
+    Value: !Ref Table
+  UserPoolId:
+    Value: !Ref UserPool
+  DistributionId:
+    Value: !Ref Distribution
+  DistributionDomain:
+    Value: !GetAtt Distribution.DomainName
+  SignInDomain:
+    Value: !Sub 'https://${SignInDomainPrefix}.auth.${AWS::Region}.amazoncognito.com'

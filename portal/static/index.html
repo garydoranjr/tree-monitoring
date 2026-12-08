@@ -39,16 +39,26 @@
   if (!await Shell.init(null)) return;
   // One line of current numbers per app; a tile still works if they fail.
   const facts = {};
-  try {
+  if (Shell.can('labeling')) try {
     const s = await api('/api/labeling/stats');
     const open = Object.values(s.queues).reduce((n, q) => n + (q.open || 0), 0);
     facts.labeling = `${open.toLocaleString()} tasks waiting · you have made ${s.mine} labels`;
-  } catch (e) { /* no database yet */ }
-  try {
+  } catch (e) { /* nothing exported yet */ }
+  if (Shell.can('results')) try {
     const r = await api('/results-data/runs.json');
     facts.results = `${r.runs.length} result set${r.runs.length === 1 ? '' : 's'}: ${r.runs.map((x) => x.title).join('; ')}`;
   } catch (e) { facts.results = 'Not built yet (portal/results/build.py)'; }
-  $('tiles').innerHTML = Shell.APPS.map((a) => `
+  if (Shell.can('admin')) try {
+    const u = await api('/api/admin/users');
+    facts.admin = `${u.users.length} ${u.users.length === 1 ? 'person has' : 'people have'} access`;
+  } catch (e) { /* the tile still works */ }
+  const mine = Shell.APPS.filter((a) => Shell.can(a.id));
+  if (!mine.length) {
+    $('tiles').outerHTML = `<p class="muted">You are signed in as ${esc(Shell.user)}, but no tools
+      have been turned on for you yet. An admin can turn them on.</p>`;
+    return;
+  }
+  $('tiles').innerHTML = mine.map((a) => `
     <a class="tile" href="${a.href}">
       <h2>${a.name}</h2>
       <p>${a.blurb}</p>

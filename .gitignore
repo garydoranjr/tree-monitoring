@@ -28,3 +28,5 @@ wandb
 
 # Local portal database
 portal/data/
+portal/.venv/
+portal/deploy/build/

@@ -12,4 +12,3 @@
 #agree p { margin: 6px 0 0; }
 #map-legend { align-items: center; flex-wrap: wrap; max-width: calc(100% - 80px); }
 #map-legend .ramp { display: inline-block; width: 140px; height: 10px; border-radius: 2px; vertical-align: middle; margin: 0 5px; }
-.warn { color: #fbb315; }

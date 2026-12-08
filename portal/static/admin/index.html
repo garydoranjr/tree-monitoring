@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Admin · BCI crowns</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/shared/shell.css">
+<link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+
+<header><span class="spacer"></span></header>
+
+<main id="admin">
+  <h1>People and access</h1>
+  <p class="lead">Only people listed here can sign in. Adding someone sends them an email
+    with a temporary password; they choose their own the first time they sign in.
+    A change to someone's tools applies the next time they load a page.</p>
+
+  <form id="add-form" class="card">
+    <h3>Add a person</h3>
+    <div class="add-row">
+      <input id="add-email" type="email" placeholder="name@example.org" autocomplete="off" required
+             aria-label="Email address">
+      <span id="add-tools" class="tool-boxes"></span>
+      <button class="primary" type="submit" id="add-btn">Add and send invitation</button>
+    </div>
+    <p id="add-msg" class="msg" hidden></p>
+  </form>
+
+  <div class="card">
+    <h3 id="people-title">People</h3>
+    <table id="people">
+      <thead></thead>
+      <tbody><tr><td class="muted">Loading…</td></tr></tbody>
+    </table>
+    <p id="people-msg" class="msg" hidden></p>
+  </div>
+
+  <div class="card muted" id="tool-notes"></div>
+</main>
+
+<script src="/shared/shell.js"></script>
+<script src="/admin/app.js"></script>
+</body>
+</html>
