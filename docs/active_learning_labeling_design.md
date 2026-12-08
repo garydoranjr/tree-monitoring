@@ -253,7 +253,7 @@ start each cycle. A weekly cadence is realistic; same-day feedback is not.
 5. Active-learning queue mix and admin dashboard.
 6. Phase 2 outline model.
 
-## 11. One portal, two apps
+## 11. One portal, several apps
 
 The same site also serves a results viewer, so the hosting is shared rather
 than built twice. The site's domain is `crownphenology.org` (registered
@@ -297,7 +297,31 @@ things change in the design:
   model. Manual labels in the viewer should then come from the label
   snapshot rather than the original label files.
 
-The local version of all of this is `portal/` (see `portal/README.md`).
+### As deployed (2026-12-07)
+
+The portal is live at https://crownphenology.org, built from `portal/` (see
+`portal/README.md` for the layout and the deploy steps). It differs from the
+sketch above in these ways:
+
+- **Three tools, with access per person.** An Admin console sits beside
+  Labeling and Review results. An admin adds people by email address and
+  ticks which tools each may open; new people get Review results only. This
+  replaces the labeler / reviewer / admin roles of section 2 for now.
+- **Sign-in is Cognito with email and password**, accounts created only from
+  the admin console (Cognito emails a temporary password). Google can be
+  added to the same user pool later; access stays decided by the people list.
+- **No API Gateway.** One Lambda function with a function URL sits behind
+  CloudFront, which adds a secret header so the URL cannot be called
+  directly. The function issues the CloudFront signed cookies at sign-in.
+- **Reference data is files, not table rows.** Imported labels, imported
+  outlines and predictions (0.6 GB of JSON per flight and per crown) are in
+  the bucket; DynamoDB holds only what people do in the tools (labels,
+  outline edits, task leases, users, counters), laid over the files when a
+  page asks. Publishing new predictions is a file upload, with no load step.
+- **CloudFormation and a shell script** (`portal/deploy/`) instead of CDK.
+- **Not yet built:** the nightly label export and the gattaca2 sync
+  (section 7), so labels made in the hosted tool are only in DynamoDB
+  (with 35-day point-in-time recovery).
 
 ## 12. Open questions
 

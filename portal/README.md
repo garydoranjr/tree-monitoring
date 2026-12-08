@@ -1,33 +1,45 @@
-# BCI crown portal (local version)
+# BCI crown portal
 
-One site with a landing page and two apps on shared serving:
+One site, at **https://crownphenology.org** and runnable locally, with a
+landing page and three tools on shared serving:
 
-- **Labeling** (`/labeling/`): label flowering and leaf cover on tree crowns in
-  the BCI 50 ha drone mosaics and correct crown outlines, with queues chosen
-  from the drone classifier's predictions.
 - **Review results** (`/results/`): compare, crown by crown, the drone
   classifier, the temporal Planet model and the labels made by eye, over the
   drone mosaics and the Planet scenes.
+- **Labeling** (`/labeling/`): label flowering and leaf cover on tree crowns in
+  the BCI 50 ha drone mosaics and correct crown outlines, with queues chosen
+  from the drone classifier's predictions.
+- **Admin** (`/admin/`): add people by email address and choose which tools
+  each of them can open.
 
-The design, including the hosted (AWS) version and the retraining loop on
-gattaca2, is in
+The design, including the retraining loop on gattaca2, is in
 [docs/active_learning_labeling_design.md](../docs/active_learning_labeling_design.md).
-This directory is the local version, for developing the pages before anything
-is deployed. One Flask process stands in for the hosted services:
 
-| Hosted | Local |
-|---|---|
-| S3 + CloudFront: the site | `static/`, served at `/`, `/labeling/`, `/results/`, `/shared/` |
-| S3 + CloudFront: imagery and data | `<data-dir>/cogs/`, `planet/`, `results/`, served with range requests to signed-in users |
-| API Gateway + Lambda | `/api/labeling/...` (`labeling/api.py`) |
-| DynamoDB | `portal/data/portal.db` (SQLite, not in git) |
-| Cognito with Google sign-in | a name typed on the sign-in screen |
+## Access
 
-Everything the results viewer shows is a static file, so hosted it needs no
-compute; only the labeling tool has an API. Both apps read the same drone
-mosaics from cloud-optimized GeoTIFFs in the browser, as they will from S3.
+Only people an admin has added can sign in, and each person has a set of
+tools: Review results, Labeling, Admin. New people get Review results unless
+the admin ticks more. The header, the landing page and the links between
+tools show only what the person may open (no "Open this crown in the labeling
+tool" without Labeling), and the server enforces the same: the labeling and
+admin APIs check the tool, and the imagery and results files need Review
+results or Labeling. A change to someone's tools applies on their next page
+load; removing someone signs them out.
 
-## Running it
+## Hosted and local
+
+The same server code (`app/`) runs in both places:
+
+| | Hosted (AWS, us-east-1) | Local |
+|---|---|---|
+| Pages (`static/`) | S3 behind CloudFront, public (they hold no data) | Flask, port 8060 |
+| Imagery and results (`cogs/`, `planet/`, `results-data/`) | The same private bucket; CloudFront serves them only to browsers holding signed cookies, which the function issues at sign-in for 24 hours | Flask, to signed-in users |
+| `/api/*`, `/auth/*` | One Lambda function (`crownphenology-api`) behind CloudFront | Flask |
+| Labels, outline edits, queue, users | DynamoDB table `crownphenology` | `portal/data/store.db` (SQLite, not in git) |
+| Reference data (imported labels and outlines, predictions) | `labeling-data/` in the bucket, read by the function | `<data-dir>/labeling-data/` |
+| Sign-in | Cognito: the admin console creates the account and Cognito emails a temporary password. Google sign-in can be added to the same pool | An email address typed on the sign-in screen; the first becomes the admin |
+
+## Running it locally
 
 In the `flower` environment, with `/Volumes/Earth03` mounted:
 
@@ -35,38 +47,84 @@ In the `flower` environment, with `/Volumes/Earth03` mounted:
 python portal/make_cogs.py            # once: browser copies of the mosaics (resumable)
 python portal/labeling/build_db.py    # once: crowns, outlines, labels, predictions, queues
 python portal/results/build.py        # once: results data and Planet layers (resumable)
-python portal/server.py               # http://127.0.0.1:8060
+```
+
+Then, in the portal's own environment (`python -m venv portal/.venv &&
+portal/.venv/bin/pip install flask boto3 apig-wsgi rsa`):
+
+```sh
+portal/.venv/bin/python portal/app/export.py files                    # once: labeling reference files
+portal/.venv/bin/python portal/app/export.py seed --admin you@x.org   # once: queues and the admin
+portal/.venv/bin/python portal/app/main.py                            # http://127.0.0.1:8060
 ```
 
 The pages load OpenLayers, geotiff.js and plotly.js from a CDN, so they need
-an internet connection. Edits to `static/` show on reload; the server restarts
-itself when its Python files change.
+an internet connection. Edits to `static/` show on reload; `--debug` restarts
+the server when its Python files change.
 
-The data directory is `/Volumes/Earth03/flower/portal/` (`--data-dir`): 46 GB
-of drone COGs, 0.2 GB of Planet layers and the results data. The database is
-kept on the local disk, in `portal/data/` (`--db`), because queries stall when
-it shares the busy external drive. The first person to sign in becomes the
-admin.
+The data directory is `/Volumes/Earth03/flower/portal/` (`--data-dir`): 43 GB
+of drone COGs, 0.2 GB of Planet layers, the results data and 0.6 GB of
+labeling reference files.
+
+## Deploying
+
+`deploy/deploy.sh` (AWS CLI, default profile, account 685150756655) is
+re-runnable; each step changes only what differs. Everything except DNS is in
+the CloudFormation stack `crownphenology` (`deploy/template.yaml`).
+
+```sh
+portal/deploy/deploy.sh code     # after changing app/ or static/: function + pages
+portal/deploy/deploy.sh data     # after rebuilding cogs, results or the labeling files
+portal/deploy/deploy.sh seed     # after rebuilding the queues (build_db.py)
+```
+
+First-time order: `secrets`, `cert` (then the two validation records at
+Cloudflare), `stack`, `site`, `data`, `seed` and `invite` with
+`ADMIN_EMAIL=...`.
+
+- **DNS** is at Cloudflare, not in the stack: `crownphenology.org` and `www`
+  are CNAMEs to the CloudFront name, with Cloudflare's proxy off, plus the
+  certificate's two validation records. `www` redirects to the bare domain.
+- **Secrets** are in SSM Parameter Store under `/crownphenology/`: the session
+  key, the key that signs the data cookies, and the header value CloudFront
+  sends so that nothing else can call the function's URL.
+- **Publishing a rebuilt queue**: `build_db.py` then `deploy.sh seed` replaces
+  the open tasks; labels, outline edits, finished tasks and users are kept.
+  The page's "rebuild queues" button is local-era and is hidden.
+- **New predictions or imported labels**: `export.py files` then
+  `deploy.sh data`. The function caches reference files for 5 minutes.
+- **Backups**: the table has point-in-time recovery (35 days). The bucket and
+  table are kept if the stack is deleted.
+- **Google sign-in, later**: add Google as an identity provider on the user
+  pool and to the app client's `SupportedIdentityProviders`; access is still
+  decided by the people list, by email address.
 
 ## Layout
 
 | Path | Purpose |
 |---|---|
-| `server.py` | The shared server: pages, sign-in, imagery and data files, and the mount point of each app's API |
+| `app/main.py` | The server: builds the app for Lambda (`cloud_app`) or for local use (`local_app`, which also serves the pages and data files) |
+| `app/auth.py` | Sign-in (Cognito hosted page, or a typed email locally), the session cookie, the signed cookies for data files, and the per-tool access check |
+| `app/labeling.py` | The labeling API: reference files overlaid with what people have saved |
+| `app/admin.py` | The admin API: people and their tools; creates and removes Cognito accounts |
+| `app/store.py` | The key-value store, with the same interface over DynamoDB and SQLite |
+| `app/export.py` | Turns the build database into the reference files (`files`) and the store's queues and first admin (`seed`) |
+| `deploy/` | `template.yaml` (CloudFormation) and `deploy.sh` |
 | `make_cogs.py` | Converts each flight's mosaic to an 8-bit RGB JPEG COG (quality 92) at native pixel size with overviews. Mavic mosaics go through the classifier's fixed color transfer (`config/crown_classification_mavic_mkl.yml`). One COG per flight date: phantom up to 2024-03-18, mavic after, global alignment. Used by both apps |
 | `static/index.html` | The landing page |
 | `static/shared/` | What every page uses: `shell.css` (colors, controls, header, the map / sidebar / bottom-panel layout), `shell.js` (sign-in, header and app links, dialog, the JSON helper, series colors), `map.js` (projection, drone COG sources, outline styles, scale readout) |
-| `labeling/api.py` | The labeling API |
-| `labeling/build_db.py` | Imports STRI's dated crown map, Vicente's and Paulino's labels, and the deployed classifier's per-crown predictions; then builds the queues. Re-running keeps labels and outline edits made in the tool |
+| `labeling/build_db.py` | Imports STRI's dated crown map, Vicente's and Paulino's labels, and the deployed classifier's per-crown predictions into the build database (`portal/data/portal.db`); then builds the queues. `app/export.py` publishes the result |
 | `labeling/task_queue.py` | The three queues (events to label, outlines to check, and disagreements between existing labels and the model) and task leases |
 | `labeling/db.py` | Table definitions |
 | `static/labeling/` | The labeling page |
 | `results/build.py` | Writes the results viewer's static files: `results/<run>/data.json` (series, labels, scenes and outlines, from `scripts/make_crown_timeseries_html.py`) and one RGB, detection-score and cloud image per Planet scene (`planet/<run>/<scene>/`, rendered by `scripts/crown_viewer_imagery.py`) |
 | `static/results/` | The results page |
+| `static/admin/` | The admin console |
 
-To add an app: put its page in `static/<name>/`, list it in `APPS` in
-`server.py` and in `Shell.APPS` in `static/shared/shell.js`, and call
-`Shell.init('<name>')` from its script.
+To add a tool: put its page in `static/<name>/`, list it in `TOOLS` in
+`app/auth.py`, `PAGES` in `app/main.py` and `Shell.APPS` in
+`static/shared/shell.js`, and call `Shell.init('<name>')` from its script,
+which returns nothing when the person lacks the tool.
 
 Series colors are fixed across the apps: flowering blue, leafless orange,
 Planet aqua (`COLORS` in `shell.js`).
@@ -125,12 +183,12 @@ Planet aqua (`COLORS` in `shell.js`).
   circles, and a warning icon beside the date) were read away from the crown even
   though the image layers now line up.
 - **Manual labels** come from the label files, not from the labeling tool's
-  database, so labels made in the tool do not appear until that is wired up.
+  store, so labels made in the tool do not appear until that is wired up.
 - A crown opens directly from a link: `/results/#<stem tag>`.
 
 ## Not built yet
 
 Google sign-in, double-labeling for agreement, reviewer workflow, splitting
 and merging crowns, adding a crown that is not on the map, label export for
-gattaca2, prediction upload, results from labels made in the tool, and the
-AWS deployment. See the design doc's build phases.
+gattaca2 (labels made in the tool are only in DynamoDB so far), and results
+from labels made in the tool. See the design doc's build phases.
