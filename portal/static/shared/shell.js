@@ -105,6 +105,53 @@ const Shell = {
     $('user-btn').textContent = `${me.user}${me.role === 'admin' ? ' (admin)' : ''}`;
     return me;
   },
+  /* Make the edge between the map and the bottom pane draggable. The height
+     is kept per app in this browser; a double click restores the default.
+     onResize runs as the pane changes so charts and the map can refit. */
+  splitter(appId, onResize) {
+    const main = document.querySelector('main'), root = document.documentElement;
+    const key = `portal.bottomH.${appId}`, MIN = 48, MAP_MIN = 120;
+    const bar = document.createElement('div');
+    bar.id = 'split'; bar.tabIndex = 0;
+    bar.setAttribute('role', 'separator');
+    bar.setAttribute('aria-orientation', 'horizontal');
+    bar.title = 'Drag to resize (double-click to reset)';
+    main.appendChild(bar);
+    let frame = 0;
+    const refit = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(onResize); };
+    const set = (h, save = true) => {
+      const px = Math.round(Math.max(MIN, Math.min(main.clientHeight - MAP_MIN, h)));
+      root.style.setProperty('--bottom-h', `${px}px`);
+      if (save) localStorage.setItem(key, px);
+      refit();
+    };
+    const saved = +localStorage.getItem(key);
+    if (saved) set(saved, false);
+    bar.onpointerdown = (ev) => {
+      ev.preventDefault();
+      try { bar.setPointerCapture(ev.pointerId); } catch (e) { /* a synthetic event has no pointer to capture */ }
+      bar.classList.add('dragging'); document.body.classList.add('splitting');
+      const bottom = () => main.getBoundingClientRect().bottom;
+      bar.onpointermove = (e) => set(bottom() - e.clientY);
+      bar.onpointerup = bar.onpointercancel = () => {
+        bar.onpointermove = null;
+        bar.classList.remove('dragging'); document.body.classList.remove('splitting');
+      };
+    };
+    bar.ondblclick = () => {
+      root.style.removeProperty('--bottom-h'); localStorage.removeItem(key); refit();
+    };
+    bar.onkeydown = (ev) => {
+      const d = {ArrowUp: 24, ArrowDown: -24}[ev.key];
+      if (!d) return;
+      ev.preventDefault(); ev.stopPropagation();
+      set($('bottom').getBoundingClientRect().height + d);
+    };
+    // A smaller window must not leave the pane taller than the page allows.
+    window.addEventListener('resize', () => {
+      if (root.style.getPropertyValue('--bottom-h')) set(parseFloat(root.style.getPropertyValue('--bottom-h')), false);
+    });
+  },
   showLogin() { $('login').hidden = false; $('login-name').focus(); },
   dialog(html) { $('dialog-body').innerHTML = html; $('dialog').hidden = false; },
   closeDialog() { $('dialog').hidden = true; },

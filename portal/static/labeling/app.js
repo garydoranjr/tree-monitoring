@@ -804,6 +804,7 @@ function wire() {
   cv.onmouseleave = () => { chart.hover = null; $('tip').hidden = true; drawChart(); };
   cv.onclick = (ev) => { const d = chartDateAt(ev.clientX); if (d) goTo(S.crownId, d.date, {keepView: true}); };
   window.addEventListener('resize', () => { drawChart(); });
+  Shell.splitter('labeling', () => { map.updateSize(); drawChart(); });
 
   document.addEventListener('keydown', (ev) => {
     if (ev.target.matches('input[type=text], input:not([type]), textarea, select') || ev.metaKey || ev.ctrlKey) return;

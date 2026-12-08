@@ -3,7 +3,7 @@
 #curdate { min-width: 82px; text-align: center; font-variant-numeric: tabular-nums; }
 #fillop { width: 70px; padding: 0; vertical-align: middle; }
 #bottom { padding: 2px 4px 0; }
-#ts { flex: 1; min-height: 0; }
+#ts { flex: 1 0 auto; min-height: 300px; }
 #find-card .row, .card .row { display: block; color: var(--text-secondary); margin-bottom: 8px; }
 .card .row select, .card .row input { display: block; width: 100%; margin-top: 3px; color: var(--text-primary); }
 #agree table { width: 100%; border-collapse: collapse; }

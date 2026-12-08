@@ -532,7 +532,7 @@ function drawPlot() {
     legend2: {orientation: 'h', y: 0.30, yanchor: 'top', x: 1, xanchor: 'right',
               bgcolor: 'rgba(25,25,25,.8)', font: {size: 11}},
     xaxis: {...axis, type: 'date', anchor: 'y2', range: prev},
-    yaxis: {...axis, domain: [HAS_LABELS ? 0.55 : 0.42, 1], range: [-0.03, 1.03],
+    yaxis: {...axis, domain: [HAS_LABELS ? 0.57 : 0.42, 1], range: [-0.03, 1.03],
             title: {text: `crown ${c.tag}`, font: {size: 11}}},
     yaxis3: {...axis, domain: [0.38, 0.50], anchor: 'x', type: 'category', categoryorder: 'array',
              categoryarray: ['leafless', 'flowering'], range: [-0.6, 1.6], visible: HAS_LABELS,
@@ -540,7 +540,10 @@ function drawPlot() {
              tickvals: ['leafless', 'flowering'], ticktext: ['leafless', 'flowering']},
     yaxis2: {...axis, domain: [0, 0.30], rangemode: 'tozero',
              title: {text: 'share with an event', font: {size: 11}}},
-    annotations: [{text: `<i>${esc(spName)}</i>: share of crowns ≥ ${MIN_PX} px with an event; Planet scenes with ≥ ${MIN_OBS} clear crowns`,
+    annotations: [...(HAS_LABELS ? [{text: 'Human labels, made by eye on the drone images',
+                   xref: 'paper', yref: 'paper', x: 0, y: 0.505, yanchor: 'bottom', showarrow: false, xanchor: 'left',
+                   font: {size: 11, color: COLORS.text2}}] : []),
+                  {text: `<i>${esc(spName)}</i>: share of crowns ≥ ${MIN_PX} px with an event; Planet scenes with ≥ ${MIN_OBS} clear crowns`,
                    xref: 'paper', yref: 'paper', x: 0, y: 0.31, yanchor: 'bottom', showarrow: false, xanchor: 'left',
                    font: {size: 11, color: COLORS.text2}}],
     shapes, plot_bgcolor: COLORS.surface, paper_bgcolor: COLORS.surface,
@@ -649,6 +652,7 @@ function wire() {
   };
   $('run').onchange = () => { location.search = `?run=${$('run').value}`; };
   window.addEventListener('resize', () => Plotly.Plots.resize($('ts')));
+  Shell.splitter('results', () => { map.updateSize(); Plotly.Plots.resize($('ts')); });
   document.addEventListener('keydown', (ev) => {
     if (ev.target.matches('input[type=text], textarea, select') || ev.metaKey || ev.ctrlKey) return;
     if (Shell.modalKey(ev)) return;
