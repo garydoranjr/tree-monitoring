@@ -43,7 +43,7 @@ function render() {
           self && t === 'admin' ? ' disabled title="You cannot remove your own admin access"' : ''}></td>`).join('')}
       <td class="num">${u.labels}</td>
       <td>${when(u.last_login)}</td>
-      <td class="actions">${u.status === 'invited' ? '<button data-act="resend" title="Email a new temporary password">Resend invitation</button>' : ''}${
+      <td class="row-actions">${u.status === 'invited' ? '<button data-act="resend" title="Email a new temporary password">Resend invitation</button>' : ''}${
         self ? '' : '<button data-act="remove" class="danger">Remove</button>'}</td>
     </tr>`;
   }).join('');
