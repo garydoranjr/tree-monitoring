@@ -71,6 +71,11 @@ The per-crown tables in `/Volumes/Earth03/flower/results/` (rebuilt October 2026
 | `crown_classifications_mavic.nc4` | `results/crowns_mavic_dates.gpkg`: the 2024-03-18 dated polygons copied onto each mavic date by `scripts/make_mavic_crown_dates.py` (the dated map ends at the last phantom flight) | all 96 `classifications/*_M3M_aligned_global_RGB_classifications.tif` (3x3 color transfer), 2024-03-06 to 2026-01-20 |
 | `older/crown_classifications_mavic_perband.nc4` | as for mavic | the archived per-band mavic run in `older/classifications_mavic_perband/` |
 
+`results/crowns_merged_dates.gpkg` (`python scripts/build_merged_crownmap.py <output.gpkg>`) is a merged crown map with one row per tag and drone date.
+- Its outlines come from the first available source: Paulino's labels, shifted onto the dated map, then `flowering_dataset.gpkg`, the dated maps, AVUELO 2025 and the 2022-09-29 map.
+- Species, liana load, illumination and DBH come from AVUELO, falling back to the 2022 map.
+- A JSON `provenance` column names each value's source. See [docs/data_sources.md](docs/data_sources.md).
+
 The January 2026 table (24782016 only, 90 dates) is archived as `older/crown_classifications_24782016_20260118.nc4`; it is the one behind the untracked `reports/` and `reports_w_train/` evaluations. The rebuilt phantom table reproduces it to within 3e-7 on all 90 of its dates, which confirms it was built from the same dated crown map.
 
 `compare_classifications_to_gt.py` scores Vicente's phantom labels (`vicente_20260618/vicente_20260618_labels.csv`) against `crown_classifications.nc4`.

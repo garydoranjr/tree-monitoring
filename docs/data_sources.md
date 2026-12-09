@@ -97,6 +97,50 @@ after; the longest gap in the C3KW2X stretch is 2023-12-12 to 2024-01-03).
 | `stri/globus/metadata_all.csv`, `README.md` | Per-mission metadata from the mavic data team, received 2026-10-05 (not part of the Globus share) | One row per product for 102 M3M 50-ha missions. The `antenna` column gives the GNSS correction used for georeferencing: `PPK_Emlid` (60 missions), `RTK` (26), or blank for onboard GNSS only (16). `README.md` records the team's confirmation that only global alignment was ever applied to these products. `measure_chip_local_offsets.py --drone-meta` uses the `antenna` column. Of the 70 Good mavic chips, the 5 from uncorrected flights have the same median within-chip spread as the PPK/RTK chips (0.53 m) |
 | `stri/avuelo/` | doi:10.3334/ORNLDAAC/2517 (2026) | Complete dataset: `AVUELO_combined_crownmaps_2025.gpkg` (7,688 crowns, 9 plots; 2,429 in `p50`), the three source orthomosaics, and the user guide. The BCI orthomosaic is stored as uint16 with values 0-255 (nodata 65535) |
 
+### Merged crown map and liana/illumination sources
+
+H. Muller-Landau (December 2026) named AVUELO 2025 and the 2022-09-29 map
+(24784053) as the best sources of crown outlines, liana load and
+illumination. She warned against the **2015 crown map**, which stores "no
+liana data" as 0, so it can't be told apart from a liana score of 0. We don't
+use it anywhere. The 2022 map leaves missing scores blank (126 liana and 127
+illumination scores in the improved map), and AVUELO uses -9999. A 2020 crown
+map still needs cleaning. The `stri/24784053/` 2020-08-01 map also has 37
+crowns with illumination 0, which is outside the documented 1-5 range, so we
+don't use it for these scores.
+
+AVUELO's `Liana` and `Illumination` come from three surveys, recorded in
+`Dataset_CrownLightLiana`:
+- `Crownmap_2023`: 1,178 crowns in `p50`. These scores are the same as the
+  2022-09-29 map for 99.9% of crowns.
+- `Crownmap_2025`: 1,223 crowns. These are new scores; only about 57% match
+  the 2022 values.
+- `Dendrometer_2024`: 28 crowns.
+
+`scripts/build_merged_crownmap.py` writes
+`results/crowns_merged_dates.gpkg`: one row per tag and drone date
+(2,795 tags × 201 dates, 2018-04-04 to 2026-01-20). Each row's outline is the
+first one available, in this order:
+1. Paulino's labels (`vicente_202610/latest_paulino_label.gpkg`), skipping
+   rows flagged ignore or never checked. These outlines sit about 2.9 m off
+   their crowns, so they are shifted by their median offset to the dated map.
+2. `vicente_202509/flowering_dataset.gpkg`.
+3. The dated map (`crowns_20240803`, then `results/crowns_mavic_dates.gpkg`).
+4. AVUELO.
+5. The 2022-09-29 map.
+
+AVUELO and the 2022 map have one outline per crown, which is reused on every
+date. `geometry_source` names the source of each row's outline.
+
+Species, liana, illumination and DBH are per crown. They come from AVUELO
+`p50` where it has a value, and otherwise from the 2022 map. The JSON
+`provenance` column records the source (and DOI) of the geometry and of each
+attribute. For AVUELO liana and illumination it also records the survey and
+census date, so the `Crownmap_2025` re-scores can be singled out. A tag that
+belongs to more than one crown in a source is skipped in that source.
+`crown_meta()` in `drone_planet_phenology.py` still reads the 2022 map
+directly.
+
 ### Crown classifications of the C3KW2X dates
 
 All 32 C3KW2X mosaics (16 dates x both alignments) were classified on
