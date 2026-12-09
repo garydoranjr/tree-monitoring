@@ -464,8 +464,32 @@ python scripts/apply_planet_maskrcnn.py concat $APPLY_OUT
 792 of the 798 scenes were predicted, giving 1,805,760 crown rows
 (792 × 2,280). The 6 skipped scenes are Dove Classic `1105` scenes from 2020
 to 2022 with no SR product, so they are absent from `planet_clipped_calfill`.
-Of the 792, 475 are in the envelope and 543 have a coregistered raster. The
-calibrated model returns more confident detections than the TOA one in
+Of the 792, 475 are in the envelope and 543 have a coregistered raster.
+
+**Re-registration (2026-12-08).** The run read the coregistration log
+before it was re-run with the 90 m search and NCC check
+(`docs/handoff_rerun_coregistration.md`; the old log is
+`coreg_nearest_drone_maxshift10.json`). The 45 scenes the new log adds were
+re-scored from their saved `pred.tif` with
+`apply_planet_maskrcnn.py rescore`, which equals rerunning them, then
+`concat`. 588 of the 792 now have a coregistered raster. The old per-scene
+files and the old `crown_timeseries.csv` / `scene_summary.csv` are in
+`202610_temporal_apply_cal/pre_recoreg/`. The 45 shifts agree with the
+results viewer's independent alignment (`portal/results/align.py`) within
+4.7 m (median 1.5 m). On those scenes only 1,380 of the 4,180 crown-scenes
+that had scored at least 0.5 still do (3,062 now), so the unshifted scores
+were mostly read off neighboring crowns. The figures and tables below for
+this run predate the re-scoring.
+
+```bash
+D=/Volumes/Earth03/flower; A=$D/202610_temporal_apply_cal
+python scripts/apply_planet_maskrcnn.py rescore \
+    $D/202610_temporal_apply/coreg_nearest_drone.json $A \
+    --crowns $D/stri/24784053/BCI_50ha_2022_09_29_crownmap_improved/BCI_50ha_2022_09_29_crownmap_improved.shp
+python scripts/apply_planet_maskrcnn.py concat $A
+```
+
+The calibrated model returns more confident detections than the TOA one in
 2021–2023 and 2026, and slightly fewer in 2024–2025:
 
 | Year | Scenes | Median detections ≥ 0.5, TOA | Calibrated |

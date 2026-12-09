@@ -130,7 +130,8 @@ def no_nan(x):
 @click.option('--coreg-json', show_default=True,
               default=str(FLOWER / '202610_temporal_apply/coreg_nearest_drone.json'),
               type=click.Path(exists=True, dir_okay=False),
-              help='Coregistration log the apply run read.')
+              help='Coregistration log the apply run\'s shifts come from '
+                   '(after apply_planet_maskrcnn.py rescore).')
 @click.option('--data-dir', default=str(DATA_DIR), show_default=True)
 @click.option('--only', type=click.Choice(['data', 'planet']),
               help='Build one part only.')

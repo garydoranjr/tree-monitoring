@@ -7,7 +7,7 @@ Written 2026-10-30, updated 2026-11-01 (step 3 run the same day).
 | 1. Classify the failures | **done** 2026-11-01: [results](#step-1-results-2026-11-01) |
 | 2. Choose new settings and change the code | **done** 2026-11-01: [code changes](#step-2-code-changes-2026-11-01); [decision: use the NCC fallback](#decision-use-the-ncc-fallback-2026-11-01) |
 | 3. Re-run every registration | **done** 2026-11-01 (`RUN=20261101`): [results](#step-3-results-2026-11-01); 3b not yet copied to gattaca2 |
-| 4. Rebuild the downstream products and experiments | **not started**: [procedure](#step-4-rebuild-downstream-products) |
+| 4. Rebuild the downstream products and experiments | **in progress**: 4b done for `202610_temporal_apply_cal` on 2026-12-08 ([`rescore`](#4b-temporal-apply-step-gattaca2)); the rest not started: [procedure](#step-4-rebuild-downstream-products) |
 
 ## Why
 
@@ -506,6 +506,21 @@ fix is visible.
 `docs/observability_methodology.md` (lines 30–38) and the `Snakefile` in sync, per CLAUDE.md.
 
 ### 4b. Temporal apply step (gattaca2)
+
+**Local alternative (no GPU): `apply_planet_maskrcnn.py rescore`.** The prediction raster
+`pred/<scene>.pred.tif` does not depend on the shift, so the newly coregistered scenes can be
+re-scored from it instead of resubmitted. `rescore COREG_JSON APPLY_OUT --crowns <shp>` does
+steps 1–2 below for every scene the run scored unshifted that the log now coregisters, moving
+the old `crowns/` and `scenes/` files to `pre_recoreg/`; then run `concat`. It reproduces the
+run's crown rows exactly (checked on coregistered and unshifted scenes) and takes about 25 s.
+
+- **Done 2026-12-08: `202610_temporal_apply_cal`**, on Earth03. 45 scenes; 543 → 588 of 792
+  coregistered. The old `crown_timeseries.csv` and `scene_summary.csv` are also in
+  `pre_recoreg/`. The 45 shifts agree with the results viewer's own alignment within 4.7 m
+  (median 1.5 m), including the 25 `ncc` fallback scenes. Results viewer (`portal/results/build.py`)
+  rebuilt; its downstream figures (below) are not yet regenerated, and the copy on gattaca2 is
+  not updated.
+- **Not yet done:** `202610_temporal_apply` (TOA) and `202610_temporal_apply_cal_offjit1`.
 
 `apply_planet_maskrcnn.py run` skips a scene whose `crowns/<scene>.csv` exists, and
 `scripts/slurm/planet_apply.sh` passes no `--overwrite`. For the scenes that are newly

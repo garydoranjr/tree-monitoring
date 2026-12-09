@@ -174,8 +174,9 @@ Planet aqua (`COLORS` in `shell.js`).
 - **Planet layers** are registered to the drone mosaic by the build, scene by
   scene (`results/align.py`: masked cross-correlation of the Planet scene with
   the nearest flight's mosaic over clear pixels). The run's own coregistration
-  (`scene_summary.csv`) accepted only 543 of 792 scenes and left the rest in
-  raw Planet geometry, tens of meters off. `planet/<run>/align.json` records
+  (`scene_summary.csv`) accepts 588 of 792 scenes (543 before the 45
+  re-registered scenes were re-scored on 2026-12-08) and leaves the rest in
+  raw Planet geometry, often tens of meters off. `planet/<run>/align.json` records
   how far each scene was moved; a scene too cloudy to register stays where the
   run put it; the warning icon beside the date says "not aligned".
 - **Planet crown scores are not corrected.** The apply run scored crowns on

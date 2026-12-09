@@ -23,6 +23,13 @@ detector rescales whole-chip inputs -- and writes per scene:
 
 `concat` joins the per-scene files into crown_timeseries.csv and
 scene_summary.csv. See docs/planet_temporal_generalization.md.
+
+`rescore` updates a finished run after its coregistration log was re-run:
+for each scene the run scored unshifted that the log now coregisters, it
+reads the scene's saved pred.tif (which does not depend on the shift),
+writes pred_coreg.tif and the shifted crown rows, and moves the old
+crowns/<scene>.csv and scenes/<scene>.json to pre_recoreg/. No model runs,
+and the result equals rerunning `run` on the scene. Run `concat` afterwards.
 """
 import os
 os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")  # must precede torch import
@@ -312,6 +319,62 @@ def run(model_path, planetdir, ocmdir, coreg_json, outdir, grid_like,
         }
         with open(os.path.join(outdir, 'scenes', f'{scene}.json'), 'w') as fh:
             json.dump(summary, fh, indent=2)
+
+
+@cli.command()
+@click.argument('coreg_json', type=click.Path(exists=True, dir_okay=False))
+@click.argument('outdir', type=click.Path(exists=True, file_okay=False))
+@click.option('--crowns', 'crowns_path', required=True,
+              type=click.Path(exists=True, dir_okay=False),
+              help='The crown polygons the run was applied with.')
+@click.option('--dry-run', is_flag=True, help='List the scenes and stop.')
+def rescore(coreg_json, outdir, crowns_path, dry_run):
+    """Re-score the scenes OUTDIR scored unshifted that COREG_JSON now
+    coregisters, from their saved pred.tif."""
+    with open(coreg_json) as fh:
+        records = {r['scene']: r for r in json.load(fh)}
+    todo = []
+    for path in sorted(glob(os.path.join(outdir, 'scenes', '*.json'))):
+        with open(path) as fh:
+            meta = json.load(fh)
+        rec = records.get(meta['scene'])
+        if not meta['coreg_ok'] and rec is not None and rec['coreg_ok']:
+            todo.append((meta, rec))
+    click.echo(f'{len(todo)} scenes to re-score')
+    for meta, rec in todo:
+        click.echo(f"  {meta['scene']}  {rec.get('coreg_method', '')}  "
+                   f"({rec['x_shift_m']:.1f}, {rec['y_shift_m']:.1f}) m")
+    if dry_run or not todo:
+        return
+
+    keep = os.path.join(outdir, 'pre_recoreg')
+    os.makedirs(keep, exist_ok=True)
+    crowns = gpd.read_file(crowns_path)
+    for meta, rec in tqdm(todo):
+        scene = meta['scene']
+        with rasterio.open(os.path.join(outdir, 'pred', f'{scene}.pred.tif')) as src:
+            bands, transform, crs = src.read(), src.transform, src.crs
+            desc = src.descriptions
+        ids, best, clear = bands[0], bands[1], bands[2].astype(bool)
+        shift = (rec['x_shift_m'], rec['y_shift_m'])
+        write_raster(os.path.join(outdir, 'pred', f'{scene}.pred_coreg.tif'),
+                     bands, Affine.translation(-shift[0], -shift[1]) * transform,
+                     crs, desc)
+        rows = crown_rows(crowns.to_crs(crs), shift, transform, clear.shape,
+                          clear, best, ids, meta['det_thresh'])
+        meta.update(coreg_ok=True, x_shift_m=shift[0], y_shift_m=shift[1])
+        cols = ('scene', 'date', 'days_to_drone', 'days_to_nearest_train',
+                'in_envelope', 'coreg_ok', 'x_shift_m', 'y_shift_m')
+        for k in reversed(cols):
+            rows.insert(0, k, meta[k])
+
+        crown_csv = os.path.join(outdir, 'crowns', f'{scene}.csv')
+        scene_json = os.path.join(outdir, 'scenes', f'{scene}.json')
+        for p in (crown_csv, scene_json):
+            os.replace(p, os.path.join(keep, os.path.basename(p)))
+        rows.to_csv(crown_csv, index=False)
+        with open(scene_json, 'w') as fh:
+            json.dump(meta, fh, indent=2)
 
 
 @cli.command()
