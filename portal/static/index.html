@@ -2,9 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>BCI crowns</title>
+<title data-i18n="shell.brand">BCI crowns</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="/shared/shell.css">
+<script src="/shared/i18n.js"></script>
+<script src="/shared/strings.en.js"></script>
+<script src="/shared/strings.es.js"></script>
 <style>
   body { overflow: auto; }
   #home { max-width: 860px; margin: 0 auto; padding: 36px 20px; }
@@ -26,8 +29,8 @@
 <body>
 <header><span class="spacer"></span></header>
 <div id="home">
-  <h1>BCI 50 ha plot: tree crowns from drone and Planet imagery</h1>
-  <p class="lead">Tools for the crown phenology work on Barro Colorado Island:
+  <h1 data-i18n="home.title">BCI 50 ha plot: tree crowns from drone and Planet imagery</h1>
+  <p class="lead" data-i18n="home.lead">Tools for the crown phenology work on Barro Colorado Island:
     label flowering and leaf loss on individual crowns, and review how the
     drone and Planet classifiers compare on them.</p>
   <div id="tiles"></div>
@@ -42,28 +45,28 @@
   if (Shell.can('labeling')) try {
     const s = await api('/api/labeling/stats');
     const open = Object.values(s.queues).reduce((n, q) => n + (q.open || 0), 0);
-    facts.labeling = `${open.toLocaleString()} tasks waiting · you have made ${s.mine} labels`;
+    facts.labeling = `${t('home.tasksWaiting', {n: open, count: I18n.num(open)})} · ${
+      t('home.yourLabels', {n: s.mine, count: I18n.num(s.mine)})}`;
   } catch (e) { /* nothing exported yet */ }
   if (Shell.can('results')) try {
     const r = await api('/results-data/runs.json');
-    facts.results = `${r.runs.length} result set${r.runs.length === 1 ? '' : 's'}: ${r.runs.map((x) => x.title).join('; ')}`;
-  } catch (e) { facts.results = 'Not built yet (portal/results/build.py)'; }
+    facts.results = t('home.resultSets', {n: r.runs.length, titles: r.runs.map((x) => x.title).join('; ')});
+  } catch (e) { facts.results = t('home.notBuilt'); }
   if (Shell.can('admin')) try {
     const u = await api('/api/admin/users');
-    facts.admin = `${u.users.length} ${u.users.length === 1 ? 'person has' : 'people have'} access`;
+    facts.admin = t('home.peopleAccess', {n: u.users.length});
   } catch (e) { /* the tile still works */ }
   const mine = Shell.APPS.filter((a) => Shell.can(a.id));
   if (!mine.length) {
-    $('tiles').outerHTML = `<p class="muted">You are signed in as ${esc(Shell.user)}, but no tools
-      have been turned on for you yet. An admin can turn them on.</p>`;
+    $('tiles').outerHTML = `<p class="muted">${esc(t('home.noTools', {user: Shell.user}))}</p>`;
     return;
   }
   $('tiles').innerHTML = mine.map((a) => `
     <a class="tile" href="${a.href}">
-      <h2>${a.name}</h2>
-      <p>${a.blurb}</p>
+      <h2>${esc(a.name)}</h2>
+      <p>${esc(a.blurb)}</p>
       ${facts[a.id] ? `<span class="facts">${esc(facts[a.id])}</span>` : ''}
-      <span class="go">Open →</span>
+      <span class="go">${esc(t('home.open'))}</span>
     </a>`).join('');
 })();
 </script>

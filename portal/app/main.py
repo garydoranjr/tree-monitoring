@@ -35,6 +35,7 @@ if __package__ in (None, ''):           # run as a script
     __package__ = 'portal.app'
 
 from . import admin, auth, labeling  # noqa: E402
+from .i18n import _  # noqa: E402
 from .store import DynamoStore, SqliteStore  # noqa: E402
 
 LOCAL_DATA_DIR = Path('/Volumes/Earth03/flower/portal')
@@ -64,7 +65,7 @@ class Files:
             except Missing:
                 if 'missing' in kw:
                     return kw['missing']
-                abort(404, f'{key} has not been exported')
+                abort(404, _('{key} has not been exported', key=key))
             if len(self.cache) > 64:
                 self.cache.clear()
             hit = self.cache[key] = (time.time() + FILE_CACHE_SECONDS, value)
@@ -109,10 +110,10 @@ def create_app(cfg, store, files, identity, data_dir=None):
             origin = request.headers.get('Origin')
             ours = cfg['origin'] if cloud else request.host_url.rstrip('/')
             if origin is not None and origin != ours:
-                abort(403, 'cross-site request refused')
+                abort(403, _('cross-site request refused'))
             # A cross-site form cannot send JSON without asking first.
             if request.method == 'POST' and not request.is_json:
-                abort(415, 'JSON only')
+                abort(415, _('JSON only'))
 
     @app.errorhandler(HTTPException)
     def as_json(err):

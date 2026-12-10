@@ -2,64 +2,67 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Review results · BCI crowns</title>
+<title data-i18n="res.pageTitle">Review results · BCI crowns</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="stylesheet" href="/shared/shell.css">
+<script src="/shared/i18n.js"></script>
+<script src="/shared/strings.en.js"></script>
+<script src="/shared/strings.es.js"></script>
 <link rel="stylesheet" href="results.css">
 </head>
 <body>
 
 <header>
-  <select id="run" title="Result set" hidden></select>
+  <select id="run" title="Result set" data-i18n-title="res.runTitle" hidden></select>
   <span class="spacer"></span>
-  <button id="about-btn">What is shown</button>
-  <button id="help-btn">Shortcuts</button>
+  <button id="about-btn" data-i18n="res.about">What is shown</button>
+  <button id="help-btn" data-i18n="common.shortcuts">Shortcuts</button>
 </header>
 
 <main>
   <section id="map-wrap">
     <div id="map"></div>
     <div id="map-bar">
-      <div class="group" title="Step through drone flights or Planet scenes (← →)">
-        <span class="group-name">Date</span>
-        <button id="prev-date" title="Previous flight or scene (←)">◀</button>
-        <span id="curdate">loading…</span>
-        <button id="next-date" title="Next flight or scene (→)">▶</button>
-        <span class="info" id="date-info"><button class="info-btn" aria-label="Image details"></button><div class="info-pop" hidden></div></span>
+      <div class="group" title="Step through drone flights or Planet scenes (← →)" data-i18n-title="res.dateGroup">
+        <span class="group-name" data-i18n="common.date">Date</span>
+        <button id="prev-date" title="Previous flight or scene (←)" data-i18n-title="res.prev">◀</button>
+        <span id="curdate" data-i18n="res.loadingDate">loading…</span>
+        <button id="next-date" title="Next flight or scene (→)" data-i18n-title="res.next">▶</button>
+        <span class="info" id="date-info"><button class="info-btn" aria-label="Image details" data-i18n-aria-label="shell.imageDetails"></button><div class="info-pop" hidden></div></span>
       </div>
       <div class="group">
-        <span class="group-name">Layers</span>
-        <div class="seg" id="imglayer" title="The image under the crowns (D drone, P Planet)">
-          <button data-value="drone" class="on">Drone</button>
-          <button data-value="planet">Planet</button>
-          <button data-value="none">None</button>
+        <span class="group-name" data-i18n="res.layers">Layers</span>
+        <div class="seg" id="imglayer" title="The image under the crowns (D drone, P Planet)" data-i18n-title="res.layersTitle">
+          <button data-value="drone" class="on" data-i18n="res.drone">Drone</button>
+          <button data-value="planet" data-i18n="res.planet">Planet</button>
+          <button data-value="none" data-i18n="res.none">None</button>
         </div>
-        <label class="inline" title="Highest Planet detection score per pixel, drawn over the image"><input id="lscore" type="checkbox"> Planet scores</label>
-        <label class="inline" title="Pixels Planet's mask marks as not clear, drawn over the image"><input id="lcloud" type="checkbox"> Clouds</label>
+        <label class="inline" title="Highest Planet detection score per pixel, drawn over the image" data-i18n-title="res.scoresTitle"><input id="lscore" type="checkbox"> <span data-i18n="res.scores">Planet scores</span></label>
+        <label class="inline" title="Pixels Planet's mask marks as not clear, drawn over the image" data-i18n-title="res.cloudsTitle"><input id="lcloud" type="checkbox"> <span data-i18n="res.clouds">Clouds</span></label>
       </div>
       <div class="group">
-        <span class="group-name">Crowns</span>
-        <select id="mode" title="What the crown outlines are colored by (H hides them)">
-          <option value="species">highlight species</option>
-          <option value="drone">drone event probability</option>
-          <option value="planet">Planet max score</option>
-          <option value="planetcov">Planet covered fraction</option>
-          <option value="manual">manual label</option>
-          <option value="disagree">drone vs manual label</option>
-          <option value="plain">outlines only</option>
-          <option value="off">hidden</option>
+        <span class="group-name" data-i18n="common.crowns">Crowns</span>
+        <select id="mode" title="What the crown outlines are colored by (H hides them)" data-i18n-title="common.colorByTitle">
+          <option value="species" data-i18n="res.mode.species">highlight species</option>
+          <option value="drone" data-i18n="res.mode.drone">drone event probability</option>
+          <option value="planet" data-i18n="res.mode.planet">Planet max score</option>
+          <option value="planetcov" data-i18n="res.mode.planetcov">Planet covered fraction</option>
+          <option value="manual" data-i18n="res.mode.manual">manual label</option>
+          <option value="disagree" data-i18n="res.mode.disagree">drone vs manual label</option>
+          <option value="plain" data-i18n="common.outlinesOnly">outlines only</option>
+          <option value="off" data-i18n="common.hidden">hidden</option>
         </select>
-        <label title="How strongly crowns are filled with their color">Fill
+        <label title="How strongly crowns are filled with their color" data-i18n-title="res.fillTitle"><span data-i18n="res.fill">Fill</span>
           <input id="fillop" type="range" min="0" max="1" step="0.05" value="0.35">
         </label>
       </div>
       <div class="group">
-        <span class="group-name">Zoom to</span>
+        <span class="group-name" data-i18n="common.zoomTo">Zoom to</span>
         <div class="seg">
-          <button id="fit-crown" title="Zoom to the selected crown (Z)">Crown</button>
-          <button id="fit-plot" title="Zoom to the whole plot (0)">Plot</button>
-          <button id="fit-native" title="Zoom to one drone image pixel per screen pixel">Full resolution</button>
+          <button id="fit-crown" title="Zoom to the selected crown (Z)" data-i18n="common.crown" data-i18n-title="common.fitCrownTitle">Crown</button>
+          <button id="fit-plot" title="Zoom to the whole plot (0)" data-i18n="common.plot" data-i18n-title="common.fitPlotTitle">Plot</button>
+          <button id="fit-native" title="Zoom to one drone image pixel per screen pixel" data-i18n="common.fullRes" data-i18n-title="common.fitNativeTitle">Full resolution</button>
         </div>
       </div>
     </div>
@@ -69,34 +72,34 @@
 
   <aside id="side">
     <div class="card" id="find-card">
-      <h3>Find a crown</h3>
-      <label class="row">Species, ranked by drone events
+      <h3 data-i18n="res.find">Find a crown</h3>
+      <label class="row"><span data-i18n="res.speciesRanked">Species, ranked by drone events</span>
         <select id="species"></select></label>
-      <label class="row">Crown
+      <label class="row"><span data-i18n="common.crown">Crown</span>
         <select id="crown"></select></label>
-      <label class="row">Tag
-        <input id="tagq" type="text" placeholder="e.g. 260042" autocomplete="off"></label>
-      <label class="inline"><input id="onlylab" type="checkbox"> Only crowns with manual labels</label>
+      <label class="row"><span data-i18n="common.tag">Tag</span>
+        <input id="tagq" type="text" placeholder="e.g. 260042" data-i18n-placeholder="res.tagPlaceholder" autocomplete="off"></label>
+      <label class="inline"><input id="onlylab" type="checkbox"> <span data-i18n="res.onlyLabeled">Only crowns with manual labels</span></label>
     </div>
 
     <div id="crown-card" class="card">
-      <p class="muted">Loading the results…</p>
+      <p class="muted" data-i18n="res.loading">Loading the results…</p>
     </div>
 
     <div id="agree-card" class="card" hidden>
-      <h3>Against the manual labels</h3>
+      <h3 data-i18n="res.against">Against the manual labels</h3>
       <div id="agree"></div>
     </div>
 
     <div class="card">
-      <h3>Planet scenes</h3>
-      <label class="row" title="Share of the crown's pixels that Planet's mask calls clear">Use a scene when the crown is at least
+      <h3 data-i18n="res.scenes">Planet scenes</h3>
+      <label class="row" title="Share of the crown's pixels that Planet's mask calls clear" data-i18n-title="res.minClearTitle"><span data-i18n="res.minClear">Use a scene when the crown is at least</span>
         <select id="minclear">
-          <option value="10">10% clear</option><option value="25">25% clear</option>
-          <option value="50" selected>50% clear</option><option value="75">75% clear</option>
-          <option value="100">100% clear</option>
+          <option value="10" data-i18n="res.clear10">10% clear</option><option value="25" data-i18n="res.clear25">25% clear</option>
+          <option value="50" selected data-i18n="res.clear50">50% clear</option><option value="75" data-i18n="res.clear75">75% clear</option>
+          <option value="100" data-i18n="res.clear100">100% clear</option>
         </select></label>
-      <label class="inline" title="Scenes in which the model made no detection at any score plot as 0 for every crown"><input id="showempty" type="checkbox"> Include scenes with no detections at all</label>
+      <label class="inline" title="Scenes in which the model made no detection at any score plot as 0 for every crown" data-i18n-title="res.showEmptyTitle"><input id="showempty" type="checkbox"> <span data-i18n="res.showEmpty">Include scenes with no detections at all</span></label>
     </div>
   </aside>
 
@@ -108,6 +111,7 @@
 <script src="https://cdn.jsdelivr.net/npm/ol@10.6.1/dist/ol.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@3.0.1/plotly.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js@3.0.1/dist/plotly-locale-es.js"></script>
 <script src="/shared/shell.js"></script>
 <script src="/shared/map.js"></script>
 <script src="app.js"></script>

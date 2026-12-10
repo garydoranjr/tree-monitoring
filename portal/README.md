@@ -106,13 +106,15 @@ Cloudflare), `stack`, `site`, `data`, `seed` and `invite` with
 | `app/main.py` | The server: builds the app for Lambda (`cloud_app`) or for local use (`local_app`, which also serves the pages and data files) |
 | `app/auth.py` | Sign-in (Cognito hosted page, or a typed email locally), the session cookie, the signed cookies for data files, and the per-tool access check |
 | `app/labeling.py` | The labeling API: reference files overlaid with what people have saved |
+| `app/i18n.py` | The server's own messages (API errors, sign-in pages) in Spanish; the language comes from the `portal_lang` cookie the pages set, else Accept-Language |
 | `app/admin.py` | The admin API: people and their tools; creates and removes Cognito accounts |
 | `app/store.py` | The key-value store, with the same interface over DynamoDB and SQLite |
 | `app/export.py` | Turns the build database into the reference files (`files`) and the store's queues and first admin (`seed`) |
 | `deploy/` | `template.yaml` (CloudFormation) and `deploy.sh` |
 | `make_cogs.py` | Converts each flight's mosaic to an 8-bit RGB JPEG COG (quality 92) at native pixel size with overviews. Mavic mosaics go through the classifier's fixed color transfer (`config/crown_classification_mavic_mkl.yml`). One COG per flight date: phantom up to 2024-03-18, mavic after, global alignment. Used by both apps |
 | `static/index.html` | The landing page |
-| `static/shared/` | What every page uses: `shell.css` (colors, controls, header, the map / sidebar / bottom-panel layout), `shell.js` (sign-in, header and app links, dialog, the JSON helper, series colors), `map.js` (projection, drone COG sources, outline styles, scale readout) |
+| `static/shared/` | What every page uses: `shell.css` (colors, controls, header, the map / sidebar / bottom-panel layout), `shell.js` (sign-in, header and app links, dialog, the JSON helper, series colors), `map.js` (projection, drone COG sources, outline styles, scale readout), `i18n.js` with `strings.en.js` and `strings.es.js` (the pages' text in English and Spanish; see Languages) |
+| `tools/check_strings.py` | Checks that the English and Spanish strings match each other and the pages |
 | `labeling/build_db.py` | Imports STRI's dated crown map, Vicente's and Paulino's labels, and the deployed classifier's per-crown predictions into the build database (`portal/data/portal.db`); then builds the queues. `app/export.py` publishes the result |
 | `labeling/task_queue.py` | The three queues (events to label, outlines to check, and disagreements between existing labels and the model) and task leases |
 | `labeling/db.py` | Table definitions |
@@ -128,6 +130,59 @@ which returns nothing when the person lacks the tool.
 
 Series colors are fixed across the apps: flowering blue, leafless orange,
 Planet aqua (`COLORS` in `shell.js`).
+
+## Languages
+
+The portal is in English and Spanish. A page shows the language chosen in
+the menu at the top right (the person icon), else the first of the browser's
+languages the portal has, else English. The choice is kept in the browser
+(`localStorage`) and, once signed in, on the account (`lang` on the user's
+item, through `POST /api/prefs`), so it follows the person to other devices;
+the account's choice wins. Before signing in, the sign-in box has its own
+English | Español switch. *Automatic (browser)* goes back to following the
+browser.
+
+Not translated: species names, tags, dates (ISO), run titles from
+`runs.json`, the model name, label source keys in the Progress dialog, and
+Cognito's sign-in page (the classic hosted UI has no Spanish; the sign-in box
+says so). The invitation email is in English and then Spanish
+(`InviteMessageTemplate` in `deploy/template.yaml`).
+
+To add or change text:
+
+- In HTML, give the element a key: `data-i18n="key"` for its text,
+  `data-i18n-html` for text with markup, `data-i18n-title`,
+  `data-i18n-placeholder`, `data-i18n-aria-label`. Keep the English in the
+  HTML too.
+- In JS, use `t('key', {name: value})`. `{name}` is filled from the values.
+  A string given as `{one: ..., other: ...}` is chosen by the value `n`.
+- Add the key to both `static/shared/strings.en.js` and `strings.es.js`, then
+  run `python portal/tools/check_strings.py`. It must report no problems.
+- Server messages: wrap the English in `_()` (`app/i18n.py`) and add the
+  Spanish to `ES` there.
+
+The Spanish uses *usted*. Its terms follow the Spanish labeling tool Paulino
+used, which mapped answers to Sí / No / Quizás and Sin revisar
+(`scripts/compare_classifications_to_gt.py`), and STRI usage:
+
+| English | Spanish |
+|---|---|
+| crown | copa |
+| tag (stem tag) | placa |
+| label (noun / verb) | etiqueta / etiquetar |
+| flowering; flowering: yes / maybe / no | floración; en flor: sí / quizás / no |
+| leaf cover | cobertura de hojas |
+| leafless | sin hojas |
+| outline | contorno |
+| outline fit: good / okay / bad | calidad del contorno: buena / aceptable / mala |
+| flight; drone | vuelo; dron |
+| Planet scene; clear | escena de Planet; despejada |
+| event / no event | evento / sin evento |
+| queue (Event queue, Outline queue) | cola (Eventos, Contornos) |
+| Review results; Labeling; Admin | Revisar resultados; Etiquetado; Administración |
+| sign in / sign out | iniciar / cerrar sesión |
+
+A native speaker (Paulino or Vicente) has not yet reviewed the Spanish.
 
 ## Labeling notes
 

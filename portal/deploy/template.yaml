@@ -111,15 +111,21 @@ Resources:
       AdminCreateUserConfig:
         AllowAdminCreateUserOnly: true       # nobody can register themselves
         InviteMessageTemplate:
-          EmailSubject: Your access to the BCI crown portal
+          # English, then Spanish. Cognito wants {username} and {####} in the
+          # message, so they appear once, labeled in both languages.
+          EmailSubject: Your access to the BCI crown portal / Su acceso al portal de copas de BCI
           EmailMessage: !Sub >-
-            You have been given access to the BCI crown portal.<br><br>
+            You have been given access to the BCI crown portal.<br>
+            Se le ha dado acceso al portal de copas de BCI.<br><br>
+            Email address / Correo electrónico: {username}<br>
+            Temporary password / Contraseña temporal: {####}<br><br>
             Go to <a href="https://${DomainName}">https://${DomainName}</a> and choose
-            Sign in.<br><br>
-            Email address: {username}<br>
-            Temporary password: {####}<br><br>
-            You will be asked to choose your own password the first time. The
-            temporary password works for 14 days.
+            Sign in. You will be asked to choose your own password the first time. The
+            temporary password works for 14 days.<br><br>
+            Vaya a <a href="https://${DomainName}">https://${DomainName}</a> y elija
+            Iniciar sesión. La primera vez se le pedirá que elija su propia contraseña.
+            La contraseña temporal es válida por 14 días. El portal está en español y
+            en inglés; la página de inicio de sesión está solo en inglés.
       Policies:
         PasswordPolicy:
           MinimumLength: 10

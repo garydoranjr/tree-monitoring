@@ -1,18 +1,11 @@
 /* Admin console: who may sign in, and which tools each person may open. */
 'use strict';
 
-const TOOL_NAMES = {results: 'Review results', labeling: 'Labeling', admin: 'Admin'};
-const TOOL_NOTES = {
-  results: 'See the per-crown comparison of the drone and Planet classifications, with the drone and Planet images.',
-  labeling: 'Label crowns and correct outlines; their work is saved under their email address.',
-  admin: 'Open this page: add and remove people and change anyone\'s tools.',
-};
-const STATUS_NOTES = {
-  invited: 'Invitation sent; has not signed in yet',
-  active: 'Has signed in',
-  added: 'Has not signed in yet',
-  disabled: 'Sign-in turned off',
-};
+// Names and notes in the current language (../shared/strings.*.js).
+const toolName = (tool) => t(`app.${tool}.name`);
+const toolNote = (tool) => t(`admin.note.${tool}`);
+const statusName = (s) => t(`admin.status.${s}`);
+const statusNote = (s) => t(`admin.statusNote.${s}`);
 let state = {users: [], tools: [], defaultTools: [], me: null};
 
 function say(id, text, good) {
@@ -23,28 +16,30 @@ function say(id, text, good) {
 }
 function when(iso) {
   if (!iso) return '–';
-  return new Date(iso).toLocaleDateString(undefined, {year: 'numeric', month: 'short', day: 'numeric'});
+  return new Date(iso).toLocaleDateString(I18n.locale, {year: 'numeric', month: 'short', day: 'numeric'});
 }
 
 function render() {
   const {users, tools, me} = state;
-  $('people-title').textContent = `People (${users.length})`;
-  $('people').querySelector('thead').innerHTML = `<tr><th>Email</th><th>Status</th>${
-    tools.map((t) => `<th class="tool">${TOOL_NAMES[t]}</th>`).join('')
-  }<th>Labels</th><th>Last sign-in</th><th></th></tr>`;
+  $('people-title').textContent = t('admin.peopleN', {n: users.length});
+  $('people').querySelector('thead').innerHTML = `<tr><th>${esc(t('admin.col.email'))}</th><th>${
+    esc(t('admin.col.status'))}</th>${
+    tools.map((tool) => `<th class="tool">${esc(toolName(tool))}</th>`).join('')
+  }<th>${esc(t('admin.col.labels'))}</th><th>${esc(t('admin.col.lastLogin'))}</th><th></th></tr>`;
   const rows = [...users].sort((a, b) => a.email.localeCompare(b.email));
   $('people').querySelector('tbody').innerHTML = rows.map((u) => {
     const self = u.email === me;
     return `<tr data-email="${esc(u.email)}">
-      <td>${esc(u.email)}${self ? ' <span class="you">(you)</span>' : ''}</td>
-      <td><span class="status ${esc(u.status)}" title="${esc(STATUS_NOTES[u.status] || u.status)}">${esc(u.status)}</span></td>
-      ${tools.map((t) => `<td class="tool"><input type="checkbox" data-tool="${t}"
-          aria-label="${TOOL_NAMES[t]} for ${esc(u.email)}"${u.tools.includes(t) ? ' checked' : ''}${
-          self && t === 'admin' ? ' disabled title="You cannot remove your own admin access"' : ''}></td>`).join('')}
-      <td class="num">${u.labels}</td>
+      <td>${esc(u.email)}${self ? ` <span class="you">${esc(t('admin.you'))}</span>` : ''}</td>
+      <td><span class="status ${esc(u.status)}" title="${esc(statusNote(u.status))}">${esc(statusName(u.status))}</span></td>
+      ${tools.map((tool) => `<td class="tool"><input type="checkbox" data-tool="${tool}"
+          aria-label="${esc(t('admin.toolFor', {tool: toolName(tool), email: u.email}))}"${u.tools.includes(tool) ? ' checked' : ''}${
+          self && tool === 'admin' ? ` disabled title="${esc(t('admin.ownAdmin'))}"` : ''}></td>`).join('')}
+      <td class="num">${I18n.num(u.labels)}</td>
       <td>${when(u.last_login)}</td>
-      <td class="row-actions">${u.status === 'invited' ? '<button data-act="resend" title="Email a new temporary password">Resend invitation</button>' : ''}${
-        self ? '' : '<button data-act="remove" class="danger">Remove</button>'}</td>
+      <td class="row-actions">${u.status === 'invited' ? `<button data-act="resend" title="${
+        esc(t('admin.resendTitle'))}">${esc(t('admin.resend'))}</button>` : ''}${
+        self ? '' : `<button data-act="remove" class="danger">${esc(t('admin.remove'))}</button>`}</td>
     </tr>`;
   }).join('');
 }
@@ -55,10 +50,10 @@ async function load() {
 }
 
 function wire() {
-  $('add-tools').innerHTML = state.tools.map((t) => `<label><input type="checkbox" value="${t}"${
-    state.defaultTools.includes(t) ? ' checked' : ''}> ${TOOL_NAMES[t]}</label>`).join('');
-  $('tool-notes').innerHTML = `<dl>${state.tools.map((t) =>
-    `<dt>${TOOL_NAMES[t]}</dt><dd>${TOOL_NOTES[t]}</dd>`).join('')}</dl>`;
+  $('add-tools').innerHTML = state.tools.map((tool) => `<label><input type="checkbox" value="${tool}"${
+    state.defaultTools.includes(tool) ? ' checked' : ''}> ${esc(toolName(tool))}</label>`).join('');
+  $('tool-notes').innerHTML = `<dl>${state.tools.map((tool) =>
+    `<dt>${esc(toolName(tool))}</dt><dd>${esc(toolNote(tool))}</dd>`).join('')}</dl>`;
 
   $('add-form').onsubmit = async (ev) => {
     ev.preventDefault();
@@ -69,7 +64,7 @@ function wire() {
       await api('/api/admin/users', {email, tools});
       $('add-email').value = '';
       await load();
-      say('add-msg', `Added ${email.toLowerCase()}.`, true);
+      say('add-msg', t('admin.added', {email: email.toLowerCase()}), true);
     } catch (e) {
       say('add-msg', e.message);
     }
@@ -101,13 +96,12 @@ function wire() {
       if (btn.dataset.act === 'resend') {
         btn.disabled = true;
         await api(`/api/admin/users/${encodeURIComponent(email)}/resend`, {});
-        say('people-msg', `A new invitation was sent to ${email}.`, true);
+        say('people-msg', t('admin.resent', {email}), true);
         btn.disabled = false;
-      } else if (confirm(`Remove ${email}? They will no longer be able to sign in. `
-          + 'Labels they made are kept.')) {
+      } else if (confirm(t('admin.removeConfirm', {email}))) {
         await apiDelete(`/api/admin/users/${encodeURIComponent(email)}`);
         await load();
-        say('people-msg', `Removed ${email}.`, true);
+        say('people-msg', t('admin.removed', {email}), true);
       }
     } catch (e) {
       say('people-msg', `${email}: ${e.message}`);

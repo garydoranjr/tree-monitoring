@@ -36,3 +36,5 @@
 .chip .cap { color: var(--text-secondary); margin-top: 1px; }
 .chip.current .cap { color: var(--text-primary); }
 
+/* Header status text: one line, cut short with its whole text on hover. */
+#task-info, #progress { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }

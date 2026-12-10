@@ -56,13 +56,13 @@ map.addControl(new ol.control.ScaleLine({units: 'metric', minWidth: 90}));
 
 function updateLegend() {
   const items = {
-    status: [['#338ced', 'labeled in this tool'], ['#00a888', 'imported label'],
-             ['rgba(255,255,255,.8)', 'unlabeled']],
-    pf: [[C1, 'flowering probability: heavier line = higher']],
-    pd: [[C2, 'leafless probability: heavier line = higher']],
+    status: [['#338ced', t('lab.mapLegend.tool')], ['#00a888', t('lab.mapLegend.imported')],
+             ['rgba(255,255,255,.8)', t('lab.mapLegend.unlabeled')]],
+    pf: [[C1, t('lab.mapLegend.pf')]],
+    pd: [[C2, t('lab.mapLegend.pd')]],
   }[S.colorBy] || [];
   $('map-legend').innerHTML = items.map(
-    ([c, t]) => `<span><i style="border-color:${c}"></i>${t}</span>`).join('');
+    ([c, text]) => `<span><i style="border-color:${c}"></i>${esc(text)}</span>`).join('');
 }
 
 
@@ -70,12 +70,12 @@ const CAMERA = {phantom: 'DJI Phantom 4 Pro', mavic: 'DJI Mavic 3M'};
 function updateDateInfo() {
   const info = S.dates[S.dateIdx];
   if (!info) return;
-  const rows = [['Date', info.date],
-                ['Camera', `${CAMERA[info.sensor] || info.sensor} (${info.sensor})`]];
-  if (S.nativeRes) rows.push(['Pixel size', `${(S.nativeRes * 100).toFixed(1)} cm`]);
-  rows.push(['Flight', `${S.dateIdx + 1} of ${S.dates.length}`]);
-  Shell.setInfo('date-info', [{title: 'Drone flight', rows}], info.cog ? []
-    : ['The browser copy of this mosaic has not been made yet, so only outlines are shown.']);
+  const rows = [[t('common.date'), info.date],
+                [t('common.camera'), `${CAMERA[info.sensor] || info.sensor} (${info.sensor})`]];
+  if (S.nativeRes) rows.push([t('common.pixelSize'), `${(S.nativeRes * 100).toFixed(1)} cm`]);
+  rows.push([t('common.flight'), t('common.aOfB', {a: S.dateIdx + 1, b: S.dates.length})]);
+  Shell.setInfo('date-info', [{title: t('common.droneFlight'), rows}], info.cog ? []
+    : [t('lab.noCogCaution')]);
 }
 
 function setImagery(date) {
@@ -83,8 +83,7 @@ function setImagery(date) {
   S.nativeRes = null;
   if (!info.cog) {
     imgLayer.setSource(null);
-    $('map-msg').textContent = `The browser copy of the ${date} mosaic has not `
-      + 'been made yet (portal/make_cogs.py). Outlines are still shown.';
+    $('map-msg').textContent = t('lab.noCog', {date});
     $('map-msg').hidden = false;
   } else {
     $('map-msg').hidden = true;
@@ -166,7 +165,7 @@ map.on('singleclick', (ev) => {
 /* ------------------------------------------------- selection and tasks */
 
 async function goTo(crownId, date, opts = {}) {
-  if (S.edit && S.edit.dirty && !confirm('Discard the unsaved outline edit?')) return;
+  if (S.edit && S.edit.dirty && !confirm(t('lab.discardEdit'))) return;
   const token = ++S.token;
   await setDate(date);
   if (token !== S.token) return;
@@ -193,28 +192,20 @@ async function nextTask() {
   const {task} = await api(`${API}/task/next?queue=${S.mode}`);
   S.task = task;
   if (!task) {
-    $('task-info').textContent = 'This queue is empty.';
+    $('task-info').textContent = t('lab.queueEmpty');
     return;
   }
-  $('task-info').textContent = `chosen because: ${REASONS[task.reason] || task.reason}`;
+  $('task-info').textContent = t('lab.chosenBecause', {reason: reasonText(task.reason)});
+  $('task-info').title = $('task-info').textContent;
   await goTo(task.crown_id, task.date);
   refreshProgress();
 }
 
-const REASONS = {
-  uncertain_flowering: 'flowering probability near 50%',
-  uncertain_leafing: 'leafless probability near 50%',
-  likely_flowering: 'model thinks it is flowering',
-  temporal_outlier: 'prediction unlike the flights before and after',
-  under_labeled: 'species or camera with few labels',
-  random: 'random sample',
-  low_stri_score: 'outline has a low quality score',
-  marked_bad: 'outline was marked bad or okay',
-  disagree_missed_flowering: 'labeled flowering, but the model gives a low probability',
-  disagree_extra_flowering: 'labeled not flowering, but the model gives a high probability',
-  disagree_leafing: 'labeled leaf cover does not match the model\'s leafless probability',
-  inherited_outline: 'outline copied from an earlier flight, never checked',
-};
+// Why the queue chose a task (lab.reason.* in ../shared/strings.*.js).
+function reasonText(reason) {
+  const key = `lab.reason.${reason}`, text = t(key);
+  return text === key ? reason : text;
+}
 
 const EVENT_MODES = new Set(['events', 'review']);   // queues finished by saving a label
 
@@ -238,8 +229,9 @@ async function setMode(mode) {
 async function refreshProgress() {
   const s = await api('/api/labeling/stats');
   const q = s.queues[S.mode === 'browse' ? 'events' : S.mode] || {};
-  $('progress').textContent =
-    `${s.today} labeled today · ${q.open || 0} left in ${{outlines: 'outline', review: 'disagreement'}[S.mode] || 'event'} queue`;
+  $('progress').textContent = `${t('lab.labeledToday', {n: s.today})} · ${t('lab.leftInQueue', {
+    n: q.open || 0, queue: t(`lab.queueIn.${S.mode === 'browse' ? 'events' : S.mode}`)})}`;
+  $('progress').title = $('progress').textContent;
 }
 
 /* ------------------------------------------------------------- side */
@@ -257,7 +249,7 @@ function loadForm() {
     not_visible: !!mine.not_visible, dead: !!mine.dead, notes: mine.notes || '',
   } : {is_flowering: null, flowering_intensity: null, leafing: null,
        segmentation: null, not_visible: false, dead: false, notes: ''};
-  $('save-msg').textContent = mine ? 'You already labeled this; saving replaces it.' : '';
+  $('save-msg').textContent = mine ? t('lab.alreadyLabeled') : '';
   syncForm();
 }
 
@@ -268,7 +260,7 @@ function syncForm() {
   setSeg('f-seg', f.segmentation);
   $('intensity-field').hidden = !(f.is_flowering === 'yes' || f.is_flowering === 'maybe');
   $('f-intensity').value = f.flowering_intensity ?? 50;
-  $('f-intensity-out').textContent = f.flowering_intensity == null ? 'not set' : `${f.flowering_intensity}%`;
+  $('f-intensity-out').textContent = f.flowering_intensity == null ? t('lab.notSet') : `${f.flowering_intensity}%`;
   $('f-notvisible').checked = f.not_visible;
   $('f-dead').checked = f.dead;
   $('f-notes').value = f.notes;
@@ -280,14 +272,15 @@ function renderSide() {
   const pred = S.crown.series.find((r) => r.date === S.date) || {};
   const f = S.feats.get(S.crownId);
   $('crown-card').innerHTML = `
-    <div class="species">${esc(c.latin || 'Unidentified')}</div>
+    <div class="species">${esc(c.latin || t('lab.unidentified'))}</div>
     <dl>
-      <dt>Tag</dt><dd>${c.tag ?? '–'}${c.tag_shared ? ' (shared by several crowns; no predictions)' : ''}</dd>
-      <dt>Model on ${S.date}</dt><dd>flowering ${pct(pred.pf)} · leafless ${pct(pred.pd)}</dd>
-      <dt>Labels</dt><dd>${S.crown.labels.length} on ${new Set(S.crown.labels.map((l) => l.date)).size} flights</dd>
-      ${c.holdout ? '<dt>Split</dt><dd>test area (labels here are never trained on)</dd>' : ''}
+      <dt>${esc(t('common.tag'))}</dt><dd>${c.tag ?? '–'}${c.tag_shared ? esc(t('lab.tagShared')) : ''}</dd>
+      <dt>${esc(t('lab.modelOn', {date: S.date}))}</dt><dd>${esc(t('lab.modelValues', {pf: pct(pred.pf), pd: pct(pred.pd)}))}</dd>
+      <dt>${esc(t('common.labels'))}</dt><dd>${esc(t('lab.labelsOnFlights', {
+        labels: S.crown.labels.length, n: new Set(S.crown.labels.map((l) => l.date)).size}))}</dd>
+      ${c.holdout ? `<dt>${esc(t('lab.split'))}</dt><dd>${esc(t('lab.testArea'))}</dd>` : ''}
     </dl>
-    ${c.tag && !c.tag_shared && Shell.can('results') ? `<p style="margin-top:8px"><a href="/results/#${c.tag}">Compare drone and Planet results for this crown</a></p>` : ''}`;
+    ${c.tag && !c.tag_shared && Shell.can('results') ? `<p style="margin-top:8px"><a href="/results/#${c.tag}">${esc(t('lab.compareLink'))}</a></p>` : ''}`;
   $('label-card').hidden = false;
   $('outline-card').hidden = false;
   $('skip-btn').hidden = S.mode === 'browse' || !taskMatches();
@@ -295,25 +288,25 @@ function renderSide() {
   $('o-ok').hidden = false;
   loadForm();
 
-  let info = 'No outline on or before this flight.';
+  let info = t('lab.noOutline');
   if (f) {
-    const od = f.get('od'), v = f.get('v');
+    const od = f.get('od');
     const own = S.crown.outlines.find((o) => o.date === od);
-    const who = !own || own.version === 0 ? 'from STRI\'s crown map'
-      : `${own.source === 'confirmed' ? 'checked' : 'edited'} by ${esc(own.user)}`;
-    info = od === S.date ? `This flight's own outline, ${who}.`
-      : `Inherited from ${od} (${who}); this flight has none of its own yet.`;
+    const who = !own || own.version === 0 ? t('lab.fromStri')
+      : t(own.source === 'confirmed' ? 'lab.checkedBy' : 'lab.editedBy', {user: own.user});
+    info = od === S.date ? t('lab.ownOutline', {who}) : t('lab.inherited', {date: od, who});
   }
-  $('outline-info').innerHTML = info;
+  $('outline-info').textContent = info;
   $('o-revert').disabled = !(f && f.get('od') === S.date && f.get('v') > 0);
   updateEditButtons();
 
   const here = S.crown.labels.filter((l) => l.date === S.date);
   $('existing-card').hidden = here.length === 0;
-  $('existing').innerHTML = `<table><tr><th>By</th><th>Flowering</th><th>Leaf cover</th><th>Outline</th></tr>${
-    here.map((l) => `<tr><td>${esc(l.user)}${l.source === 'paulino_202610' ? ' (unverified)' : ''}</td>
-      <td>${esc(l.is_flowering ?? '–')}</td><td>${l.leafing == null ? '–' : Math.round(l.leafing) + '%'}</td>
-      <td>${esc(l.segmentation ?? '–')}</td></tr>`).join('')}</table>`;
+  $('existing').innerHTML = `<table><tr><th>${esc(t('lab.by'))}</th><th>${esc(t('common.flowering'))}</th><th>${
+    esc(t('common.leafCover'))}</th><th>${esc(t('lab.outline'))}</th></tr>${
+    here.map((l) => `<tr><td>${esc(l.user)}${l.source === 'paulino_202610' ? esc(t('lab.unverified')) : ''}</td>
+      <td>${esc(codeText(l.is_flowering))}</td><td>${l.leafing == null ? '–' : Math.round(l.leafing) + '%'}</td>
+      <td>${esc(codeText(l.segmentation))}</td></tr>`).join('')}</table>`;
 }
 
 let busy = false;
@@ -324,6 +317,13 @@ function once(fn) {
     busy = true;
     try { await fn(...args); } finally { busy = false; }
   };
+}
+
+// A stored answer (yes / maybe / no, good / okay / bad) in the current language.
+function codeText(v) {
+  if (v == null || v === '') return '–';
+  const key = `lab.code.${v}`, text = t(key);
+  return text === key ? String(v) : text;
 }
 
 function existingLabel() {
@@ -344,7 +344,7 @@ async function saveLabelNow(quick) {
   } else if (quick) Object.assign(S.form, {is_flowering: 'no', leafing: 100, segmentation: 'good'});
   const f = S.form;
   if (!f.is_flowering && !f.not_visible && !f.dead) {
-    $('save-msg').textContent = 'Choose a flowering answer first (N, M or F).';
+    $('save-msg').textContent = t('lab.chooseFlowering');
     return;
   }
   f.notes = $('f-notes').value;
@@ -359,7 +359,7 @@ async function saveLabelNow(quick) {
     await nextTask();
   } else {
     await refreshCrown();
-    $('save-msg').textContent = 'Saved.';
+    $('save-msg').textContent = t('lab.saved');
     refreshProgress();
   }
 }
@@ -384,9 +384,9 @@ function updateEditButtons() {
   $('o-save').disabled = !(S.edit && S.edit.dirty);
   $('o-cancel').disabled = !S.edit;
   $('outline-msg').textContent = !S.edit ? ''
-    : tool === 'edit' ? 'Drag a point to move it, click the line to add one, Option-click a point to delete it.'
-    : tool === 'move' ? 'Drag the outline to shift it.'
-    : tool === 'draw' ? 'Click around the crown; double-click to finish.' : '';
+    : tool === 'edit' ? t('lab.hint.edit')
+    : tool === 'move' ? t('lab.hint.move')
+    : tool === 'draw' ? t('lab.hint.draw') : '';
 }
 
 function clearInteraction() {
@@ -443,14 +443,14 @@ function copyOutline(dir) {
   if (!S.crown) return;
   const own = S.crown.outlines.filter((o) => (dir < 0 ? o.date < S.date : o.date > S.date));
   const src = dir < 0 ? own[own.length - 1] : own[0];
-  if (!src) { $('outline-msg').textContent = 'No outline in that direction.'; return; }
+  if (!src) { $('outline-msg').textContent = t('lab.noOutlineThatWay'); return; }
   const f = S.feats.get(S.crownId);
   if (!f) return;
   if (!S.edit) S.edit = {tool: null, dirty: false, original: f.getGeometry().getCoordinates()};
   f.getGeometry().setCoordinates([src.c]);
   S.edit.dirty = true;
   updateEditButtons();
-  $('outline-msg').textContent = `Copied the outline from ${src.date}. Save to keep it.`;
+  $('outline-msg').textContent = t('lab.copied', {date: src.date});
 }
 
 const saveOutline = once(async (confirmOnly) => {
@@ -468,12 +468,12 @@ const saveOutline = once(async (confirmOnly) => {
     await nextTask();
   } else {
     await refreshCrown();
-    $('outline-msg').textContent = confirmOnly ? 'Recorded as checked.' : 'Outline saved.';
+    $('outline-msg').textContent = t(confirmOnly ? 'lab.recordedChecked' : 'lab.outlineSaved');
   }
 });
 
 async function revertOutline() {
-  if (!confirm('Discard every edit made in this tool to this crown on this flight?')) return;
+  if (!confirm(t('lab.revertConfirm'))) return;
   cancelEdit();
   await api('/api/labeling/outline/revert', {crown_id: S.crownId, date: S.date});
   const date = S.date;
@@ -583,10 +583,11 @@ function chartHover(ev) {
   const r = S.crown.series.find((s) => s.date === d.date) || {};
   const labs = S.crown.labels.filter((l) => l.date === d.date);
   const tip = $('tip');
-  tip.innerHTML = `<b>${d.date}</b> · ${d.sensor}${d.cog ? '' : ' · no imagery yet'}<br>
-    <i class="sw line s1"></i>flowering ${pct(r.pf)}<br>
-    <i class="sw line s2"></i>leafless ${pct(r.pd)}${
-    labs.map((l) => `<br>${esc(l.user)}: flowering ${esc(l.is_flowering ?? '–')}, leaf cover ${l.leafing == null ? '–' : Math.round(l.leafing) + '%'}`).join('')}`;
+  tip.innerHTML = `<b>${d.date}</b> · ${d.sensor}${d.cog ? '' : esc(t('lab.tip.noImagery'))}<br>
+    <i class="sw line s1"></i>${esc(t('lab.tip.flowering', {p: pct(r.pf)}))}<br>
+    <i class="sw line s2"></i>${esc(t('lab.tip.leafless', {p: pct(r.pd)}))}${
+    labs.map((l) => `<br>${esc(t('lab.tip.label', {user: l.user, f: codeText(l.is_flowering),
+      l: l.leafing == null ? '–' : Math.round(l.leafing) + '%'}))}`).join('')}`;
   tip.hidden = false;
   const wrap = $('chart-wrap').getBoundingClientRect();
   const x = ev.clientX - wrap.left;
@@ -690,11 +691,11 @@ function renderChips() {
     const cap = document.createElement('div');
     cap.className = 'cap';
     cap.textContent = `${date}${lab.length ? ' ●' : ''}`;
-    cap.title = lab.length ? 'Has a label' : '';
+    cap.title = lab.length ? t('lab.chip.hasLabel') : '';
     const sub = document.createElement('div');
     sub.className = 'cap';
-    sub.textContent = `F ${pct(r.pf)} · L ${pct(r.pd)}`;
-    sub.title = 'Model: flowering probability · leafless probability';
+    sub.textContent = t('lab.chip.values', {pf: pct(r.pf), pd: pct(r.pd)});
+    sub.title = t('lab.chip.title');
     div.append(cap, sub);
     div.onclick = () => goTo(S.crownId, date, {keepView: true});
     wrap.append(div);
@@ -710,26 +711,27 @@ function renderChips() {
 async function showStats() {
   const s = await api('/api/labeling/stats');
   const row = (cells, tag = 'td') => `<tr>${cells.map((c) => `<${tag}>${esc(c)}</${tag}>`).join('')}</tr>`;
+  const queue = (q) => { const k = `lab.queue.${q}`, text = t(k); return text === k ? q : text; };
+  const role = (r) => { const k = `lab.role.${r}`, text = t(k); return text === k ? r : text; };
   Shell.dialog(`
-    <h2>Progress</h2>
-    <p class="muted">${s.flights} of ${S.dates.length} flights have imagery in the tool.
-      Deployed model: ${esc(S.cfg.model)}.</p>
-    <h3>Queues</h3>
-    <table>${row(['Queue', 'Open', 'Done', 'Skipped'], 'th')}${
-      Object.entries(s.queues).map(([q, v]) => row([q, v.open || 0, v.done || 0, v.skipped || 0])).join('')}</table>
-    <h3>Open tasks by reason</h3>
-    <table>${row(['Queue', 'Chosen because', 'Tasks'], 'th')}${
-      s.reasons.map((r) => row([r.queue, REASONS[r.reason] || r.reason, r.n])).join('')}</table>
-    <h3>People</h3>
-    <table>${row(['Person', 'Role', 'Labels', 'Outline saves'], 'th')}${
-      s.users.map((u) => row([u.name, u.role, u.labels, u.outline_edits])).join('')}</table>
-    <h3>All labels</h3>
-    <table>${row(['Source', 'Labels'], 'th')}${
+    <h2>${esc(t('lab.progressBtn'))}</h2>
+    <p class="muted">${esc(t('lab.stats.flights', {a: s.flights, b: S.dates.length, model: S.cfg.model}))}</p>
+    <h3>${esc(t('lab.stats.queues'))}</h3>
+    <table>${row([t('lab.stats.queue'), t('lab.stats.open'), t('lab.stats.done'), t('lab.stats.skipped')], 'th')}${
+      Object.entries(s.queues).map(([q, v]) => row([queue(q), v.open || 0, v.done || 0, v.skipped || 0])).join('')}</table>
+    <h3>${esc(t('lab.stats.byReason'))}</h3>
+    <table>${row([t('lab.stats.queue'), t('lab.stats.reason'), t('lab.stats.tasks')], 'th')}${
+      s.reasons.map((r) => row([queue(r.queue), reasonText(r.reason), r.n])).join('')}</table>
+    <h3>${esc(t('lab.stats.people'))}</h3>
+    <table>${row([t('lab.stats.person'), t('lab.stats.role'), t('common.labels'), t('lab.stats.outlineSaves')], 'th')}${
+      s.users.map((u) => row([u.name, role(u.role), u.labels, u.outline_edits])).join('')}</table>
+    <h3>${esc(t('lab.stats.allLabels'))}</h3>
+    <table>${row([t('lab.stats.source'), t('common.labels')], 'th')}${
       Object.entries(s.labelsBySource).map(([k, v]) => row([k, v])).join('')}</table>
-    ${S.cfg.canRebuild ? '<button id="rebuild-btn">Rebuild queues from current predictions</button>' : ''}`);
+    ${S.cfg.canRebuild ? `<button id="rebuild-btn">${esc(t('lab.stats.rebuild'))}</button>` : ''}`);
   const b = $('rebuild-btn');
   if (b) b.onclick = async () => {
-    b.disabled = true; b.textContent = 'Rebuilding…';
+    b.disabled = true; b.textContent = t('lab.stats.rebuilding');
     await api('/api/labeling/queue/rebuild', {});
     await showStats();
     if (S.mode !== 'browse') nextTask();
@@ -738,23 +740,14 @@ async function showStats() {
 
 function showHelp() {
   const keys = [
-    ['N / M / F', 'Flowering: no / maybe / yes'],
-    ['1 2 3 4 5', 'Leaf cover 0 / 25 / 50 / 75 / 100%'],
-    ['G / O / B', 'Outline fit: good / okay / bad'],
-    ['Enter', 'Save (and go to the next task in a queue)'],
-    ['Space', 'Save as "no event": not flowering, 100% leaf cover, outline good'],
-    ['S', 'Skip this task'],
-    ['← / →', 'Previous / next flight with imagery'],
-    ['Z / 1:1 button / 0', 'Zoom to crown / full resolution / whole plot'],
-    ['A', 'Disagreements: save the existing label as your own answer'],
-    ['H', 'Hide or show outlines'],
-    ['E / V / R', 'Outline: edit points / move / redraw'],
-    ['Esc', 'Cancel the outline edit'],
+    ['N / M / F', 'flowering'], ['1 2 3 4 5', 'leafCover'], ['G / O / B', 'outlineFit'],
+    ['Enter', 'save'], [t('key.space'), 'noEvent'], ['S', 'skip'], ['← / →', 'flights'],
+    [t('lab.keys.zoomKeys'), 'zoom'], ['A', 'agree'], ['H', 'hide'], ['E / V / R', 'outline'],
+    ['Esc', 'cancel'],
   ];
-  Shell.dialog(`<h2>Keyboard shortcuts</h2><table>${
-    keys.map(([k, t]) => `<tr><td><kbd>${k}</kbd></td><td>${t}</td></tr>`).join('')}</table>
-    <p class="muted">Scroll to zoom the map; you can zoom past full resolution.
-    Click any crown to select it. Click the chart or a thumbnail to change flight.</p>`);
+  Shell.dialog(`<h2>${esc(t('common.keyboardShortcuts'))}</h2><table>${
+    keys.map(([k, what]) => `<tr><td><kbd>${esc(k)}</kbd></td><td>${esc(t(`lab.keys.${what}`))}</td></tr>`).join('')}</table>
+    <p class="muted">${esc(t('lab.keys.footer'))}</p>`);
 }
 
 /* ------------------------------------------------------------ wiring */

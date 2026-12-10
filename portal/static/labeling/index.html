@@ -2,55 +2,62 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Labeling · BCI crowns</title>
+<title data-i18n="lab.pageTitle">Labeling · BCI crowns</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="stylesheet" href="/shared/shell.css">
+<script src="/shared/i18n.js"></script>
+<script src="/shared/strings.en.js"></script>
+<script src="/shared/strings.es.js"></script>
 <link rel="stylesheet" href="labeling.css">
 </head>
 <body>
 
 <header>
   <div class="seg" id="mode">
-    <button data-mode="events" title="Label flowering and leafing on crowns the model is unsure about">Event queue</button>
-    <button data-mode="outlines" title="Check and correct crown outlines">Outline queue</button>
-    <button data-mode="review" title="Re-check existing labels that the model disagrees with, largest disagreement first">Disagreements</button>
-    <button data-mode="browse" title="Pick any crown and flight yourself">Browse</button>
+    <button data-mode="events" title="Label flowering and leafing on crowns the model is unsure about"
+            data-i18n="lab.queue.events" data-i18n-title="lab.queueTitle.events">Event queue</button>
+    <button data-mode="outlines" title="Check and correct crown outlines"
+            data-i18n="lab.queue.outlines" data-i18n-title="lab.queueTitle.outlines">Outline queue</button>
+    <button data-mode="review" title="Re-check existing labels that the model disagrees with, largest disagreement first"
+            data-i18n="lab.queue.review" data-i18n-title="lab.queueTitle.review">Disagreements</button>
+    <button data-mode="browse" title="Pick any crown and flight yourself"
+            data-i18n="lab.queue.browse" data-i18n-title="lab.queueTitle.browse">Browse</button>
   </div>
   <span id="task-info" class="muted"></span>
   <span class="spacer"></span>
   <span id="progress" class="muted"></span>
-  <button id="stats-btn">Progress</button>
-  <button id="help-btn">Shortcuts</button>
+  <button id="stats-btn" data-i18n="lab.progressBtn">Progress</button>
+  <button id="help-btn" data-i18n="common.shortcuts">Shortcuts</button>
 </header>
 
 <main>
   <section id="map-wrap">
     <div id="map"></div>
     <div id="map-bar">
-      <div class="group" title="Step through drone flights (← →)">
-        <span class="group-name">Date</span>
-        <button id="prev-date" title="Previous flight (←)">◀</button>
-        <select id="date-select" title="Flight date"></select>
-        <button id="next-date" title="Next flight (→)">▶</button>
-        <span class="info" id="date-info"><button class="info-btn" aria-label="Image details"></button><div class="info-pop" hidden></div></span>
+      <div class="group" title="Step through drone flights (← →)" data-i18n-title="lab.dateGroup">
+        <span class="group-name" data-i18n="common.date">Date</span>
+        <button id="prev-date" title="Previous flight (←)" data-i18n-title="lab.prevFlight">◀</button>
+        <select id="date-select" title="Flight date" data-i18n-title="lab.flightDate"></select>
+        <button id="next-date" title="Next flight (→)" data-i18n-title="lab.nextFlight">▶</button>
+        <span class="info" id="date-info"><button class="info-btn" aria-label="Image details" data-i18n-aria-label="shell.imageDetails"></button><div class="info-pop" hidden></div></span>
       </div>
       <div class="group">
-        <span class="group-name">Crowns</span>
-        <select id="color-by" title="What the crown outlines are colored by (H hides them)">
-          <option value="plain">outlines only</option>
-          <option value="status">label status</option>
-          <option value="pf">flowering probability</option>
-          <option value="pd">leafless probability</option>
-          <option value="off">hidden</option>
+        <span class="group-name" data-i18n="common.crowns">Crowns</span>
+        <select id="color-by" title="What the crown outlines are colored by (H hides them)" data-i18n-title="common.colorByTitle">
+          <option value="plain" data-i18n="common.outlinesOnly">outlines only</option>
+          <option value="status" data-i18n="lab.colorStatus">label status</option>
+          <option value="pf" data-i18n="common.pFlowering">flowering probability</option>
+          <option value="pd" data-i18n="common.pLeafless">leafless probability</option>
+          <option value="off" data-i18n="common.hidden">hidden</option>
         </select>
       </div>
       <div class="group">
-        <span class="group-name">Zoom to</span>
+        <span class="group-name" data-i18n="common.zoomTo">Zoom to</span>
         <div class="seg">
-          <button id="fit-crown" title="Zoom to the selected crown (Z)">Crown</button>
-          <button id="fit-plot" title="Zoom to the whole plot (0)">Plot</button>
-          <button id="fit-native" title="Zoom to one drone image pixel per screen pixel">Full resolution</button>
+          <button id="fit-crown" title="Zoom to the selected crown (Z)" data-i18n="common.crown" data-i18n-title="common.fitCrownTitle">Crown</button>
+          <button id="fit-plot" title="Zoom to the whole plot (0)" data-i18n="common.plot" data-i18n-title="common.fitPlotTitle">Plot</button>
+          <button id="fit-native" title="Zoom to one drone image pixel per screen pixel" data-i18n="common.fullRes" data-i18n-title="common.fitNativeTitle">Full resolution</button>
         </div>
       </div>
     </div>
@@ -60,26 +67,26 @@
 
   <aside id="side">
     <div id="crown-card" class="card">
-      <p class="muted">Select a crown on the map, or start a queue.</p>
+      <p class="muted" data-i18n="lab.selectCrown">Select a crown on the map, or start a queue.</p>
     </div>
 
     <div id="label-card" class="card" hidden>
-      <h3>Events on <span id="label-date"></span></h3>
+      <h3><span data-i18n="lab.eventsOn">Events on</span> <span id="label-date"></span></h3>
       <div class="field">
-        <span class="name">Flowering</span>
+        <span class="name" data-i18n="common.flowering">Flowering</span>
         <div class="seg" id="f-flowering">
-          <button data-v="no"><kbd>N</kbd> No</button>
-          <button data-v="maybe"><kbd>M</kbd> Maybe</button>
-          <button data-v="yes"><kbd>F</kbd> Yes</button>
+          <button data-v="no"><kbd>N</kbd> <span data-i18n="lab.answer.no">No</span></button>
+          <button data-v="maybe"><kbd>M</kbd> <span data-i18n="lab.answer.maybe">Maybe</span></button>
+          <button data-v="yes"><kbd>F</kbd> <span data-i18n="lab.answer.yes">Yes</span></button>
         </div>
       </div>
       <div class="field" id="intensity-field" hidden>
-        <span class="name">Share of crown in flower</span>
+        <span class="name" data-i18n="lab.intensity">Share of crown in flower</span>
         <input type="range" id="f-intensity" min="0" max="100" step="5" value="50">
         <output id="f-intensity-out">50%</output>
       </div>
       <div class="field">
-        <span class="name">Leaf cover</span>
+        <span class="name" data-i18n="common.leafCover">Leaf cover</span>
         <div class="seg" id="f-leafing">
           <button data-v="0"><kbd>1</kbd> 0</button>
           <button data-v="25"><kbd>2</kbd> 25</button>
@@ -89,48 +96,52 @@
         </div>
       </div>
       <div class="field">
-        <span class="name">Outline fit</span>
+        <span class="name" data-i18n="lab.outlineFit">Outline fit</span>
         <div class="seg" id="f-seg">
-          <button data-v="good"><kbd>G</kbd> Good</button>
-          <button data-v="okay"><kbd>O</kbd> Okay</button>
-          <button data-v="bad"><kbd>B</kbd> Bad</button>
+          <button data-v="good"><kbd>G</kbd> <span data-i18n="lab.answer.good">Good</span></button>
+          <button data-v="okay"><kbd>O</kbd> <span data-i18n="lab.answer.okay">Okay</span></button>
+          <button data-v="bad"><kbd>B</kbd> <span data-i18n="lab.answer.bad">Bad</span></button>
         </div>
       </div>
       <div class="field checks">
-        <label><input type="checkbox" id="f-notvisible"> Crown not visible (cloud, shadow, blur)</label>
-        <label><input type="checkbox" id="f-dead"> Tree dead or gone</label>
+        <label><input type="checkbox" id="f-notvisible"> <span data-i18n="lab.notVisible">Crown not visible (cloud, shadow, blur)</span></label>
+        <label><input type="checkbox" id="f-dead"> <span data-i18n="lab.dead">Tree dead or gone</span></label>
       </div>
-      <textarea id="f-notes" rows="1" placeholder="Notes (optional)"></textarea>
+      <textarea id="f-notes" rows="1" placeholder="Notes (optional)" data-i18n-placeholder="lab.notes"></textarea>
       <div class="actions">
-        <button class="primary" id="save-btn"><kbd>Enter</kbd> Save</button>
-        <button id="quick-btn" title="Save as: not flowering, 100% leaf cover, outline good"><kbd>Space</kbd> No event</button>
-        <button id="agree-btn" title="Save the existing label as your own answer" hidden><kbd>A</kbd> Existing label is right</button>
-        <button id="skip-btn"><kbd>S</kbd> Skip</button>
+        <button class="primary" id="save-btn"><kbd>Enter</kbd> <span data-i18n="common.save">Save</span></button>
+        <button id="quick-btn" title="Save as: not flowering, 100% leaf cover, outline good" data-i18n-title="lab.quickTitle"><kbd data-i18n="key.space">Space</kbd> <span data-i18n="lab.noEvent">No event</span></button>
+        <button id="agree-btn" title="Save the existing label as your own answer" data-i18n-title="lab.agreeTitle" hidden><kbd>A</kbd> <span data-i18n="lab.agree">Existing label is right</span></button>
+        <button id="skip-btn"><kbd>S</kbd> <span data-i18n="lab.skip">Skip</span></button>
       </div>
       <p id="save-msg" class="muted"></p>
     </div>
 
     <div id="outline-card" class="card" hidden>
-      <h3>Outline</h3>
+      <h3 data-i18n="lab.outline">Outline</h3>
       <p id="outline-info" class="muted"></p>
       <div class="tools">
-        <button id="o-edit"><kbd>E</kbd> Edit points</button>
-        <button id="o-move"><kbd>V</kbd> Move</button>
-        <button id="o-draw"><kbd>R</kbd> Redraw</button>
-        <button id="o-prev" title="Use this crown's outline from the previous flight that has its own">Copy earlier</button>
-        <button id="o-next" title="Use this crown's outline from the next flight that has its own">Copy later</button>
+        <button id="o-edit"><kbd>E</kbd> <span data-i18n="lab.editPoints">Edit points</span></button>
+        <button id="o-move"><kbd>V</kbd> <span data-i18n="lab.move">Move</span></button>
+        <button id="o-draw"><kbd>R</kbd> <span data-i18n="lab.redraw">Redraw</span></button>
+        <button id="o-prev" title="Use this crown's outline from the previous flight that has its own"
+                data-i18n="lab.copyEarlier" data-i18n-title="lab.copyEarlierTitle">Copy earlier</button>
+        <button id="o-next" title="Use this crown's outline from the next flight that has its own"
+                data-i18n="lab.copyLater" data-i18n-title="lab.copyLaterTitle">Copy later</button>
       </div>
       <div class="actions">
-        <button class="primary" id="o-save" disabled>Save outline</button>
-        <button id="o-cancel" disabled><kbd>Esc</kbd> Cancel</button>
-        <button id="o-ok" title="Record that you checked this outline and it fits">Outline is fine</button>
-        <button id="o-revert" title="Discard all edits made in this tool on this flight">Revert</button>
+        <button class="primary" id="o-save" disabled data-i18n="lab.saveOutline">Save outline</button>
+        <button id="o-cancel" disabled><kbd>Esc</kbd> <span data-i18n="common.cancel">Cancel</span></button>
+        <button id="o-ok" title="Record that you checked this outline and it fits"
+                data-i18n="lab.outlineOk" data-i18n-title="lab.outlineOkTitle">Outline is fine</button>
+        <button id="o-revert" title="Discard all edits made in this tool on this flight"
+                data-i18n="lab.revert" data-i18n-title="lab.revertTitle">Revert</button>
       </div>
       <p id="outline-msg" class="muted"></p>
     </div>
 
     <div id="existing-card" class="card" hidden>
-      <h3>Labels on this flight</h3>
+      <h3 data-i18n="lab.labelsHere">Labels on this flight</h3>
       <div id="existing"></div>
     </div>
   </aside>
@@ -138,14 +149,14 @@
   <section id="bottom">
     <div id="chart-wrap">
       <div id="chart-head">
-        <span id="chart-title">Model probability and labels over time</span>
+        <span id="chart-title" data-i18n="lab.chartTitle">Model probability and labels over time</span>
         <span class="legend">
-          <span><i class="sw line s1"></i>flowering probability</span>
-          <span><i class="sw line s2"></i>leafless probability</span>
-          <span><i class="sw dot s1"></i>labeled flowering</span>
-          <span><i class="sw ring s1"></i>labeled maybe</span>
-          <span><i class="sw sq s2"></i>labeled leafless (leaf cover &lt; 50%)</span>
-          <span><i class="sw tick"></i>labeled, no event</span>
+          <span><i class="sw line s1"></i><span data-i18n="common.pFlowering">flowering probability</span></span>
+          <span><i class="sw line s2"></i><span data-i18n="common.pLeafless">leafless probability</span></span>
+          <span><i class="sw dot s1"></i><span data-i18n="lab.legend.flowering">labeled flowering</span></span>
+          <span><i class="sw ring s1"></i><span data-i18n="lab.legend.maybe">labeled maybe</span></span>
+          <span><i class="sw sq s2"></i><span data-i18n="lab.legend.leafless">labeled leafless (leaf cover &lt; 50%)</span></span>
+          <span><i class="sw tick"></i><span data-i18n="lab.legend.noEvent">labeled, no event</span></span>
         </span>
       </div>
       <div id="chart-box"><canvas id="chart"></canvas></div>

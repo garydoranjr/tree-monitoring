@@ -16,11 +16,8 @@ const RAMP = ['#cce3fd', '#9dc8f7', '#6aabf1', '#338ced', '#2370cd', '#1757ac', 
 const MAN_COL = {both: '#9887ef', flower: COLORS.flowering, leafless: COLORS.leafless,
                  maybe: '#9dc8f7', none: '#8a8a8a'};
 const DIS_COL = {both: '#0aac23', neither: '#8a8a8a', drone: '#d28e05', manual: '#e24d8b'};
-const CLASS_TEXT = {
-  manual: {both: 'flowering and leafless', flower: 'flowering', leafless: 'leafless',
-           maybe: 'maybe flowering', none: 'no event'},
-  disagree: {both: 'drone and manual: event', neither: 'drone and manual: no event',
-             drone: 'drone event, manual none', manual: 'manual event, drone none'}};
+// What a crown's color on the map means, in the current language.
+const classText = (mode, k) => t(`res.class.${mode}.${k}`);
 
 let D, SC, C, byTag, spMap, sceneVals, droneT, sceneT, HAS_LABELS;
 const cur = {sp: null, tag: null, mode: 'species', date: null, droneI: null, sceneI: null};
@@ -203,16 +200,16 @@ function drawLegend() {
   const sw = (col, text) => `<span><span class="swatch" style="background:${col}"></span>${text}</span>`;
   let html = '';
   if (cur.mode === 'species') {
-    html = sw(COLORS.flowering, cur.sp === '__all' ? 'all species' : esc(cur.sp));
+    html = sw(COLORS.flowering, cur.sp === '__all' ? esc(t('res.allSpeciesLower')) : esc(cur.sp));
   } else if (isManual()) {
     const cols = cur.mode === 'manual' ? MAN_COL : DIS_COL, n = {};
     if (cur.droneI != null) for (const c of C) { const k = mapClass(c); if (k) n[k] = (n[k] || 0) + 1; }
     html = Object.entries(cols).map(([k, col]) =>
-      sw(col, `${CLASS_TEXT[cur.mode][k]} (${n[k] || 0})`)).join('')
-      + '<span class="muted">no fill: no manual label</span>';
+      sw(col, `${esc(classText(cur.mode, k))} (${n[k] || 0})`)).join('')
+      + `<span class="muted">${esc(t('res.legend.noLabel'))}</span>`;
   } else if (cur.mode === 'drone' || isPlanet()) {
     html = `<span>0<span class="ramp" style="background:linear-gradient(90deg,${RAMP.join(',')})"></span>1</span>`
-      + `<span class="muted">no fill: ${cur.mode === 'drone' ? 'not flown' : 'cloudy or not clear enough'}</span>`;
+      + `<span class="muted">${esc(t(cur.mode === 'drone' ? 'res.legend.notFlown' : 'res.legend.cloudy'))}</span>`;
   }
   $('map-legend').innerHTML = html;
 }
@@ -249,12 +246,12 @@ map.on('pointermove', (ev) => {
   let extra = '';
   if (isManual()) {
     const k = cur.droneI != null ? mapClass(c) : null;
-    extra = `<br>${k ? CLASS_TEXT[cur.mode][k] : 'no manual label'}`;
+    extra = `<br>${esc(k ? classText(cur.mode, k) : t('res.noManualLabel'))}`;
   } else if (cur.mode === 'drone' || isPlanet()) {
     const v = mapValue(c);
-    extra = `<br>${v == null ? 'no data' : (v / 100).toFixed(2)}`;
+    extra = `<br>${v == null ? esc(t('res.noData')) : (v / 100).toFixed(2)}`;
   }
-  tip.innerHTML = `<b>${c.tag}</b> <i>${esc(c.sp)}</i> <span class="muted">(${c.mn ? `${esc(c.mn)}, ` : ''}${c.px} Planet px)</span>${extra}`;
+  tip.innerHTML = `<b>${c.tag}</b> <i>${esc(c.sp)}</i> <span class="muted">(${c.mn ? `${esc(c.mn)}, ` : ''}${esc(t('res.planetPx', {n: c.px}))})</span>${extra}`;
   tip.hidden = false;
   const w = $('map-wrap').clientWidth;
   tip.style.left = `${Math.min(ev.pixel[0] + 14, w - tip.offsetWidth - 6)}px`;
@@ -266,8 +263,8 @@ map.getViewport().addEventListener('mouseleave', () => { $('map-tip').hidden = t
 
 function fillSpecies() {
   const species = [...spMap.values()].sort((a, b) => b.events - a.events);
-  $('species').innerHTML = '<option value="__all">All species</option>' + species.map((s) =>
-    `<option value="${esc(s.name)}">${esc(s.name)} (${s.crowns.length} crowns, ${s.events} events)</option>`).join('');
+  $('species').innerHTML = `<option value="__all">${esc(t('res.allSpecies'))}</option>` + species.map((s) =>
+    `<option value="${esc(s.name)}">${esc(s.name)} (${esc(t('res.speciesCounts', {crowns: s.crowns.length, events: s.events}))})</option>`).join('');
   return species;
 }
 function fillCrowns() {
@@ -277,8 +274,8 @@ function fillCrowns() {
   }
   const sorted = [...list].sort((a, b) => b.nEvents - a.nEvents || b.px - a.px);
   $('crown').innerHTML = sorted.map((c) =>
-    `<option value="${c.tag}">${c.tag} · ${c.px} px · ${c.nEvents} drone events`
-    + `${c.nLab ? ` · ${c.nLab} labels` : ''}</option>`).join('');
+    `<option value="${c.tag}">${c.tag} · ${c.px} px · ${esc(t('res.droneEventsN', {n: c.nEvents}))}`
+    + `${c.nLab ? ` · ${esc(t('res.labelsN', {n: c.nLab}))}` : ''}</option>`).join('');
   return sorted;
 }
 
@@ -301,14 +298,14 @@ function renderSide(c) {
   $('crown-card').innerHTML = `
     <div class="species">${esc(c.sp)}</div>
     <dl>
-      <dt>Tag</dt><dd>${c.tag}${c.mn ? ` <span class="muted">(${esc(c.mn)})</span>` : ''}</dd>
-      <dt>Size</dt><dd>${c.px} Planet pixels (${(c.px * 0.5625).toFixed(0)} m²)${
-        c.px < MIN_PX ? ` <span class="warn">below the ${MIN_PX}-pixel training minimum</span>` : ''}</dd>
-      <dt>Drone events</dt><dd>${c.nEvents} of ${c.e ? c.e.filter((v) => v >= 0).length : 0} flights</dd>
-      <dt>Planet events</dt><dd>${nP} of ${nObs} clear scenes</dd>
-      <dt>Manual labels</dt><dd>${c.nLab ? `on ${c.nLab} flights` : 'none'}</dd>
+      <dt>${esc(t('common.tag'))}</dt><dd>${c.tag}${c.mn ? ` <span class="muted">(${esc(c.mn)})</span>` : ''}</dd>
+      <dt>${esc(t('res.size'))}</dt><dd>${esc(t('res.sizeValue', {px: c.px, m2: (c.px * 0.5625).toFixed(0)}))}${
+        c.px < MIN_PX ? ` <span class="warn">${esc(t('res.belowMin', {n: MIN_PX}))}</span>` : ''}</dd>
+      <dt>${esc(t('res.droneEvents'))}</dt><dd>${esc(t('res.ofFlights', {a: c.nEvents, n: c.e ? c.e.filter((v) => v >= 0).length : 0}))}</dd>
+      <dt>${esc(t('res.planetEvents'))}</dt><dd>${esc(t('res.ofClearScenes', {a: nP, n: nObs}))}</dd>
+      <dt>${esc(t('res.manualLabels'))}</dt><dd>${esc(c.nLab ? t('res.onFlights', {n: c.nLab}) : t('res.noneLabels'))}</dd>
     </dl>
-    ${Shell.can('labeling') ? `<p style="margin-top:8px"><a href="/labeling/#tag=${c.tag}&date=${flight}">Open this crown in the labeling tool</a></p>` : ''}`;
+    ${Shell.can('labeling') ? `<p style="margin-top:8px"><a href="/labeling/#tag=${c.tag}&date=${flight}">${esc(t('res.openInLabeling'))}</a></p>` : ''}`;
   $('agree-card').hidden = !c.nLab;
   if (c.nLab) $('agree').innerHTML = manualSummary(c);
 }
@@ -334,16 +331,16 @@ function manualSummary(c) {
     }
   });
   const notes = [];
-  if (nPaul) notes.push(`${nPaul} labels are Paulino's (unverified)`);
-  if (nTrain) notes.push(`${nTrain} were used to train the drone classifier`);
+  if (nPaul) notes.push(t('res.agree.paulino', {n: nPaul}));
+  if (nTrain) notes.push(t('res.agree.train', {n: nTrain}));
+  const of = (a, b) => esc(t('common.aOfB', {a, b})), inn = (a, b) => esc(t('res.agree.aInB', {a, b}));
   return `<table>
-      <tr><th>Drone model</th><th>Found</th><th>False alarms</th></tr>
-      <tr><td>Flowering</td><td>${hitF} of ${nF}</td><td>${faF} in ${nNoF}</td></tr>
-      <tr><td>Leafless</td><td>${hitL} of ${nL}</td><td>${faL} in ${nNoL}</td></tr>
+      <tr><th>${esc(t('res.agree.model'))}</th><th>${esc(t('res.agree.found'))}</th><th>${esc(t('res.agree.false'))}</th></tr>
+      <tr><td>${esc(t('common.flowering'))}</td><td>${of(hitF, nF)}</td><td>${inn(faF, nNoF)}</td></tr>
+      <tr><td>${esc(t('common.leafless'))}</td><td>${of(hitL, nL)}</td><td>${inn(faL, nNoL)}</td></tr>
     </table>
-    <p>Planet called an event within 10 days on ${pHit} of ${pSeen} labeled events that had a clear scene
-      (${nEv} labeled events in all).</p>
-    ${notes.length ? `<p class="muted">${notes.join('; ')}.</p>` : ''}`;
+    <p>${esc(t('res.agree.planet', {hit: pHit, seen: pSeen, all: nEv}))}</p>
+    ${notes.length ? `<p class="muted">${esc(notes.join('; '))}.</p>` : ''}`;
 }
 
 /* --------------------------------------------------------------- date */
@@ -368,7 +365,7 @@ function setDate(dateStr, sceneI) {
   cur.date = series() === 'planet' ? SC.date[cur.sceneI] : D.droneDates[cur.droneI];
 }
 const CAMERA = {phantom: 'DJI Phantom 4 Pro', mavic: 'DJI Mavic 3M'};
-const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
+const daysAway = (n) => t('res.daysAway', {n});
 function updateDateLabel() {
   // The date alone; what the image is and how far to trust it go in the
   // (i) beside it, which turns into a warning for a Planet scene whose
@@ -376,38 +373,37 @@ function updateDateLabel() {
   const flight = D.droneDates[cur.droneI], i = cur.sceneI;
   const stepsPlanet = series() === 'planet';
   $('curdate').textContent = stepsPlanet ? SC.date[i] : flight;
-  $('curdate').title = stepsPlanet ? 'Date of the Planet scene' : 'Date of the drone flight';
+  $('curdate').title = t(stepsPlanet ? 'res.sceneDate' : 'res.flightDate');
   const sections = [], cautions = [];
   const sensor = flight > D.phantomEnd ? 'mavic' : 'phantom';
-  const rows = [['Date', flight], ['Camera', `${CAMERA[sensor]} (${sensor})`]];
-  if (nativeRes && imgLayer() === 'drone') rows.push(['Pixel size', `${(nativeRes * 100).toFixed(1)} cm`]);
-  sections.push({title: 'Drone flight', rows});
+  const rows = [[t('common.date'), flight], [t('common.camera'), `${CAMERA[sensor]} (${sensor})`]];
+  if (nativeRes && imgLayer() === 'drone') rows.push([t('common.pixelSize'), `${(nativeRes * 100).toFixed(1)} cm`]);
+  sections.push({title: t('common.droneFlight'), rows});
   if (planetOn() || isPlanet()) {
     const aligned = !SC.aligned || SC.aligned[i];
-    sections.push({title: 'Planet scene', rows: [
-      ['Date', SC.date[i]],
-      ['Scene', SC.name[i]],
-      ['Nearest flight', `${days(SC.ddrone[i])} away`],
-      ['Nearest training date', `${days(SC.dtrain[i])} away${SC.env[i] ? '' : ' (over 30: outside what the model was trained for)'}`],
-      ['Crown scores', SC.coreg[i] ? 'coregistered to the drone mosaic' : 'not coregistered'],
-      ['Image', !aligned ? 'not aligned'
-        : `aligned to the drone mosaic${SC.moved && SC.moved[i] ? `, moved ${SC.moved[i]} m` : ''}`],
+    sections.push({title: t('res.planetScene'), rows: [
+      [t('common.date'), SC.date[i]],
+      [t('res.info.scene'), SC.name[i]],
+      [t('res.info.nearestFlight'), daysAway(SC.ddrone[i])],
+      [t('res.info.nearestTraining'), `${daysAway(SC.dtrain[i])}${SC.env[i] ? '' : t('res.info.outsideTraining')}`],
+      [t('res.info.crownScores'), t(SC.coreg[i] ? 'res.info.coreg' : 'res.info.notCoreg')],
+      [t('res.info.image'), !aligned ? t('res.info.notAligned')
+        : `${t('res.info.aligned')}${SC.moved && SC.moved[i] ? t('res.info.moved', {m: SC.moved[i]}) : ''}`],
     ]});
     // coreg: the apply run's verdict, which the crown scores rest on.
     // aligned: whether the image layers were registered to the drone mosaic.
     if (!SC.coreg[i]) {
-      cautions.push('The Planet run could not coregister this scene, so its crown scores '
-        + 'were read in raw Planet geometry and may belong to a neighboring crown.');
+      cautions.push(t('res.caution.coreg'));
     }
     if (!aligned) {
-      cautions.push('This scene could not be aligned to the drone mosaic (usually too '
-        + 'cloudy), so its image, scores and clouds may be drawn off the outlines.');
+      cautions.push(t('res.caution.aligned'));
     }
   }
   Shell.setInfo('date-info', sections, cautions);
   for (const b of $('imglayer').querySelectorAll('button')) {
-    b.title = {drone: `Drone flight ${flight}`, planet: `Planet scene ${SC.date[i]}`,
-               none: 'No image under the crowns'}[b.dataset.value];
+    b.title = {drone: t('res.layerTitle.drone', {date: flight}),
+               planet: t('res.layerTitle.planet', {date: SC.date[i]}),
+               none: t('res.layerTitle.none')}[b.dataset.value];
   }
 }
 function step(dir) {
@@ -450,15 +446,15 @@ function drawPlot() {
   const P = COLORS.planet, F = COLORS.flowering, L = COLORS.leafless, N = COLORS.neutral, G = COLORS.muted;
   if (c.e) {
     const v = (a) => a.map((x) => (x < 0 ? null : x / 100));
-    traces.push({x: dd, y: v(c.e), name: 'drone: event probability', mode: 'lines+markers',
+    traces.push({x: dd, y: v(c.e), name: t('res.trace.event'), mode: 'lines+markers',
       line: {color: N, width: 2}, marker: {size: 4}, connectgaps: true,
-      hovertemplate: '%{x}<br>drone event probability %{y:.2f}<extra></extra>'});
-    traces.push({x: dd, y: v(c.f), name: 'drone: flowering probability', mode: 'lines',
+      hovertemplate: `%{x}<br>${t('res.hover.event')} %{y:.2f}<extra></extra>`});
+    traces.push({x: dd, y: v(c.f), name: t('res.trace.flowering'), mode: 'lines',
       line: {color: F, width: 2}, connectgaps: true,
-      hovertemplate: '%{x}<br>flowering probability %{y:.2f}<extra></extra>'});
-    traces.push({x: dd, y: v(c.d), name: 'drone: leafless probability', mode: 'lines',
+      hovertemplate: `%{x}<br>${t('common.pFlowering')} %{y:.2f}<extra></extra>`});
+    traces.push({x: dd, y: v(c.d), name: t('res.trace.leafless'), mode: 'lines',
       line: {color: L, width: 2}, connectgaps: true,
-      hovertemplate: '%{x}<br>leafless probability %{y:.2f}<extra></extra>'});
+      hovertemplate: `%{x}<br>${t('common.pLeafless')} %{y:.2f}<extra></extra>`});
   }
   if (c.ps) {
     // Two series, so the legend says what an open circle is: scenes the
@@ -468,31 +464,33 @@ function drawPlot() {
       if (c.pc[i] >= minClear() && sceneShown(s)) groups[SC.coreg[s] ? 'yes' : 'no'].push(i);
     });
     for (const [key, name, symbol] of [
-      ['yes', 'Planet: max score', 'circle'],
-      ['no', 'Planet: max score, scene not coregistered', 'circle-open']]) {
+      ['yes', t('res.trace.planet'), 'circle'],
+      ['no', t('res.trace.planetNoCoreg'), 'circle-open']]) {
       const idx = groups[key];
       traces.push({x: idx.map((i) => SC.date[c.ps[i]]), y: idx.map((i) => (c.pm[i] < 0 ? 0 : c.pm[i] / 100)),
         name, mode: 'markers', isPlanet: true,
         customdata: idx.map((i) => [c.ps[i], c.pc[i] / 100, SC.ddrone[c.ps[i]], SC.dtrain[c.ps[i]]]),
-        hovertemplate: '%{x}<br>Planet max score %{y:.2f}<br>clear fraction %{customdata[1]:.2f}'
-          + '<br>%{customdata[2]} days to drone flight, %{customdata[3]} to training'
-          + (key === 'no' ? '<br>scene not coregistered: score may belong to a neighboring crown' : '')
+        hovertemplate: `%{x}<br>${t('res.hover.planetMax')} %{y:.2f}<br>${t('res.hover.clear')} %{customdata[1]:.2f}`
+          + `<br>${t('res.hover.days', {a: '%{customdata[2]}', b: '%{customdata[3]}'})}`
+          + (key === 'no' ? `<br>${t('res.hover.noCoreg')}` : '')
           + '<extra></extra>',
         marker: {color: P, size: 8, symbol, line: {width: 1.5, color: P}}});
     }
   }
   if (c.nLab) {
-    const src = (k) => (c.lsrc[k] ? 'Paulino (unverified)' : 'Vicente');
-    const pv = (v) => (v == null || v < 0 ? 'n/a' : (v / 100).toFixed(2));
+    const src = (k) => (c.lsrc[k] ? t('res.paulinoUnverified') : 'Vicente');
+    const pv = (v) => (v == null || v < 0 ? t('res.na') : (v / 100).toFixed(2));
+    const trainNote = (k) => (c.ltr[k] ? `<br>${t('res.hover.trainLabel')}` : '');
     const row = (name, label, ks, marker, text) => traces.push({
       x: ks.map((k) => dd[c.li[k]]), y: ks.map(() => label), name, yaxis: 'y3', mode: 'markers', marker,
       showlegend: false,  // the row names on the axis say what these are
       text: ks.map(text), hovertemplate: '%{x}<br>%{text}<extra></extra>'});
     const all = c.li.map((_, k) => k);
-    const fText = (k) => `labeled flowering: ${['no', 'maybe', 'yes'][c.lf[k]] ?? 'n/a'} (${src(k)})`
-      + `<br>drone flowering probability ${pv(c.f && c.f[c.li[k]])}` + (c.ltr[k] ? '<br>a training label of the drone classifier' : '');
-    const lText = (k) => `labeled leaf cover ${c.ll[k]}% (${src(k)})<br>drone leafless probability ${pv(c.d && c.d[c.li[k]])}`
-      + (c.ltr[k] ? '<br>a training label of the drone classifier' : '');
+    const answer = (v) => (['no', 'maybe', 'yes'][v] ? t(`lab.code.${['no', 'maybe', 'yes'][v]}`) : t('res.na'));
+    const fText = (k) => t('res.hover.labeledFlowering', {v: answer(c.lf[k]), src: src(k)})
+      + `<br>${t('res.hover.droneF', {p: pv(c.f && c.f[c.li[k]])})}` + trainNote(k);
+    const lText = (k) => t('res.hover.labeledLeaf', {v: c.ll[k], src: src(k)})
+      + `<br>${t('res.hover.droneL', {p: pv(c.d && c.d[c.li[k]])})}` + trainNote(k);
     const sym = (ks, base) => ks.map((k) => (c.lsrc[k] ? base.replace('square', 'diamond') : base));
     row('label: not flowering', 'flowering', all.filter((k) => c.lf[k] === 0),
         {color: G, size: 4, symbol: 'square'}, fText);
@@ -508,17 +506,17 @@ function drawPlot() {
         {color: L, size: 10, symbol: sym(ks, 'square')}, lText);
   }
   const sh = speciesShares(cur.sp);
-  const spName = cur.sp === '__all' ? 'all species' : cur.sp;
-  traces.push({x: dd, y: sh.dn.map(([e, n]) => (n ? e / n : null)), name: 'species: drone share',
+  const spName = cur.sp === '__all' ? t('res.allSpeciesLower') : cur.sp;
+  traces.push({x: dd, y: sh.dn.map(([e, n]) => (n ? e / n : null)), name: t('res.trace.speciesDrone'),
     xaxis: 'x', yaxis: 'y2', legend: 'legend2', mode: 'lines+markers', line: {color: N, width: 2},
     marker: {size: 4}, connectgaps: true, customdata: sh.dn,
-    hovertemplate: '%{x}<br>drone: %{customdata[0]} of %{customdata[1]} crowns<extra></extra>'});
+    hovertemplate: `%{x}<br>${t('res.hover.speciesDrone', {a: '%{customdata[0]}', b: '%{customdata[1]}'})}<extra></extra>`});
   const sIdx = SC.date.map((_, s) => s).filter((s) => sh.pn[s][1] >= MIN_OBS);
   traces.push({x: sIdx.map((s) => SC.date[s]), y: sIdx.map((s) => sh.pn[s][0] / sh.pn[s][1]),
-    name: 'species: Planet share', xaxis: 'x', yaxis: 'y2', legend: 'legend2', mode: 'markers',
+    name: t('res.trace.speciesPlanet'), xaxis: 'x', yaxis: 'y2', legend: 'legend2', mode: 'markers',
     marker: {size: 6, color: P},
     customdata: sIdx.map((s) => [...sh.pn[s], s]), isPlanet: true, sceneAt: 2,
-    hovertemplate: '%{x}<br>Planet: %{customdata[0]} of %{customdata[1]} clear crowns<extra></extra>'});
+    hovertemplate: `%{x}<br>${t('res.hover.speciesPlanet', {a: '%{customdata[0]}', b: '%{customdata[1]}'})}<extra></extra>`});
 
   const grid = COLORS.grid;
   const shapes = [{type: 'line', xref: 'paper', x0: 0, x1: 1, yref: 'y', y0: 0.5, y1: 0.5,
@@ -533,30 +531,31 @@ function drawPlot() {
   const axis = {gridcolor: grid, zeroline: false, linecolor: grid, tickfont: {color: COLORS.text2}};
   const layout = {
     margin: {l: 58, r: 12, t: 26, b: 26}, hovermode: 'closest', showlegend: true,
+    separators: '.,',   // decimal point in both languages, as in Panama
     legend: {orientation: 'h', y: 1.02, yanchor: 'bottom', x: 0, font: {size: 11}},
     // The species panel's own legend, inside its top-right corner.
     legend2: {orientation: 'h', y: 0.30, yanchor: 'top', x: 1, xanchor: 'right',
               bgcolor: 'rgba(25,25,25,.8)', font: {size: 11}},
     xaxis: {...axis, type: 'date', anchor: 'y2', range: prev},
     yaxis: {...axis, domain: [HAS_LABELS ? 0.57 : 0.42, 1], range: [-0.03, 1.03],
-            title: {text: `crown ${c.tag}`, font: {size: 11}}},
+            title: {text: t('res.axis.crown', {tag: c.tag}), font: {size: 11}}},
     yaxis3: {...axis, domain: [0.38, 0.50], anchor: 'x', type: 'category', categoryorder: 'array',
              categoryarray: ['leafless', 'flowering'], range: [-0.6, 1.6], visible: HAS_LABELS,
              tickfont: {size: 10, color: COLORS.text2},
-             tickvals: ['leafless', 'flowering'], ticktext: ['leafless', 'flowering']},
+             tickvals: ['leafless', 'flowering'], ticktext: [t('common.leafless'), t('common.flowering')]},
     yaxis2: {...axis, domain: [0, 0.30], rangemode: 'tozero',
-             title: {text: 'share with an event', font: {size: 11}}},
-    annotations: [...(HAS_LABELS ? [{text: 'Human labels, made by eye on the drone images',
+             title: {text: t('res.axis.share'), font: {size: 11}}},
+    annotations: [...(HAS_LABELS ? [{text: t('res.axis.humanLabels'),
                    xref: 'paper', yref: 'paper', x: 0, y: 0.505, yanchor: 'bottom', showarrow: false, xanchor: 'left',
                    font: {size: 11, color: COLORS.text2}}] : []),
-                  {text: `<i>${esc(spName)}</i>: share of crowns ≥ ${MIN_PX} px with an event; Planet scenes with ≥ ${MIN_OBS} clear crowns`,
+                  {text: t('res.axis.speciesNote', {sp: esc(spName), px: MIN_PX, n: MIN_OBS}),
                    xref: 'paper', yref: 'paper', x: 0, y: 0.31, yanchor: 'bottom', showarrow: false, xanchor: 'left',
                    font: {size: 11, color: COLORS.text2}}],
     shapes, plot_bgcolor: COLORS.surface, paper_bgcolor: COLORS.surface,
     font: {family: 'system-ui, -apple-system, "Segoe UI", sans-serif', size: 12, color: COLORS.text},
     hoverlabel: {bgcolor: '#000', bordercolor: '#363636', font: {color: COLORS.text, size: 11}},
   };
-  Plotly.react(ts, traces, layout, {displaylogo: false, responsive: true,
+  Plotly.react(ts, traces, layout, {displaylogo: false, responsive: true, locale: I18n.lang,
     modeBarButtonsToRemove: ['select2d', 'lasso2d', 'toImage']});
   if (!ts.dataset.wired) {
     ts.dataset.wired = '1';
@@ -576,41 +575,22 @@ function drawPlot() {
 /* ------------------------------------------------------------ dialogs */
 
 function showAbout() {
+  // The paragraphs are markup (res.aboutText.*); only the run's names are filled in.
+  const p = (k, vars) => `<p>${t(`res.aboutText.${k}`, vars)}</p>`;
   Shell.dialog(`
-    <h2>What is shown</h2>
-    <p><b>Drone.</b> Each crown's mean flowering and leafless probability from the drone
-      classifier on every flight (phantom to ${D.phantomEnd}, mavic after). The event
-      probability is 1 − (1 − flowering)(1 − leafless); above 0.5 counts as an event.</p>
-    <p><b>Planet.</b> The temporal Mask R-CNN applied to Planet scenes between flights
-      (${esc(D.run.title)}; ${esc(D.run.applyDir)}). <i>Max score</i> is the highest detection
-      score on a clear pixel of the crown. <i>Covered fraction</i> is the share of the crown's
-      clear pixels under a detection scoring at least 0.5; 0.25 or more counts as an event.
-      The chart plots the max score. Open circles are
-      scenes the Planet run could not coregister to the drone mosaic, so their crown scores
-      were read in raw Planet geometry and may belong to a neighboring crown.</p>
-    <p><b>Planet images.</b> The scene, score and cloud layers are registered to the drone
-      mosaic separately, scene by scene, so they line up with the outlines even where the
-      run's coregistration failed. The icon beside the date gives the details of
-      the image on screen; it becomes an amber warning triangle when the scene's crown scores
-      were not coregistered or its image could not be aligned.</p>
-    <p><b>Manual labels.</b> Labels made by eye on the drone images: Vicente's, and
-      Paulino's unverified ones where Vicente made none (diamonds). Leafless means a labeled
-      leaf cover below 50%.</p>
-    <p><b>Images.</b> The drone layer is the globally aligned mosaic of the flight, the same
-      one the labeling tool shows, at up to full resolution. The Planet layer is the scene's
-      RGB (2–98% stretch over clear pixels), with its detection scores and cloud mask as
-      optional overlays. Crown outlines are STRI's 2022 crown map, the one the Planet model
-      was applied with.</p>
-    <p class="muted">Click a crown on the map, or a point in the chart to show that flight or scene.</p>`);
+    <h2>${esc(t('res.about'))}</h2>
+    ${p('drone', {end: esc(D.phantomEnd)})}
+    ${p('planet', {title: esc(D.run.title), dir: esc(D.run.applyDir)})}
+    ${p('planetImages')}
+    ${p('manual')}
+    ${p('images')}
+    <p class="muted">${esc(t('res.aboutText.click'))}</p>`);
 }
 function showHelp() {
-  const keys = [['← →', 'Previous / next flight or Planet scene'], ['Z', 'Zoom to the crown'],
-                ['0', 'Zoom to the whole plot'], ['H', 'Hide or show the crowns'],
-                ['D / P', 'Show the drone flight / the Planet scene']];
-  Shell.dialog(`<h2>Keyboard shortcuts</h2><table>${
-    keys.map(([k, t]) => `<tr><td><kbd>${k}</kbd></td><td>${t}</td></tr>`).join('')}</table>
-    <p class="muted">Scroll to zoom the map. Drag in the chart to zoom its time axis;
-      double-click it to reset. Click a legend entry to hide or show a series.</p>`);
+  const keys = [['← →', 'step'], ['Z', 'crown'], ['0', 'plot'], ['H', 'hide'], ['D / P', 'layer']];
+  Shell.dialog(`<h2>${esc(t('common.keyboardShortcuts'))}</h2><table>${
+    keys.map(([k, what]) => `<tr><td><kbd>${k}</kbd></td><td>${esc(t(`res.keys.${what}`))}</td></tr>`).join('')}</table>
+    <p class="muted">${esc(t('res.keys.footer'))}</p>`);
 }
 
 /* ------------------------------------------------------------- wiring */
@@ -701,6 +681,5 @@ async function main() {
 
 main().catch((e) => {
   console.error(e);
-  $('crown-card').innerHTML = `<p class="warn">Could not load the results: ${esc(e.message)}.
-    Build them with portal/results/build.py.</p>`;
+  $('crown-card').innerHTML = `<p class="warn">${esc(t('res.loadFailed', {err: e.message}))}</p>`;
 });

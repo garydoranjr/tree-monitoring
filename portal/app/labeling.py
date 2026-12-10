@@ -30,6 +30,8 @@ from datetime import datetime, timedelta, timezone
 
 from flask import Blueprint, abort, g, jsonify, request
 
+from .i18n import _
+
 FLOWERING = {'yes', 'maybe', 'no'}
 SEGMENTATION = {'good', 'okay', 'bad'}
 QUEUES = ('events', 'outlines', 'review')
@@ -67,7 +69,7 @@ def make_blueprint(store, files, requires):
 
     def check(crown_id, date):
         if not ID_RE.match(str(crown_id or '')) or not DATE_RE.match(str(date or '')):
-            abort(400, 'bad crown or date')
+            abort(400, _('bad crown or date'))
 
     # ---- read ------------------------------------------------------------
 
@@ -198,14 +200,14 @@ def make_blueprint(store, files, requires):
         check(p.get('crown_id'), p.get('date'))
         fl, seg = p.get('is_flowering'), p.get('segmentation')
         if fl not in FLOWERING and not (p.get('not_visible') or p.get('dead')):
-            abort(400, 'is_flowering must be yes, maybe or no')
+            abort(400, _('is_flowering must be yes, maybe or no'))
         if seg is not None and seg not in SEGMENTATION:
-            abort(400, 'bad segmentation value')
+            abort(400, _('bad segmentation value'))
         leafing = p.get('leafing')
         if leafing is not None:
             leafing = float(leafing)
             if not 0 <= leafing <= 100:
-                abort(400, 'leafing must be 0-100')
+                abort(400, _('leafing must be 0-100'))
         intensity = p.get('flowering_intensity')
         seconds = p.get('seconds')
         user, crown_id, date, stamp = me(), p['crown_id'], p['date'], now()
@@ -241,14 +243,14 @@ def make_blueprint(store, files, requires):
         try:
             ring = [[round(float(x), 2), round(float(y), 2)] for x, y in p['coords']]
         except (KeyError, TypeError, ValueError):
-            abort(400, 'coords must be a list of [x, y]')
+            abort(400, _('coords must be a list of [x, y]'))
         if not 4 <= len(ring) <= 2000 or ring[0] != ring[-1]:
-            abort(400, 'coords must be a closed ring')
+            abort(400, _('coords must be a closed ring'))
         # 'confirmed' records that someone checked the outline and left it
         # as it was; on a mavic flight it also gives the flight its own copy.
         source = p.get('source', 'edited')
         if source not in ('edited', 'confirmed'):
-            abort(400, 'bad source')
+            abort(400, _('bad source'))
         crown_id, date, pk = p['crown_id'], p['date'], f"OUTLINE#{p['crown_id']}"
         for _ in range(5):
             have = store.query(pk, prefix=f'{date}#')
@@ -263,7 +265,7 @@ def make_blueprint(store, files, requires):
                 break
             time.sleep(0.05)      # someone saved the same version; take the next
         else:
-            abort(409, 'could not save the outline; try again')
+            abort(409, _('could not save the outline; try again'))
         store.update('COUNTER', f'USER#{me()}', add={'outline_edits': 1})
         close_task(p)
         return jsonify(ok=True, version=version)
@@ -313,7 +315,7 @@ def make_blueprint(store, files, requires):
     def rebuild():
         # Choosing tasks reads every prediction; it is done offline
         # (build_db.py, then export.py) and the result uploaded.
-        abort(501, 'Queues are rebuilt offline: portal/labeling/build_db.py, '
-                   'then portal/app/export.py.')
+        abort(501, _('Queues are rebuilt offline: portal/labeling/build_db.py, '
+                     'then portal/app/export.py.'))
 
     return bp

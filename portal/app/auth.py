@@ -28,6 +28,8 @@ from functools import wraps
 
 from flask import Blueprint, abort, g, jsonify, make_response, redirect, request
 
+from .i18n import PREFS, _, request_lang
+
 TOOLS = ('results', 'labeling', 'admin')
 DATA_TOOLS = {'results', 'labeling'}      # tools that read imagery and data files
 SESSION_COOKIE = 'portal_session'
@@ -138,10 +140,24 @@ def make_blueprint(cfg, store):
         if user is None:
             return jsonify(user=None, signin='/auth/login' if cloud else 'local')
         resp = jsonify(user=user['email'], tools=user['tools'],
-                       role='admin' if 'admin' in user['tools'] else 'member')
+                       role='admin' if 'admin' in user['tools'] else 'member',
+                       lang=user.get('lang'))
         start_session(resp, user['email'])   # sliding: each visit renews the week
         data_cookies(resp, user)
         return resp
+
+    @bp.post('/api/prefs')
+    def prefs():
+        """Save the person's choices on their account: for now the language
+        ('auto' follows the browser), so it follows them to other devices."""
+        user = current_user(cfg, store)
+        if user is None:
+            abort(401)
+        lang = (request.json or {}).get('lang')
+        if lang not in PREFS:
+            abort(400, _('lang must be one of auto, en, es'))
+        store.update('USER', user['email'], set={'lang': lang})
+        return jsonify(ok=True, lang=lang)
 
     @bp.post('/api/logout')
     def logout():
@@ -160,12 +176,12 @@ def make_blueprint(cfg, store):
             have been added by an admin, as on the hosted site."""
             email = clean_email((request.json or {}).get('email'))
             if not email:
-                abort(400, 'Enter an email address.')
+                abort(400, _('Enter an email address.'))
             if not store.query('USER', limit=1):
                 store.put({'pk': 'USER', 'sk': email, 'email': email, 'tools': list(TOOLS),
                            'created_at': now_iso(), 'added_by': 'first sign-in'})
             if store.get('USER', email) is None:
-                abort(403, 'That address has not been given access. Ask an admin to add it.')
+                abort(403, _('That address has not been given access. Ask an admin to add it.'))
             store.update('USER', email, set={'last_login': now_iso()})
             resp = jsonify(ok=True)
             start_session(resp, email)
@@ -191,13 +207,14 @@ def make_blueprint(cfg, store):
         return resp
 
     def message_page(title, text, status):
+        title, text = _(title), _(text)     # given in English, shown in the visitor's language
         resp = make_response(
-            '<!DOCTYPE html><meta charset="utf-8"><title>BCI crowns</title>'
+            f'<!DOCTYPE html><html lang="{request_lang()}"><meta charset="utf-8"><title>{_("BCI crowns")}</title>'
             '<meta name="viewport" content="width=device-width, initial-scale=1">'
             '<body style="font:15px system-ui;background:#111;color:#efefef;'
             'max-width:460px;margin:15vh auto;padding:0 20px">'
             f'<h2>{title}</h2><p style="color:#9c9c9c">{text}</p>'
-            '<p><a style="color:#338ced" href="/">Back to the site</a></p>', status)
+            f'<p><a style="color:#338ced" href="/">{_("Back to the site")}</a></p>', status)
         resp.headers['Cache-Control'] = 'no-store'
         return resp
 
@@ -266,7 +283,7 @@ def requires(cfg, store, tool=None):
             if user is None:
                 abort(401)
             if tool and tool not in user['tools']:
-                abort(403, f'You do not have access to this tool ({tool}).')
+                abort(403, _('You do not have access to this tool ({tool}).', tool=tool))
             return view(*args, **kwargs)
         return inner
     return wrap

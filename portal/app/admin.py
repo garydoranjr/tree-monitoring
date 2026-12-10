@@ -8,6 +8,7 @@ temporary password. Locally there is no Cognito, so only the first happens.
 from flask import Blueprint, abort, g, jsonify, request
 
 from .auth import TOOLS, clean_email, now_iso
+from .i18n import _
 
 DEFAULT_TOOLS = ('results',)
 
@@ -58,8 +59,8 @@ class CognitoIdentity:
         except self.client.exceptions.UsernameExistsException:
             pass      # the sign-in is already there; only the access was missing
         except self.client.exceptions.UnsupportedUserStateException:
-            abort(409, 'This person has already signed in; they can use '
-                       '"Forgot your password?" on the sign-in page.')
+            abort(409, _('This person has already signed in; they can use '
+                         '"Forgot your password?" on the sign-in page.'))
 
     def remove(self, email):
         try:
@@ -75,13 +76,13 @@ def make_blueprint(store, identity, requires):
     def tools_from(payload):
         tools = payload.get('tools')
         if not isinstance(tools, list) or any(t not in TOOLS for t in tools):
-            abort(400, f'tools must be a list from {", ".join(TOOLS)}')
+            abort(400, _('tools must be a list from {tools}', tools=', '.join(TOOLS)))
         return [t for t in TOOLS if t in tools]      # canonical order, no repeats
 
     def target(email):
         user = store.get('USER', clean_email(email) or '')
         if user is None:
-            abort(404, 'no such user')
+            abort(404, _('no such user'))
         return user
 
     @bp.get('/users')
@@ -103,10 +104,10 @@ def make_blueprint(store, identity, requires):
         p = request.json or {}
         email = clean_email(p.get('email'))
         if not email:
-            abort(400, 'Enter a valid email address.')
+            abort(400, _('Enter a valid email address.'))
         tools = tools_from(p)
         if store.get('USER', email) is not None:
-            abort(409, f'{email} already has access.')
+            abort(409, _('{email} already has access.', email=email))
         identity.invite(email)
         store.put({'pk': 'USER', 'sk': email, 'email': email, 'tools': tools,
                    'created_at': now_iso(), 'added_by': g.user['email']})
@@ -118,7 +119,7 @@ def make_blueprint(store, identity, requires):
         user = target(email)
         tools = tools_from(request.json or {})
         if user['email'] == g.user['email'] and 'admin' not in tools:
-            abort(400, 'You cannot remove your own admin access; ask another admin.')
+            abort(400, _('You cannot remove your own admin access; ask another admin.'))
         store.update('USER', user['email'], set={'tools': tools})
         return jsonify(ok=True, tools=tools)
 
@@ -133,7 +134,7 @@ def make_blueprint(store, identity, requires):
     def remove_user(email):
         user = target(email)
         if user['email'] == g.user['email']:
-            abort(400, 'You cannot remove yourself; ask another admin.')
+            abort(400, _('You cannot remove yourself; ask another admin.'))
         identity.remove(user['email'])
         store.delete('USER', user['email'])      # their labels stay, under their email
         return jsonify(ok=True)

@@ -48,6 +48,7 @@ textarea { width: 100%; resize: vertical; }
 /* The site header: a blue-gray band, set apart from the neutral panels below. */
 header {
   display: flex; align-items: center; gap: 12px; padding: 9px 14px;
+  flex-wrap: wrap; row-gap: 8px; justify-content: flex-end;   /* a narrow window gets a second row, at the right, not a clipped one */
   background: var(--header-bg); border-bottom: 1px solid var(--header-border);
   box-shadow: 0 2px 8px rgba(0, 0, 0, .45); position: relative; z-index: 30;
 }
@@ -206,3 +207,32 @@ a.button.primary { background: var(--accent); border-color: var(--accent); color
 }
 .swatch { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
 label.inline { display: flex; gap: 5px; align-items: center; }
+
+/* The user menu at the top right: who is signed in, the language, sign out. */
+#user-menu { position: relative; }
+#user-btn { display: flex; align-items: center; gap: 3px; padding: 3px 7px; }
+#user-btn svg { width: 18px; height: 18px; display: block; }
+#user-btn::after { content: "▾"; opacity: .7; font-size: 11px; }
+#user-menu .menu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 220px;
+  display: flex; flex-direction: column; padding: 6px; border-radius: 7px;
+  background: var(--surface-1); border: 1px solid var(--border);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .5);
+}
+#user-menu .menu[hidden] { display: none; }
+#user-menu .menu-label { padding: 6px 8px 2px; color: var(--text-secondary); font-size: 11px; }
+#user-menu .menu-label b { color: var(--text-primary); font-size: 13px; font-weight: 500; }
+#user-menu .menu-label + .menu-label { margin-top: 4px; letter-spacing: .04em; text-transform: uppercase; }
+#user-menu .menu button {
+  display: block; width: 100%; text-align: left; border: none; background: none;
+  padding: 5px 8px 5px 26px; border-radius: 5px; position: relative;
+}
+#user-menu .menu button:hover, #user-menu .menu button:focus-visible { background: var(--surface-2); outline: none; }
+#user-menu .menu button[aria-checked="true"]::before {
+  content: "✓"; position: absolute; left: 9px; color: var(--accent);
+}
+#user-menu .menu hr { border: none; border-top: 1px solid var(--border); margin: 6px 0; }
+/* English | Español on the sign-in box. */
+.lang-switch { display: flex; justify-content: flex-end; gap: 0; margin: -8px -8px 0 0; }
+.lang-switch button { border: none; background: none; padding: 2px 6px; color: var(--text-secondary); font-size: 12px; }
+.lang-switch button.on { color: var(--text-primary); background: none; text-decoration: underline; }
