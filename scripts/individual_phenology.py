@@ -439,15 +439,36 @@ CROWN_SPECIES = ['Jacaranda copaia', 'Quararibea stenophylla', 'Dipteryx oleifer
                  'Handroanthus guayacan']
 
 
-def _series_panel(ax, t, title):
+def _series_panel(ax, t, title, join=True):
     """Drone event probability and Planet score of one unit, flight by flight,
-    with their Pearson correlation in the title."""
+    with their Pearson correlation in the title. join=False draws the points
+    only, without lines between flights."""
     t = t.sort_values('flight')
     r = _corr(t['p_event'].values, t['score'].values, 'pearson')
-    ax.plot(t['flight'], t['p_event'], color=INK, lw=1, marker='o', ms=2.2)
-    ax.plot(t['flight'], t['score'], color=C_PLANET, lw=1, marker='o', ms=2.2)
+    lw = 1 if join else 0
+    ax.plot(t['flight'], t['p_event'], color=INK, lw=lw, marker='o', ms=2.2 if join else 2.6)
+    ax.plot(t['flight'], t['score'], color=C_PLANET, lw=lw, marker='o', ms=2.2 if join else 2.6)
     ax.set_ylim(0, max(0.05, 1.08 * np.nanmax(t[['p_event', 'score']].values)))
     ax.set_title(f'{title}\nr = {r:.2f} over {len(t)} flights', fontsize=8.5, loc='left')
+    style(ax)
+    return r
+
+
+def _scatter_panel(ax, t, title):
+    """The same pairs as _series_panel, one point per flight: drone event
+    probability against Planet score, with the least-squares line."""
+    x, y = t['p_event'].values, t['score'].values
+    r = _corr(x, y, 'pearson')
+    ax.scatter(x, y, s=10, color=C_PLANET, alpha=0.55, lw=0)
+    if np.isfinite(r):
+        b, a = np.polyfit(x, y, 1)
+        xx = np.array([x.min(), x.max()])
+        ax.plot(xx, a + b * xx, color=INK, lw=1)
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.set_aspect('equal')
+    ax.set_title(f'{title}\nr = {r:.2f}, R² = {r * r:.2f} over {len(t)} flights',
+                 fontsize=8.5, loc='left')
     style(ax)
     return r
 
@@ -459,44 +480,92 @@ def _series_legend(fig):
         loc='upper center', ncol=2, frameon=False, fontsize=9)
 
 
-def plot_species_examples(pairs, outdir):
+def _points_legend(fig):
+    fig.legend(handles=[
+        plt.Line2D([], [], color=INK, marker='o', ms=3, lw=0, label='drone probability of either event'),
+        plt.Line2D([], [], color=C_PLANET, marker='o', ms=3, lw=0, label='Planet score')],
+        loc='upper center', ncol=2, frameon=False, fontsize=9)
+
+
+def _species_title(sp, n):
+    return f'$\\it{{{sp.replace(" ", "~")}}}$ ({n} crowns)'
+
+
+def plot_species_examples(pairs, outdir, kind='series'):
+    """kind: series (joined points), points (no lines) or scatter."""
     means = unit_means(pairs)
     n = pairs.groupby('species')['tag'].nunique()
-    fig, axes = plt.subplots(3, 4, figsize=(14, 8.4), sharex=True, layout='constrained')
+    if kind == 'scatter':
+        fig, axes = plt.subplots(3, 4, figsize=(11, 9.4), sharex=True, sharey=True,
+                                 layout='constrained')
+    else:
+        fig, axes = plt.subplots(3, 4, figsize=(14, 8.4), sharex=True, layout='constrained')
     rows = []
     for ax, sp in zip(axes.ravel(), EXAMPLE_SPECIES):
-        r = _series_panel(ax, means[means['species'] == sp],
-                          f'$\\it{{{sp.replace(" ", "~")}}}$ ({n[sp]} crowns)')
+        t = means[means['species'] == sp]
+        if kind == 'scatter':
+            r = _scatter_panel(ax, t, _species_title(sp, n[sp]))
+        else:
+            r = _series_panel(ax, t, _species_title(sp, n[sp]), join=kind == 'series')
         rows.append({'species': sp, 'n_crowns': int(n[sp]), 'r_event': r})
-    _series_legend(fig)
-    fig.get_layout_engine().set(rect=(0, 0, 1, 0.96))
-    fig.supylabel('mean over the crowns seen at the flight')
     t0, t1 = pairs['flight'].min(), pairs['flight'].max()
-    fig.supxlabel(f'drone flight ({t0:%Y-%m} to {t1:%Y-%m})')
-    save(fig, outdir, 'species_corr_examples')
+    if kind == 'scatter':
+        fig.supxlabel('drone probability of either event, mean over the crowns seen at the flight')
+        fig.supylabel('Planet score, mean over the crowns seen at the flight')
+    else:
+        (_series_legend if kind == 'series' else _points_legend)(fig)
+        fig.get_layout_engine().set(rect=(0, 0, 1, 0.96))
+        fig.supylabel('mean over the crowns seen at the flight')
+        fig.supxlabel(f'drone flight ({t0:%Y-%m} to {t1:%Y-%m})')
+    name = {'series': 'species_corr_examples', 'points': 'species_corr_examples_points',
+            'scatter': 'species_corr_scatter'}[kind]
+    save(fig, outdir, name)
     return pd.DataFrame(rows)
 
 
-def plot_crown_examples(pairs, crowns, outdir):
-    fig, axes = plt.subplots(len(CROWN_SPECIES), 3, figsize=(12, 2.4 * len(CROWN_SPECIES) + 0.8),
-                             sharex=True, layout='constrained')
-    rows = []
-    for row, sp in zip(axes, CROWN_SPECIES):
+def crown_picks(crowns):
+    """The highest, median and lowest crown of each of CROWN_SPECIES."""
+    out = []
+    for sp in CROWN_SPECIES:
         c = crowns[(crowns['species'] == sp) & crowns['r'].notna()].sort_values('r')
-        picks = (('highest', c.iloc[-1]), ('median', c.iloc[(len(c) - 1) // 2]),
-                 ('lowest', c.iloc[0]))
+        out.append((sp, len(c), (('highest', c.iloc[-1]), ('median', c.iloc[(len(c) - 1) // 2]),
+                                 ('lowest', c.iloc[0]))))
+    return out
+
+
+def plot_crown_examples(pairs, crowns, outdir, kind='series'):
+    """kind: series (joined points), points (no lines) or scatter."""
+    nr = len(CROWN_SPECIES)
+    if kind == 'scatter':
+        fig, axes = plt.subplots(nr, 3, figsize=(9.6, 3.2 * nr + 0.6), sharex=True, sharey=True,
+                                 layout='constrained')
+    else:
+        fig, axes = plt.subplots(nr, 3, figsize=(12, 2.4 * nr + 0.8), sharex=True,
+                                 layout='constrained')
+    rows = []
+    for row, (sp, nc, picks) in zip(axes, crown_picks(crowns)):
         for ax, (which, cr) in zip(row, picks):
             t = pairs[pairs['tag'] == cr['tag']]
-            r = _series_panel(ax, t, f'$\\it{{{short(sp).replace(" ", "~")}}}$ crown {cr["tag"]}, '
-                                     f'{cr["area_m2"]:.0f} m² ({which} of {len(c)})')
+            title = (f'$\\it{{{short(sp).replace(" ", "~")}}}$ crown {cr["tag"]}, '
+                     f'{cr["area_m2"]:.0f} m² ({which} of {nc})')
+            if kind == 'scatter':
+                r = _scatter_panel(ax, t, title)
+            else:
+                r = _series_panel(ax, t, title, join=kind == 'series')
             rows.append({'species': sp, 'which': which, 'tag': cr['tag'],
                          'area_m2': cr['area_m2'], 'n_flights': len(t), 'r_event': r})
-    _series_legend(fig)
-    fig.get_layout_engine().set(rect=(0, 0, 1, 1 - 0.35 / fig.get_figheight()))
-    fig.supylabel('drone probability or Planet score of the crown')
     t0, t1 = pairs['flight'].min(), pairs['flight'].max()
-    fig.supxlabel(f'drone flight ({t0:%Y-%m} to {t1:%Y-%m})')
-    save(fig, outdir, 'crown_corr_examples')
+    if kind == 'scatter':
+        fig.supxlabel('drone probability of either event for the crown')
+        fig.supylabel('Planet score of the crown')
+    else:
+        (_series_legend if kind == 'series' else _points_legend)(fig)
+        fig.get_layout_engine().set(rect=(0, 0, 1, 1 - 0.35 / fig.get_figheight()))
+        fig.supylabel('drone probability or Planet score of the crown')
+        fig.supxlabel(f'drone flight ({t0:%Y-%m} to {t1:%Y-%m})')
+    name = {'series': 'crown_corr_examples', 'points': 'crown_corr_examples_points',
+            'scatter': 'crown_corr_scatter'}[kind]
+    save(fig, outdir, name)
     return pd.DataFrame(rows)
 
 
@@ -1764,55 +1833,286 @@ def plot_methods(P, S, table, outdir):
     save(fig, outdir, 'corr_pearson_vs_spearman')
 
 
+PAIR_TAG = 156239                 # the J. copaia crown with the highest correlation
+PAIR_SPANS = [('2023-01-20', '2023-04-20', 'weekly flights'),
+              ('2022-09-15', '2022-12-31', 'monthly flights')]
+
+
+def _pair_lanes(ax, flights, scenes, crown, window, t0, t1, bands=True, mark=None):
+    """Drone flights (top lane) linked to every Planet scene within `window`
+    days (bottom lane); scenes clear over the crown are coloured by score.
+    bands draws each flight's window (when flights are too close for that,
+    `mark` brackets the window of that one flight instead)."""
+    t0, t1 = pd.Timestamp(t0), pd.Timestamp(t1)
+    pad = pd.Timedelta(days=window)
+    fl = flights[(flights >= t0 - pad) & (flights <= t1 + pad)]
+    sc = scenes[(scenes >= t0 - pad) & (scenes <= t1 + pad)]
+    cs = crown.groupby('date')['score'].mean()
+    for f in fl:
+        if bands:
+            ax.axvspan(f - pad, f + pad, ymin=0.08, ymax=0.88, color=C_PLANET, alpha=0.08, lw=0)
+        ax.axvspan(f - pd.Timedelta(days=2), f + pd.Timedelta(days=2), ymin=0.08, ymax=0.88,
+                   color=INK, alpha=0.12, lw=0)
+    if mark is not None:
+        f = pd.Timestamp(mark)
+        ax.annotate('', xy=(f - pad, 1.22), xytext=(f + pad, 1.22),
+                    arrowprops=dict(arrowstyle='|-|', color=C_PLANET, lw=1.2,
+                                    shrinkA=0, shrinkB=0, mutation_scale=4))
+        ax.text(f, 1.3, f'±{window} d window of this flight', ha='center', va='bottom',
+                fontsize=8, color=INK)
+    for f in fl:
+        near = sc[np.abs((sc - f).days) <= window]
+        for d in near:
+            ax.plot([f, d], [1, 0], color=C_PLANET if d in cs.index else '#9a9a9a',
+                    lw=0.8, alpha=0.8, zorder=1)
+        ax.plot([f], [1], 'v', color=INK if len(near) else 'white', mec=INK, ms=7, zorder=3)
+    clear = sc[sc.isin(cs.index)]
+    ax.scatter(sc[~sc.isin(cs.index)], np.zeros((~sc.isin(cs.index)).sum()), s=22,
+               color='white', edgecolor='#9a9a9a', zorder=3)
+    pts = ax.scatter(clear, np.zeros(len(clear)), s=26, c=cs.reindex(clear).values,
+                     cmap='Blues', vmin=-0.15, vmax=1, edgecolor=C_PLANET, lw=0.6, zorder=3)
+    ax.set_xlim(t0, t1)
+    ax.set_ylim(-0.35, 1.55)
+    ax.set_yticks([0, 1], ['Planet\nscenes', 'drone\nflights'])
+    ax.spines[['top', 'right', 'left']].set_visible(False)
+    ax.tick_params(axis='y', length=0)
+    return pts
+
+
+def plot_pairing(T, source, outdir, window=10, tag=PAIR_TAG):
+    """How the drone flights and the Planet scenes are paired."""
+    drone, planet, pairs = T['drone'], T['planet'][source], T['pairs'][source]
+    flights = pd.DatetimeIndex(np.sort(drone['date'].unique()))
+    scenes = pd.DatetimeIndex(np.sort(planet['date'].unique()))
+    crown = planet[planet['tag'] == tag]
+    pc = pairs[pairs['tag'] == tag].sort_values('flight')
+    sp = short(crown['species'].iloc[0])
+    # Days from each flight to the nearest scene, over the Planet period.
+    lo, hi = scenes.min() - pd.Timedelta(days=window), scenes.max() + pd.Timedelta(days=window)
+    fin = flights[(flights >= lo) & (flights <= hi)]
+    gap = np.array([np.abs((scenes - f).days).min() for f in fin])
+    n_in = int((gap <= window).sum())
+    nsc = pairs.groupby('flight')['n_scenes'].max().reindex(fin[gap <= window])
+
+    fig = plt.figure(figsize=(12, 9.6), layout='constrained')
+    gs = fig.add_gridspec(4, 2, height_ratios=[1, 1.15, 1, 1.15])
+    a_lane = fig.add_subplot(gs[0, :])
+    a_val = fig.add_subplot(gs[1, :], sharex=a_lane)
+    b_lane = fig.add_subplot(gs[2, :])
+    c_gap = fig.add_subplot(gs[3, 0])
+    c_n = fig.add_subplot(gs[3, 1])
+
+    (t0, t1, lab), (u0, u1, lab2) = PAIR_SPANS
+    pts = _pair_lanes(a_lane, flights, scenes, crown, window, t0, t1, bands=False,
+                      mark='2023-03-14')
+    a_lane.set_title(f'(a) {lab}, $\\it{{{sp.replace(" ", "~")}}}$ crown {tag}: each flight is '
+                     f'paired with every scene within ±{window} days', fontsize=9.5, loc='left')
+    cb = fig.colorbar(pts, ax=[a_lane, a_val, b_lane], shrink=0.35, pad=0.01, anchor=(0, 1))
+    cb.set_label('Planet score\nof the crown', fontsize=8)
+    # The values that enter the correlation.
+    cw = crown[crown['date'].between(pd.Timestamp(t0) - pd.Timedelta(days=window),
+                                     pd.Timestamp(t1) + pd.Timedelta(days=window))]
+    a_val.scatter(cw['date'], cw['score'], s=14, color='white', edgecolor=C_PLANET, lw=0.8,
+                  label='Planet score of a single scene', zorder=2)
+    pw = pc[pc['flight'].between(t0, t1)]
+    a_val.plot(pw['flight'], pw['score'], 'o', color=C_PLANET, ms=5,
+               label=f'Planet score paired with the flight (mean of the scenes within ±{window} d)',
+               zorder=3)
+    a_val.plot(pw['flight'], pw['p_event'], 'o', color=INK, ms=5,
+               label='drone probability of either event at the flight', zorder=3)
+    a_val.set_ylim(0, 1.05)
+    a_val.set_ylabel('crown value')
+    a_val.legend(fontsize=8, frameon=False, loc='upper left')
+    a_val.set_title('values entering the correlation: one (drone, Planet) pair per flight',
+                    fontsize=9.5, loc='left')
+    style(a_val)
+
+    _pair_lanes(b_lane, flights, scenes, crown, window, u0, u1)
+    b_lane.set_title(f'(b) {lab2}: a flight with no clear scene within ±{window} days '
+                     '(open triangle) is left out', fontsize=9.5, loc='left')
+
+    bins = np.arange(0, 45, 1)
+    c_gap.hist(np.clip(gap, 0, 43.5), bins=bins, color=C_PLANET, edgecolor='white', lw=0.5)
+    # Bin k holds gaps of k days; the cut-off keeps gaps up to `window`.
+    c_gap.axvline(window + 1, color=INK, lw=1, ls='--')
+    c_gap.axvspan(0, 3, color=INK, alpha=0.12, lw=0)
+    c_gap.text(window + 1.6, c_gap.get_ylim()[1] * 0.92,
+               f'{n_in} of {len(fin)} flights paired\n{len(fin) - n_in} beyond ±{window} d',
+               fontsize=8.5, va='top')
+    c_gap.set_xlabel('days from a flight to the nearest usable Planet scene (last bin: ≥ 43)')
+    c_gap.set_ylabel('drone flights')
+    c_gap.set_title('(c) distance to the nearest scene', fontsize=9.5, loc='left')
+    style(c_gap)
+
+    c_n.hist(nsc.values, bins=np.arange(0.5, nsc.max() + 1.5), color=C_PLANET,
+             edgecolor='white', lw=0.5)
+    c_n.set_xlabel(f'Planet scenes within ±{window} days of a paired flight')
+    c_n.set_ylabel('drone flights')
+    c_n.set_title(f'(d) scenes averaged per flight (median {np.median(nsc):.0f})',
+                  fontsize=9.5, loc='left')
+    style(c_n)
+    fig.legend(handles=[
+        plt.Line2D([], [], marker='v', color=INK, lw=0, ms=7, label='drone flight, paired'),
+        plt.Line2D([], [], marker='v', mfc='white', mec=INK, lw=0, ms=7,
+                   label='drone flight, no scene in window'),
+        plt.Line2D([], [], marker='o', mfc='#9ecae1', mec=C_PLANET, lw=0, ms=6,
+                   label='Planet scene clear over the crown (fill: score)'),
+        plt.Line2D([], [], marker='o', mfc='white', mec='#9a9a9a', lw=0, ms=6,
+                   label='Planet scene, crown not clear'),
+        plt.Rectangle((0, 0), 1, 1, color=INK, alpha=0.12,
+                      label='±2 d of a flight: training scenes, excluded')],
+        loc='outside upper center', ncol=5, frameon=False, fontsize=8)
+    save(fig, outdir, 'pairing_illustration')
+    shared = sum(int((np.abs((flights - d).days) <= window).sum() >= 2) for d in scenes)
+    used = sum(int((np.abs((flights - d).days) <= window).any()) for d in scenes)
+    return {'window_days': window, 'flights_in_planet_period': len(fin),
+            'flights_paired': n_in, 'flights_unpaired': len(fin) - n_in,
+            'min_days_flight_to_scene': int(gap.min()),
+            'median_days_flight_to_nearest_scene': float(np.median(gap)),
+            'median_scenes_per_paired_flight': float(np.median(nsc)),
+            'max_scenes_per_paired_flight': int(nsc.max()),
+            'scene_dates': len(scenes), 'scene_dates_used': used,
+            'scene_dates_used_by_2plus_flights': shared,
+            'crown_flight_pairs': len(pairs),
+            'median_scenes_per_crown_flight': float(pairs['n_scenes'].median())}
+
+
 @cli.command()
 @click.option('--outdir', default=str(DEFAULT_OUT), show_default=True)
 @click.option('--tables', default=str(TABLES), show_default=True)
+@click.option('--materials', default=str(DEFAULT_OUT / 'materials'), show_default=True,
+              help='Directory holding the corr_*.csv tables written by `scales`.')
 @click.option('--source', default='mrcnn', show_default=True)
-def examples(outdir, tables, source):
-    """The series behind the species and crown correlations of `scales`."""
+def examples(outdir, tables, materials, source):
+    """The series behind the species and crown correlations of `scales`, as
+    joined series, as points only and as scatter plots, and how the flights
+    and scenes are paired."""
     outdir = Path(outdir)
     mat = outdir / 'materials'
-    pairs = build_tables(Path(tables), 10)['pairs'][source]
-    crowns = pd.read_csv(mat / 'corr_crowns.csv')
-    sp = plot_species_examples(pairs, outdir)
-    cr = plot_crown_examples(pairs, crowns, outdir)
-    # The panels recompute the correlations reported by `scales`.
-    ref = pd.read_csv(mat / 'corr_species_means.csv').set_index('species')['r_event']
-    assert np.allclose(sp['r_event'], ref.reindex(sp['species']).values, atol=1e-9)
-    assert np.allclose(cr['r_event'], crowns.set_index('tag').loc[cr['tag'], 'r'].values,
-                       atol=1e-9)
+    mat.mkdir(parents=True, exist_ok=True)
+    ref_mat = Path(materials)
+    T = build_tables(Path(tables), 10)
+    pairs = T['pairs'][source]
+    crowns = pd.read_csv(ref_mat / 'corr_crowns.csv')
+    ref = pd.read_csv(ref_mat / 'corr_species_means.csv').set_index('species')['r_event']
+    for kind in ('series', 'points', 'scatter'):
+        sp = plot_species_examples(pairs, outdir, kind)
+        cr = plot_crown_examples(pairs, crowns, outdir, kind)
+        # The panels recompute the correlations reported by `scales`.
+        assert np.allclose(sp['r_event'], ref.reindex(sp['species']).values, atol=1e-9)
+        assert np.allclose(cr['r_event'], crowns.set_index('tag').loc[cr['tag'], 'r'].values,
+                           atol=1e-9)
+    sp['r2_event'] = sp['r_event'] ** 2
+    cr['r2_event'] = cr['r_event'] ** 2
     sp.to_csv(mat / 'species_corr_examples.csv', index=False)
     cr.to_csv(mat / 'crown_corr_examples.csv', index=False)
+    pstats = plot_pairing(T, source, outdir)
+    (mat / 'pairing_summary.json').write_text(json.dumps(pstats, indent=1))
     t0, t1 = pairs['flight'].min(), pairs['flight'].max()
-    common = (
-        'the Planet score (blue, covered fraction of the crown under Mask R-CNN '
-        'detections, averaged over the clear scenes within 10 days of the flight; '
-        'crown at least 50% clear and at least 36 m², scene coregistered) and the '
-        'drone probability of either event, flowering and/or leaf loss (black, '
-        'uncalibrated classifier output, which sits near 0.2 when nothing happens)')
+    nfl = pairs['flight'].nunique()
+    planet_def = (
+        'covered fraction of the crown under Mask R-CNN detections, averaged over the '
+        'clear scenes within 10 days of the flight; crown at least 50% clear and at '
+        'least 36 m², scene coregistered')
+    drone_def = ('uncalibrated classifier output for either event, flowering and/or leaf '
+                 'loss, which sits near 0.2 when nothing happens')
+    common = (f'the Planet score (blue, {planet_def}) and the drone probability of either '
+              f'event (black, {drone_def})')
+    sp_avg = ('both averaged over the crowns of the species seen at the flight (flights '
+              'with at least 5 such crowns)')
+    sp_title = ('The title gives the number of crowns of the species matched to Planet and '
+                'the Pearson correlation r of the two series over the flights shown, the '
+                'value used for the species in `scale_corr_distribution`')
+    cr_title = ('The title gives the crown tag, its area, its rank among the crowns of the '
+                'species with a correlation (at least 15 paired flights and 3 drone events, '
+                'and a Planet detection), and the Pearson correlation r of the two series '
+                'over the flights shown, the value used for the crown in '
+                '`scale_corr_distribution`')
+    span = (f'The series cover {nfl} drone flights, {t0:%Y-%m} to {t1:%Y-%m}, and no '
+            'smoothing is applied.')
+    pts_note = ('Each point is one drone flight; the points are not joined, since the '
+                'interval between flights ranges from a week to several months and a line '
+                'would suggest values in between that were not measured.')
     write_caption(outdir, 'species_corr_examples', 'examples', (
         'The species-level series behind the Planet-drone correlation, for the twelve '
         'species of the seasonal-cycle figure: at each drone flight, ' + common + ', '
-        'both averaged over the crowns of the species seen at the flight (flights with '
-        'at least 5 such crowns). The title gives the number of crowns of the species '
-        'matched to Planet and the Pearson correlation r of the two series over the '
-        f'flights shown, the value used for the species in `scale_corr_distribution`. '
-        f'Unlike the seasonal-cycle figure, the values are neither thresholded into '
-        f'shares nor folded onto calendar month. The series cover {pairs["flight"].nunique()} '
-        f'drone flights, {t0:%Y-%m} to {t1:%Y-%m}, and no smoothing is applied.'))
+        + sp_avg + '. ' + sp_title + '. Unlike the seasonal-cycle figure, the values are '
+        'neither thresholded into shares nor folded onto calendar month. ' + span))
+    write_caption(outdir, 'species_corr_examples_points', 'examples', (
+        'The species-level series behind the Planet-drone correlation, as in '
+        '`species_corr_examples` but drawn as points only: at each drone flight, ' + common
+        + ', ' + sp_avg + '. ' + pts_note + ' ' + sp_title + '. ' + span))
+    write_caption(outdir, 'species_corr_scatter', 'examples', (
+        'Scatter plots of the pairs behind the species-level Planet-drone correlation, for '
+        'the twelve species of `species_corr_examples` (same panels, same order): each '
+        'point is one drone flight, with the drone probability of either event (x, '
+        f'{drone_def}) against the Planet score (y, {planet_def}), ' + sp_avg + '. The '
+        'black line is the least-squares fit of Planet score on drone probability. The '
+        'title gives the number of crowns of the species matched to Planet, the Pearson '
+        'correlation r of the points and its square R², the share of the variance of the '
+        'Planet score explained by a linear fit on the drone probability; r is the value '
+        'used for the species in `scale_corr_distribution`. ' + span))
     write_caption(outdir, 'crown_corr_examples', 'examples', (
         'The crown-level series behind the Planet-drone correlation, for the crowns '
         'with the highest, median and lowest correlation (columns) within each of four '
-        'species (rows): at each drone flight, ' + common + '. The title gives the crown '
-        'tag, its area, its rank among the crowns of the species with a correlation '
-        '(at least 15 paired flights and 3 drone events, and a Planet detection), and the '
-        'Pearson correlation r of the two series over the flights shown, the value used '
-        f'for the crown in `scale_corr_distribution`. The series cover drone flights '
-        f'{t0:%Y-%m} to {t1:%Y-%m}, and no smoothing is applied.'),
+        'species (rows): at each drone flight, ' + common + '. ' + cr_title + '. ' + span),
         notes='The lowest crowns are mostly ones Planet barely detects: the drone sees '
               'events but the Planet score stays near zero.')
+    write_caption(outdir, 'crown_corr_examples_points', 'examples', (
+        'The crown-level series behind the Planet-drone correlation, as in '
+        '`crown_corr_examples` but drawn as points only, for the crowns with the highest, '
+        'median and lowest correlation (columns) within each of four species (rows): at '
+        'each drone flight, ' + common + '. ' + pts_note + ' ' + cr_title + '. ' + span))
+    write_caption(outdir, 'crown_corr_scatter', 'examples', (
+        'Scatter plots of the pairs behind the crown-level Planet-drone correlation, for '
+        'the crowns of `crown_corr_examples` (highest, median and lowest correlation within '
+        'each of four species; same panels, same order): each point is one drone flight, '
+        f'with the drone probability of either event for the crown (x, {drone_def}) '
+        f'against the Planet score of the crown (y, {planet_def}). The black line is the '
+        'least-squares fit of Planet score on drone probability. The title gives the crown '
+        'tag, its area, its rank among the crowns of the species with a correlation, the '
+        'Pearson correlation r of the points and its square R², the share of the variance '
+        'of the Planet score explained by a linear fit on the drone probability. ' + span),
+        notes='Most points sit at a Planet score of 0 and a drone probability near 0.2 '
+              '(nothing happening); r is carried by the few flights with an event.')
+    P = pstats
+    write_caption(outdir, 'pairing_illustration', 'examples', (
+        'How drone flights and Planet scenes are paired for the Planet-drone correlation. '
+        f'(a) Weekly flights, 2023-01-20 to 2023-04-20, for *{short(T["planet"][source].loc[T["planet"][source]["tag"] == PAIR_TAG, "species"].iloc[0])}* '
+        f'crown {PAIR_TAG}: each drone flight (top lane, black triangle) is linked to every '
+        f'Planet scene (bottom lane) within ±10 days of it (the bracket marks the window '
+        'of one flight; with weekly flights the windows overlap); scenes '
+        'clear over the crown (at least 50% clear, scene coregistered) are filled by the '
+        'crown\'s Planet score (covered fraction under Mask R-CNN detections, white 0 to '
+        'dark blue 1) and linked in blue, while scenes in the set but not clear over this '
+        'crown are open grey circles linked in grey and not used for it. The grey band of '
+        '±2 days around each flight holds no scenes: those were the Mask R-CNN training '
+        'scenes and are excluded from the applied set. A scene within 10 days of two '
+        'flights is used for both. The panel below shows the values that enter the '
+        'correlation: the score of each clear scene (open blue circles), their mean, the '
+        'Planet value paired with the flight (filled blue), and the drone probability of '
+        'either event for the crown at the flight (black; uncalibrated classifier output). '
+        '(b) Monthly flights, 2022-09-15 to 2022-12-31, same encoding with each flight\'s '
+        '±10-day window shaded light blue: a flight with no '
+        'scene within ±10 days (open triangle) has no Planet value and is left out. '
+        f'(c) Days from each of the {P["flights_in_planet_period"]} drone flights in the '
+        f'Planet period (2019-12 to 2026-01) to the nearest scene of the set (any crown '
+        f'clear), with the 10-day cut-off (dashed) and the excluded ±2 days (grey): '
+        f'{P["flights_paired"]} flights are paired and {P["flights_unpaired"]} are not. '
+        f'(d) Number of scenes within 10 days of each paired flight (median '
+        f'{P["median_scenes_per_paired_flight"]:.0f}, at most '
+        f'{P["max_scenes_per_paired_flight"]}); for a single crown fewer are clear '
+        f'(median {P["median_scenes_per_crown_flight"]:.0f} per crown-flight).'),
+        notes=(f'{P["scene_dates_used"]} of {P["scene_dates"]} scene dates fall within 10 '
+               f'days of a flight; {P["scene_dates_used_by_2plus_flights"]} of them are '
+               'used by two or more flights. The scenes more than 10 days from any flight '
+               '(mostly in the monthly years and after the last flight) do not enter the '
+               'correlation. With a 5-day window the median species correlation (Spearman, '
+               'either event) is 0.36 over 96 flights, with 10 days 0.34 over 125, with 15 '
+               'days 0.33 over 140 (phenology_corr_window_sensitivity.csv of 2026-11-17).'))
     click.echo(sp.round(2).to_string(index=False))
     click.echo(cr.round(2).to_string(index=False))
+    click.echo(json.dumps(pstats, indent=1))
 
 
 @cli.command('compare-methods')

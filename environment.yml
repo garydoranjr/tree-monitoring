@@ -23,7 +23,7 @@ dependencies:
   - cartopy
   - numpy
   - requests
-  - pandas
+  - pandas>=3   # the cached phenology_tables_w*.pkl are pandas-3 pickles
   - rioxarray
   - rasterstats
   - rasterio
