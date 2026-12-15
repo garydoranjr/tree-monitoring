@@ -361,9 +361,13 @@ def correlate_crowns(pairs, min_pairs=15, min_events=3, kind='spearman'):
     return pd.DataFrame(rows)
 
 
-def short(name):
+def short(name, n=4):
+    """Shortened binomial for crowded labels: the genus in full and the
+    epithet cut to its first `n` letters (Quararibea stenophylla ->
+    Quararibea sten.). The first four letters keep every species in the
+    plot distinct."""
     g, _, s = name.partition(' ')
-    return f'{g[0]}. {s}' if s else name
+    return f'{g} {s[:n]}.' if len(s) > n + 1 else name
 
 
 def plot_heatmap(tabs, outdir):

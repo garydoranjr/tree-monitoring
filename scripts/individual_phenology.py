@@ -579,8 +579,8 @@ def plot_crown_examples(pairs, crowns, outdir, kind='series'):
     for row, (sp, nc, picks) in zip(axes, crown_picks(crowns)):
         for ax, (which, cr) in zip(row, picks):
             t = pairs[pairs['tag'] == cr['tag']]
-            title = (f'$\\it{{{short(sp).replace(" ", "~")}}}$ crown {cr["tag"]}, '
-                     f'{cr["area_m2"]:.0f} m² ({which} of {nc})')
+            title = (f'$\\it{{{sp.replace(" ", "~")}}}$ crown {cr["tag"]}\n'
+                     f'{cr["area_m2"]:.0f} m², {which} of {nc}')
             if kind == 'scatter':
                 r = _scatter_panel(ax, t, title)
             else:
@@ -1454,8 +1454,8 @@ def selftest(rng):
 
 # ------------------------------------------------------- timing figures
 
-def _label(sp, ty):
-    return f'{short(sp)}, {TYPE_NAME[ty]}'
+def _label(sp, ty, full=False):
+    return f'{sp if full else short(sp)}, {TYPE_NAME[ty]}'
 
 
 def plot_repeatability(rt, outdir):
@@ -1517,7 +1517,7 @@ def plot_year_pairs(pk, rt, prs, outdir, n=6):
         ax.set_xlim(-lim, lim)
         ax.set_ylim(-lim, lim)
         ax.set_aspect('equal')
-        ax.set_title(f'{_label(r["species"], r["type"])}\nrepeatability {r["icc"]:.2f}',
+        ax.set_title(f'{_label(r["species"], r["type"], full=True)}\nrepeatability {r["icc"]:.2f}',
                      fontsize=9, style='italic', loc='left')
         ax.legend(fontsize=6.5, frameon=False, loc='upper left')
         style(ax)
@@ -1552,7 +1552,7 @@ def plot_raster(pk, examples, outdir):
         ax.set_yticks([])
         ax.set_ylim(-1, len(order))
         ax.set_xlabel('peak date, days from the species\nmedian of that season')
-        ax.set_title(f'{_label(sp, ty)} ({len(order)} trees)', fontsize=9,
+        ax.set_title(f'{_label(sp, ty, full=True)} ({len(order)} trees)', fontsize=9,
                      style='italic', loc='left')
         ax.legend(fontsize=6.5, frameon=False, ncol=2, loc='lower right',
                   handletextpad=0.1, columnspacing=0.6)
@@ -1921,7 +1921,7 @@ def plot_pairing(T, source, outdir, window=10, tag=PAIR_TAG):
     scenes = pd.DatetimeIndex(np.sort(planet['date'].unique()))
     crown = planet[planet['tag'] == tag]
     pc = pairs[pairs['tag'] == tag].sort_values('flight')
-    sp = short(crown['species'].iloc[0])
+    sp = crown['species'].iloc[0]
     # Days from each flight to the nearest scene, over the Planet period.
     lo, hi = scenes.min() - pd.Timedelta(days=window), scenes.max() + pd.Timedelta(days=window)
     fin = flights[(flights >= lo) & (flights <= hi)]
@@ -2137,7 +2137,7 @@ def examples(outdir, tables, materials, source, window):
     P = pstats
     write_caption(outdir, 'pairing_illustration', cmd, (
         'How drone flights and Planet scenes are paired for the Planet-drone correlation. '
-        f'(a) Weekly flights, {PAIR_SPAN[0]} to {PAIR_SPAN[1]}, for *{short(T["planet"][source].loc[T["planet"][source]["tag"] == PAIR_TAG, "species"].iloc[0])}* '
+        f'(a) Weekly flights, {PAIR_SPAN[0]} to {PAIR_SPAN[1]}, for *{T["planet"][source].loc[T["planet"][source]["tag"] == PAIR_TAG, "species"].iloc[0]}* '
         f'crown {PAIR_TAG}: each drone flight (top lane, triangle) is linked to every '
         f'Planet scene (bottom lane) within ±{window} days of it (the bracket marks the window '
         'of one flight; with weekly flights the windows overlap). Scenes clear over the '
