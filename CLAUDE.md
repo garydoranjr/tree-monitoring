@@ -75,6 +75,13 @@ Reference example (for `solar_radiation_comparison.pdf`):
 > each day of year, with the observability data extending over
 > 2022-2023, and the radiation for 2001-2024.
 
+## Species names in figures
+
+Write the full binomial (e.g. *Quararibea stenophylla*) wherever it
+fits. When it does not fit (panel titles, tick labels, legends), keep
+the genus in full and abbreviate the species epithet (*Quararibea
+sten.*), rather than abbreviating the genus (*Q. stenophylla*).
+
 ## Documentation invariants
 
 ### Observability pipeline docs
