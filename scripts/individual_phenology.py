@@ -97,6 +97,24 @@ def cell_masks(t, win):
     return out
 
 
+def cell_months(ty, sub, win):
+    """Calendar months a heatmap cell keeps (None for all flights), as in
+    cell_masks."""
+    other = {'flower': 'decid', 'decid': 'flower'}
+    if sub == 'all':
+        return None
+    if sub == 'dry':
+        return sorted(dp.DRY_MONTHS)
+    if sub == 'wet':
+        return [m for m in range(1, 13) if m not in dp.DRY_MONTHS]
+    if win[ty] is None:
+        return None
+    m = set(win[ty]['months'])
+    if sub == 'pure' and win[other[ty]] is not None:
+        m -= set(win[other[ty]]['core'])
+    return sorted(m)
+
+
 def correlate_units(sp_pairs, drone, kind, n_boot, rng, min_flights=20):
     """One row per unit (species, or the whole plot): the correlation of the
     Planet share with each drone share over each subset of flights, with a
@@ -766,6 +784,7 @@ def page_data(T, source, n_boot, rng):
     for unit, (t, mk) in masks.items():
         d = seen if unit == PLOT else seen[seen['species'] == unit]
         g = d.groupby('date')[['flower', 'decid', 'event']].mean()
+        win = event_windows(drone.assign(species=PLOT) if unit == PLOT else drone, unit)
         cells = []
         for ty, sub in CELLS:
             key = cell_key(ty, sub, 'r')
@@ -781,7 +800,8 @@ def page_data(T, source, n_boot, rng):
                           'rho': _r([tab_s.loc[unit, skey]])[0],
                           'cis': _r([tab_s.loc[unit, f'{skey}_lo'],
                                      tab_s.loc[unit, f'{skey}_hi']], 2),
-                          'idx': np.nonzero(m)[0].tolist()})
+                          'idx': np.nonzero(m)[0].tolist(),
+                          'months': cell_months(ty, sub, win)})
         units.append({
             'name': unit, 'label': unit if unit == PLOT else short(unit),
             'n_crowns': int(tab.loc[unit, 'n_crowns']),
@@ -984,6 +1004,53 @@ function mark(sel) {
 function show(sel) { cur = sel; mark(sel); if (sel.kind === 'species') showSpecies(sel.u, sel.c); else showTree(sel.i); }
 
 // ---------------------------------------------------------- right panels
+// Shaded bands over the calendar months a cell keeps, one per month and year
+// across the span of the unit's flights (none when the cell uses all flights).
+function monthBands(months, flights) {
+  if (!months || !flights.length) return [];
+  const first = flights[0], last = flights[flights.length - 1], out = [];
+  const y0 = +first.slice(0, 4), y1 = +last.slice(0, 4);
+  const iso = (y, m) => `${y}-${String(m).padStart(2, '0')}-01`;
+  // Clipped to the flights, so the bands do not stretch the time axis.
+  for (let y = y0; y <= y1; y++) months.forEach(m => {
+    const lo = iso(y, m), hi = m === 12 ? iso(y + 1, 1) : iso(y, m + 1);
+    if (hi <= first || lo > last) return;
+    out.push({type: 'rect', xref: 'x', yref: 'paper', x0: lo < first ? first : lo, x1: hi > last ? last : hi,
+      y0: 0, y1: 1, fillcolor: C.planet, opacity: 0.08, line: {width: 0}, layer: 'below'});
+  });
+  return out;
+}
+// Hovering a flight in either right-hand plot rings the same flight in the
+// other (the hovered plot shows its own tooltip). Points are matched by flight
+// date: in the scatter the date is the point's text, in the time series its x.
+// Only the other plot is redrawn: redrawing the hovered one would end its hover.
+function flightOf(p, id) { return String(id === 'scatter' ? p.text : p.x).slice(0, 10); }
+function ringAt(id, date) {
+  const el = document.getElementById(id), sc = id === 'scatter', xs = [], ys = [];
+  if (!el.data) return;
+  el.data.forEach(t => {
+    if (t.mode !== 'markers' || t.name === 'flight hovered') return;
+    const keys = sc ? (t.text || []) : (t.x || []);
+    keys.forEach((k, j) => { if (date && String(k).slice(0, 10) === date) { xs.push(t.x[j]); ys.push(t.y[j]); } });
+  });
+  let k = el.data.findIndex(t => t.name === 'flight hovered');
+  if (k < 0) {
+    Plotly.addTraces(el, {x: [], y: [], mode: 'markers', type: 'scatter', name: 'flight hovered',
+      showlegend: false, hoverinfo: 'skip',
+      marker: {color: 'rgba(0,0,0,0)', size: 16, line: {color: C.ink, width: 2.5}}});
+    k = el.data.length - 1;
+  }
+  Plotly.restyle(el, {x: [xs], y: [ys]}, [k]);
+}
+function linkPlots() {
+  [['scatter', 'series'], ['series', 'scatter']].forEach(([a, b]) => {
+    const el = document.getElementById(a);
+    if (el._linked) return; el._linked = true;
+    el.on('plotly_hover', ev => { const p = ev.points.find(q => q.data.name !== 'flight hovered');
+      if (p) ringAt(b, flightOf(p, a)); });
+    el.on('plotly_unhover', () => ringAt(b, null));
+  });
+}
 function showSpecies(ui, ci) {
   const U = D.units[ui], cell = U.cells[ci], ty = D.types[ci], col = C[ty];
   const info = document.getElementById('info');
@@ -1006,7 +1073,9 @@ function showSpecies(ui, ci) {
     `${U.flight.length} flights${ci95} · ${MNAME[OTHER[method]]} = ${val(cell[OTHER[method]])}` +
     ` · median ${U.n_crowns} crowns per flight` + (pinned ? ' · <span class="pin">pinned</span>' : '') +
     `<br><span class="hint">Recomputed in the page from the highlighted points` +
-    `${rk ? ' (plotted as ranks, ties sharing their mean rank)' : ''}: ${SYM[method]} = ${fmt(r)}.</span>`;
+    `${rk ? ' (plotted as ranks, ties sharing their mean rank)' : ''}: ${SYM[method]} = ${fmt(r)}.` +
+    (cell.months ? ' Shaded months in the time series are the ones this subset keeps.' : '') +
+    ' Hover a flight in either plot to ring it in both.</span>';
   const ht = rk ? '%{text}<br>drone rank %{x}<br>Planet rank %{y}<extra></extra>'
     : '%{text}<br>drone %{x:.3f}<br>Planet %{y:.3f}<extra></extra>';
   Plotly.react('scatter', [
@@ -1039,7 +1108,9 @@ function showSpecies(ui, ci) {
     hovertemplate: '%{x}<br>Planet %{y:.3f}<extra></extra>'});
   Plotly.react('series', tr, {margin: {l: 62, r: 16, t: 26, b: 36}, plot_bgcolor: '#fff',
     xaxis: axis('', {type: 'date'}), yaxis: axis('share of crowns', {rangemode: 'tozero'}),
+    shapes: monthBands(cell.months, U.flight),
     legend: {orientation: 'h', y: 1.12, font: {size: 11}}, hovermode: 'closest'}, CFG);
+  linkPlots();
 }
 function showTree(i) {
   const c = D.crowns[i], k = TYPE_KEYS[ttype], col = C[k];
@@ -1085,6 +1156,7 @@ function showTree(i) {
    {margin: {l: 62, r: 16, t: 26, b: 36}, plot_bgcolor: '#fff',
     xaxis: axis('', {type: 'date'}), yaxis: axis('probability or covered fraction', {range: [-0.03, 1.03]}),
     legend: {orientation: 'h', y: 1.14, font: {size: 11}}, hovermode: 'closest'}, CFG);
+  linkPlots();
 }
 
 // --------------------------------------------------------------- controls
