@@ -911,6 +911,8 @@ function axis(title, extra) {
     zeroline: false, linecolor: C.ink, ticks: 'outside', tickfont: {size: 11}}, extra || {});
 }
 function fmt(v) { return (v >= 0 ? '' : '−') + Math.abs(v).toFixed(2); }
+// R², the share of the Planet variance explained by a linear fit on the drone series (Pearson only).
+function r2txt(v) { return method === 'r' && v !== null && v !== undefined ? `, R² = ${(v * v).toFixed(2)}` : ''; }
 
 // ------------------------------------------------------------ heatmaps
 function drawSpeciesHeat() {
@@ -921,7 +923,7 @@ function drawSpeciesHeat() {
     text: text, texttemplate: '%{text}', textfont: {size: 10},
     colorscale: RDBU, zmin: -1, zmax: 1, xgap: 1, ygap: 1, hoverinfo: 'none',
     colorbar: {title: {text: MNAME[method], side: 'right'}, thickness: 10, len: 0.35, y: 1, yanchor: 'top'}}],
-   {height: 100 + 19 * y.length, margin: {l: 150, r: 60, t: 80, b: 10},
+   {height: 100 + 19 * y.length, margin: {l: 175, r: 60, t: 80, b: 10},
     xaxis: {side: 'top', tickvals: D.cols.map((c, i) => i),
       ticktext: D.cols.map(c => c.replace(/, /g, ',<br>')),
       tickangle: 0, tickfont: {size: 9.5}, fixedrange: true},
@@ -1000,7 +1002,7 @@ function showSpecies(ui, ci) {
   const xr = [Math.min(...px), Math.max(...px)];
   const cv = cell[CIKEY[method]];
   const ci95 = cv[0] === null ? '' : `, 95% interval ${fmt(cv[0])} to ${fmt(cv[1])}`;
-  info.innerHTML = `${name} · ${D.cols[ci]} · <b>${MNAME[method]} = ${val(cell[method])}</b> over ${cell.n} of ` +
+  info.innerHTML = `${name} · ${D.cols[ci]} · <b>${MNAME[method]} = ${val(cell[method])}${r2txt(cell[method])}</b> over ${cell.n} of ` +
     `${U.flight.length} flights${ci95} · ${MNAME[OTHER[method]]} = ${val(cell[OTHER[method]])}` +
     ` · median ${U.n_crowns} crowns per flight` + (pinned ? ' · <span class="pin">pinned</span>' : '') +
     `<br><span class="hint">Recomputed in the page from the highlighted points` +
@@ -1048,7 +1050,7 @@ function showTree(i) {
   const r = pearson(px, py), [a, b] = fitLine(px, py), xr = [Math.min(...px), Math.max(...px)];
   const rv = cm[ttype];
   document.getElementById('info').innerHTML = `<b>Tag ${c.tag}</b>, <i>${c.sp}</i> · crown ${c.area} m² · ` +
-    `drone ${TYPE_NAME[k]} probability against Planet score · <b>${MNAME[method]} = ${val(rv)}</b> over ` +
+    `drone ${TYPE_NAME[k]} probability against Planet score · <b>${MNAME[method]} = ${val(rv)}${r2txt(rv)}</b> over ` +
     `${c.n} paired flights (either ${val(cm[0])}, flowering ${val(cm[1])}, leaf loss ${val(cm[2])}) · ` +
     `${MNAME[OTHER[method]]} = ${val(c[OTHER[method]][ttype])}` +
     (pinned ? ' · <span class="pin">pinned</span>' : '') +
