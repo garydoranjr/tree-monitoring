@@ -1865,49 +1865,42 @@ def plot_methods(P, S, table, outdir):
 
 
 PAIR_TAG = 156239                 # the J. copaia crown with the highest correlation
-PAIR_SPANS = [('2023-01-20', '2023-04-20', 'weekly flights'),
-              ('2022-09-15', '2022-12-31', 'monthly flights')]
+PAIR_SPAN = ('2023-01-20', '2023-04-20')
 
 
-def _pair_lanes(ax, flights, scenes, crown, window, t0, t1, bands=True, mark=None):
+def _pair_lanes(ax, flights, scenes, crown, window, t0, t1, mark):
     """Drone flights (top lane) linked to every Planet scene within `window`
-    days (bottom lane); scenes clear over the crown are coloured by score.
-    bands draws each flight's window (when flights are too close for that,
-    `mark` brackets the window of that one flight instead)."""
+    days (bottom lane); scenes clear over the crown are filled. `mark`
+    brackets the window of one flight."""
     t0, t1 = pd.Timestamp(t0), pd.Timestamp(t1)
     pad = pd.Timedelta(days=window)
     fl = flights[(flights >= t0 - pad) & (flights <= t1 + pad)]
     sc = scenes[(scenes >= t0 - pad) & (scenes <= t1 + pad)]
     cs = crown.groupby('date')['score'].mean()
     for f in fl:
-        if bands:
-            ax.axvspan(f - pad, f + pad, ymin=0.08, ymax=0.88, color=C_PLANET, alpha=0.08, lw=0)
         ax.axvspan(f - pd.Timedelta(days=2), f + pd.Timedelta(days=2), ymin=0.08, ymax=0.88,
                    color=INK, alpha=0.12, lw=0)
-    if mark is not None:
-        f = pd.Timestamp(mark)
-        ax.annotate('', xy=(f - pad, 1.22), xytext=(f + pad, 1.22),
-                    arrowprops=dict(arrowstyle='|-|', color=C_PLANET, lw=1.2,
-                                    shrinkA=0, shrinkB=0, mutation_scale=4))
-        ax.text(f, 1.3, f'±{window} d window of this flight', ha='center', va='bottom',
-                fontsize=8, color=INK)
+    f = pd.Timestamp(mark)
+    ax.annotate('', xy=(f - pad, 1.22), xytext=(f + pad, 1.22),
+                arrowprops=dict(arrowstyle='|-|', color=C_PLANET, lw=1.2,
+                                shrinkA=0, shrinkB=0, mutation_scale=4))
+    ax.text(f, 1.3, f'±{window} d window of this flight', ha='center', va='bottom',
+            fontsize=8, color=INK)
     for f in fl:
         near = sc[np.abs((sc - f).days) <= window]
         for d in near:
             ax.plot([f, d], [1, 0], color=C_PLANET if d in cs.index else '#9a9a9a',
                     lw=0.8, alpha=0.8, zorder=1)
         ax.plot([f], [1], 'v', color=INK if len(near) else 'white', mec=INK, ms=7, zorder=3)
-    clear = sc[sc.isin(cs.index)]
-    ax.scatter(sc[~sc.isin(cs.index)], np.zeros((~sc.isin(cs.index)).sum()), s=22,
-               color='white', edgecolor='#9a9a9a', zorder=3)
-    pts = ax.scatter(clear, np.zeros(len(clear)), s=26, c=cs.reindex(clear).values,
-                     cmap='Blues', vmin=-0.15, vmax=1, edgecolor=C_PLANET, lw=0.6, zorder=3)
+    clear = sc.isin(cs.index)
+    ax.scatter(sc[~clear], np.zeros((~clear).sum()), s=26, color='white',
+               edgecolor='#9a9a9a', lw=1, zorder=3)
+    ax.scatter(sc[clear], np.zeros(clear.sum()), s=26, color=C_PLANET, zorder=3)
     ax.set_xlim(t0, t1)
     ax.set_ylim(-0.35, 1.55)
     ax.set_yticks([0, 1], ['Planet\nscenes', 'drone\nflights'])
     ax.spines[['top', 'right', 'left']].set_visible(False)
     ax.tick_params(axis='y', length=0)
-    return pts
 
 
 def plot_pairing(T, source, outdir, window=10, tag=PAIR_TAG):
@@ -1925,21 +1918,18 @@ def plot_pairing(T, source, outdir, window=10, tag=PAIR_TAG):
     n_in = int((gap <= window).sum())
     nsc = pairs.groupby('flight')['n_scenes'].max().reindex(fin[gap <= window])
 
-    fig = plt.figure(figsize=(12, 9.6), layout='constrained')
-    gs = fig.add_gridspec(4, 2, height_ratios=[1, 1.15, 1, 1.15])
+    fig = plt.figure(figsize=(12, 7.6), layout='constrained')
+    gs = fig.add_gridspec(3, 2, height_ratios=[1, 1.15, 1.15])
     a_lane = fig.add_subplot(gs[0, :])
     a_val = fig.add_subplot(gs[1, :], sharex=a_lane)
-    b_lane = fig.add_subplot(gs[2, :])
-    c_gap = fig.add_subplot(gs[3, 0])
-    c_n = fig.add_subplot(gs[3, 1])
+    c_gap = fig.add_subplot(gs[2, 0])
+    c_n = fig.add_subplot(gs[2, 1])
 
-    (t0, t1, lab), (u0, u1, lab2) = PAIR_SPANS
-    pts = _pair_lanes(a_lane, flights, scenes, crown, window, t0, t1, bands=False,
-                      mark='2023-03-14')
-    a_lane.set_title(f'(a) {lab}, $\\it{{{sp.replace(" ", "~")}}}$ crown {tag}: each flight is '
-                     f'paired with every scene within ±{window} days', fontsize=9.5, loc='left')
-    cb = fig.colorbar(pts, ax=[a_lane, a_val, b_lane], shrink=0.35, pad=0.01, anchor=(0, 1))
-    cb.set_label('Planet score\nof the crown', fontsize=8)
+    t0, t1 = PAIR_SPAN
+    _pair_lanes(a_lane, flights, scenes, crown, window, t0, t1, mark='2023-03-14')
+    a_lane.set_title(f'(a) weekly flights, $\\it{{{sp.replace(" ", "~")}}}$ crown {tag}: each '
+                     f'flight is paired with every scene within ±{window} days',
+                     fontsize=9.5, loc='left')
     # The values that enter the correlation.
     cw = crown[crown['date'].between(pd.Timestamp(t0) - pd.Timedelta(days=window),
                                      pd.Timestamp(t1) + pd.Timedelta(days=window))]
@@ -1958,10 +1948,6 @@ def plot_pairing(T, source, outdir, window=10, tag=PAIR_TAG):
                     fontsize=9.5, loc='left')
     style(a_val)
 
-    _pair_lanes(b_lane, flights, scenes, crown, window, u0, u1)
-    b_lane.set_title(f'(b) {lab2}: a flight with no clear scene within ±{window} days '
-                     '(open triangle) is left out', fontsize=9.5, loc='left')
-
     bins = np.arange(0, 45, 1)
     c_gap.hist(np.clip(gap, 0, 43.5), bins=bins, color=C_PLANET, edgecolor='white', lw=0.5)
     # Bin k holds gaps of k days; the cut-off keeps gaps up to `window`.
@@ -1972,24 +1958,24 @@ def plot_pairing(T, source, outdir, window=10, tag=PAIR_TAG):
                fontsize=8.5, va='top')
     c_gap.set_xlabel('days from a flight to the nearest usable Planet scene (last bin: ≥ 43)')
     c_gap.set_ylabel('drone flights')
-    c_gap.set_title('(c) distance to the nearest scene', fontsize=9.5, loc='left')
+    c_gap.set_title('(b) distance to the nearest scene', fontsize=9.5, loc='left')
     style(c_gap)
 
     c_n.hist(nsc.values, bins=np.arange(0.5, nsc.max() + 1.5), color=C_PLANET,
              edgecolor='white', lw=0.5)
     c_n.set_xlabel(f'Planet scenes within ±{window} days of a paired flight')
     c_n.set_ylabel('drone flights')
-    c_n.set_title(f'(d) scenes averaged per flight (median {np.median(nsc):.0f})',
+    c_n.set_title(f'(c) scenes averaged per flight (median {np.median(nsc):.0f})',
                   fontsize=9.5, loc='left')
     style(c_n)
     fig.legend(handles=[
         plt.Line2D([], [], marker='v', color=INK, lw=0, ms=7, label='drone flight, paired'),
         plt.Line2D([], [], marker='v', mfc='white', mec=INK, lw=0, ms=7,
                    label='drone flight, no scene in window'),
-        plt.Line2D([], [], marker='o', mfc='#9ecae1', mec=C_PLANET, lw=0, ms=6,
-                   label='Planet scene clear over the crown (fill: score)'),
+        plt.Line2D([], [], marker='o', color=C_PLANET, lw=0, ms=6,
+                   label='Planet scene, crown clear (used)'),
         plt.Line2D([], [], marker='o', mfc='white', mec='#9a9a9a', lw=0, ms=6,
-                   label='Planet scene, crown not clear'),
+                   label='Planet scene, crown not clear (not used)'),
         plt.Rectangle((0, 0), 1, 1, color=INK, alpha=0.12,
                       label='±2 d of a flight: training scenes, excluded')],
         loc='outside upper center', ncol=5, frameon=False, fontsize=8)
@@ -2135,28 +2121,26 @@ def examples(outdir, tables, materials, source):
     P = pstats
     write_caption(outdir, 'pairing_illustration', 'examples', (
         'How drone flights and Planet scenes are paired for the Planet-drone correlation. '
-        f'(a) Weekly flights, 2023-01-20 to 2023-04-20, for *{short(T["planet"][source].loc[T["planet"][source]["tag"] == PAIR_TAG, "species"].iloc[0])}* '
-        f'crown {PAIR_TAG}: each drone flight (top lane, black triangle) is linked to every '
-        f'Planet scene (bottom lane) within ±10 days of it (the bracket marks the window '
-        'of one flight; with weekly flights the windows overlap); scenes '
-        'clear over the crown (at least 50% clear, scene coregistered) are filled by the '
-        'crown\'s Planet score (covered fraction under Mask R-CNN detections, white 0 to '
-        'dark blue 1) and linked in blue, while scenes in the set but not clear over this '
-        'crown are open grey circles linked in grey and not used for it. The grey band of '
-        '±2 days around each flight holds no scenes: those were the Mask R-CNN training '
-        'scenes and are excluded from the applied set. A scene within 10 days of two '
-        'flights is used for both. The panel below shows the values that enter the '
-        'correlation: the score of each clear scene (open blue circles), their mean, the '
-        'Planet value paired with the flight (filled blue), and the drone probability of '
-        'either event for the crown at the flight (black; uncalibrated classifier output). '
-        '(b) Monthly flights, 2022-09-15 to 2022-12-31, same encoding with each flight\'s '
-        '±10-day window shaded light blue: a flight with no '
-        'scene within ±10 days (open triangle) has no Planet value and is left out. '
-        f'(c) Days from each of the {P["flights_in_planet_period"]} drone flights in the '
+        f'(a) Weekly flights, {PAIR_SPAN[0]} to {PAIR_SPAN[1]}, for *{short(T["planet"][source].loc[T["planet"][source]["tag"] == PAIR_TAG, "species"].iloc[0])}* '
+        f'crown {PAIR_TAG}: each drone flight (top lane, triangle) is linked to every '
+        'Planet scene (bottom lane) within ±10 days of it (the bracket marks the window '
+        'of one flight; with weekly flights the windows overlap). Scenes clear over the '
+        'crown (at least 50% clear, scene coregistered) are filled blue and linked in '
+        'blue; scenes in the set but not clear over this crown are open grey circles '
+        'linked in grey and not used for it. A flight with no scene within ±10 days '
+        '(open triangle) has no Planet value and is left out. The grey band of ±2 days '
+        'around each flight holds no scenes: those were the Mask R-CNN training scenes '
+        'and are excluded from the applied set. A scene within 10 days of two flights is '
+        'used for both. The panel below shows the values that enter the correlation: the '
+        'Planet score of each clear scene (open blue circles; covered fraction of the '
+        'crown under Mask R-CNN detections), their mean, the Planet value paired with the '
+        'flight (filled blue), and the drone probability of either event for the crown at '
+        'the flight (black; uncalibrated classifier output). '
+        f'(b) Days from each of the {P["flights_in_planet_period"]} drone flights in the '
         f'Planet period (2019-12 to 2026-01) to the nearest scene of the set (any crown '
         f'clear), with the 10-day cut-off (dashed) and the excluded ±2 days (grey): '
         f'{P["flights_paired"]} flights are paired and {P["flights_unpaired"]} are not. '
-        f'(d) Number of scenes within 10 days of each paired flight (median '
+        f'(c) Number of scenes within 10 days of each paired flight (median '
         f'{P["median_scenes_per_paired_flight"]:.0f}, at most '
         f'{P["max_scenes_per_paired_flight"]}); for a single crown fewer are clear '
         f'(median {P["median_scenes_per_crown_flight"]:.0f} per crown-flight).'),
