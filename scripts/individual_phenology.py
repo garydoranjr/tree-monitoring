@@ -279,8 +279,9 @@ def plot_heatmap_pearson(tab, outdir):
     save(fig, outdir, 'phenology_corr_species_pearson')
 
 
-def plot_distribution(crowns, sp_means, plot_means, outdir):
-    fig, axes = plt.subplots(1, 3, figsize=(10.5, 4), sharey=True)
+def plot_distribution(crowns, sp_means, plot_means, outdir, with_plot=True):
+    """Correlations per crown, per species and (with_plot) for the whole plot."""
+    fig, axes = plt.subplots(1, 3, figsize=(10.5 if with_plot else 8.4, 4), sharey=True)
     rng = np.random.default_rng(1)
     for ax, ty in zip(axes, ('event', 'flower', 'decid')):
         ccol = 'r' if ty == 'event' else f'r_{ty}'
@@ -292,19 +293,20 @@ def plot_distribution(crowns, sp_means, plot_means, outdir):
             ax.plot([x - 0.3, x + 0.3], [q[1], q[1]], color=INK, lw=2)
             ax.plot([x, x], [q[0], q[2]], color=INK, lw=1)
             ax.text(x + 0.33, q[1], f'{q[1]:.2f}', va='center', fontsize=8)
-        pv = plot_means[f'r_{ty}'].iloc[0]
-        ax.plot(2, pv, 'D', ms=8, color=C_TYPE[ty], mec=INK)
-        ax.text(2.2, pv, f'{pv:.2f}', va='center', fontsize=8)
+        labels = [f'individual\ncrowns\n(n = {len(groups[0])})', f'species\n(n = {len(groups[1])})']
+        if with_plot:
+            pv = plot_means[f'r_{ty}'].iloc[0]
+            ax.plot(2, pv, 'D', ms=8, color=C_TYPE[ty], mec=INK)
+            ax.text(2.2, pv, f'{pv:.2f}', va='center', fontsize=8)
+            labels.append('whole plot')
         ax.axhline(0, color=INK, lw=0.8)
-        ax.set_xticks([0, 1, 2], [f'individual\ncrowns\n(n = {len(groups[0])})',
-                                  f'species\n(n = {len(groups[1])})',
-                                  'whole plot'], fontsize=8)
-        ax.set_xlim(-0.5, 2.6)
+        ax.set_xticks(range(len(labels)), labels, fontsize=8)
+        ax.set_xlim(-0.5, len(labels) - 0.4)
         ax.set_title(f'drone {TYPE_NAME[ty]}', fontsize=10, loc='left')
         style(ax)
     axes[0].set_ylabel('Pearson correlation of Planet with drone')
     axes[0].set_ylim(-1, 1)
-    save(fig, outdir, 'scale_corr_distribution')
+    save(fig, outdir, 'scale_corr_distribution' if with_plot else 'scale_corr_distribution_no_plot')
 
 
 def plot_species_vs_crowns(crowns, sp_means, outdir, min_crowns=3):
@@ -673,6 +675,7 @@ def scales(outdir, tables, source, n_boot, check_spearman, window):
     crowns.to_csv(mat / 'corr_crowns.csv', index=False)
 
     plot_distribution(crowns, sp_means, plot_means, outdir)
+    plot_distribution(crowns, sp_means, plot_means, outdir, with_plot=False)
     svc = plot_species_vs_crowns(crowns, sp_means, outdir)
     plot_own_vs_conspecific(crowns, outdir)
     plot_crown_factors(crowns, outdir).to_csv(mat / 'corr_crowns_by_factor.csv',
