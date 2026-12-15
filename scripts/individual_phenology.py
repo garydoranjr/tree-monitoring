@@ -523,6 +523,37 @@ def plot_species_examples(pairs, outdir, kind='series'):
     return pd.DataFrame(rows)
 
 
+def plot_plot_scatter(pairs, outdir):
+    """Scatter plots behind the whole-plot correlations: per flight, the mean
+    drone probability of each series against the mean Planet score over all
+    crowns matched to Planet."""
+    t = unit_means(pairs.assign(species=PLOT))
+    fig, axes = plt.subplots(1, 3, figsize=(11, 4.1), sharey=True, layout='constrained')
+    rows = []
+    for ax, ty in zip(axes, ('event', 'flower', 'decid')):
+        x, y = t[PROB[ty]].values, t['score'].values
+        r = _corr(x, y, 'pearson')
+        ax.scatter(x, y, s=14, color=C_PLANET, alpha=0.6, lw=0)
+        b, a = np.polyfit(x, y, 1)
+        xx = np.array([x.min(), x.max()])
+        ax.plot(xx, a + b * xx, color=INK, lw=1)
+        pad = 0.05 * np.ptp(x)
+        ax.set_xlim(x.min() - pad, x.max() + pad)
+        ax.set_ylim(0, 1.05 * y.max())
+        name = 'either event' if ty == 'event' else TYPE_NAME[ty]
+        ax.set_xlabel(f'drone probability of {name}')
+        ax.set_title(f'drone {name}\nr = {r:.2f}, R² = {r * r:.2f} over {len(t)} flights',
+                     fontsize=9, loc='left')
+        style(ax)
+        rows.append({'series': ty, 'n_flights': len(t), 'r': r, 'r2': r * r})
+    axes[0].set_ylabel('Planet score')
+    fig.suptitle(f'whole plot: means over the crowns seen at each flight '
+                 f'(median {t["n"].median():.0f} of {pairs["tag"].nunique()} crowns)',
+                 fontsize=10, x=0.01, ha='left')
+    save(fig, outdir, 'plot_corr_scatter')
+    return pd.DataFrame(rows), t
+
+
 def crown_picks(crowns):
     """The highest, median and lowest crown of each of CROWN_SPECIES."""
     out = []
@@ -2006,6 +2037,11 @@ def examples(outdir, tables, materials, source):
     cr['r2_event'] = cr['r_event'] ** 2
     sp.to_csv(mat / 'species_corr_examples.csv', index=False)
     cr.to_csv(mat / 'crown_corr_examples.csv', index=False)
+    pl, pl_means = plot_plot_scatter(pairs, outdir)
+    # The whole-plot correlations reported by `scales`.
+    pref = json.loads((ref_mat / 'corr_scales_summary.json').read_text())['means']['plot']
+    assert np.allclose(pl['r'], [pref[ty] for ty in pl['series']], atol=1e-9)
+    pl.to_csv(mat / 'plot_corr_scatter.csv', index=False)
     pstats = plot_pairing(T, source, outdir)
     (mat / 'pairing_summary.json').write_text(json.dumps(pstats, indent=1))
     t0, t1 = pairs['flight'].min(), pairs['flight'].max()
@@ -2075,6 +2111,27 @@ def examples(outdir, tables, materials, source):
         'of the Planet score explained by a linear fit on the drone probability. ' + span),
         notes='Most points sit at a Planet score of 0 and a drone probability near 0.2 '
               '(nothing happening); r is carried by the few flights with an event.')
+    pr = pl.set_index('series')['r']
+    write_caption(outdir, 'plot_corr_scatter', 'examples', (
+        'Scatter plots of the pairs behind the whole-plot Planet-drone correlation, for '
+        'the three drone series (panels): each point is one drone flight, with the drone '
+        'probability (x; either event, flowering, or leaf loss; uncalibrated classifier '
+        'output, which sits near 0.2 when nothing happens) against the Planet score (y, '
+        f'{planet_def}), both averaged over all crowns matched to Planet that were seen at '
+        f'the flight (median {pl_means["n"].median():.0f} of {pairs["tag"].nunique()} '
+        'crowns; flights with at least 5). The Planet score is the same in all three '
+        'panels: Planet predicts one merged event. The black line is the least-squares fit '
+        'of Planet score on drone probability. The title gives the Pearson correlation r '
+        'and its square R², the share of the variance of the Planet score explained by a '
+        'linear fit on the drone probability; r is the whole-plot value of '
+        '`scale_corr_distribution`. Axes are scaled to the data in each panel (the x axes do '
+        'not start at 0), which are '
+        'much narrower than for single crowns since averaging over all crowns dilutes '
+        'each event. ' + span),
+        notes=(f'Either event r = {pr["event"]:.2f} (R² = {pr["event"] ** 2:.2f}), leaf '
+               f'loss {pr["decid"]:.2f} ({pr["decid"] ** 2:.2f}), flowering '
+               f'{pr["flower"]:.2f} ({pr["flower"] ** 2:.2f}). Leaf loss dominates the '
+               'plot-wide signal; flowering is a small share of crowns at any flight.'))
     P = pstats
     write_caption(outdir, 'pairing_illustration', 'examples', (
         'How drone flights and Planet scenes are paired for the Planet-drone correlation. '
@@ -2112,6 +2169,7 @@ def examples(outdir, tables, materials, source):
                'days 0.33 over 140 (phenology_corr_window_sensitivity.csv of 2026-11-17).'))
     click.echo(sp.round(2).to_string(index=False))
     click.echo(cr.round(2).to_string(index=False))
+    click.echo(pl.round(3).to_string(index=False))
     click.echo(json.dumps(pstats, indent=1))
 
 
