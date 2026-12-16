@@ -50,7 +50,13 @@ def best_shift(img, kern, max_px, res):
               help='Largest shift searched (m). A median at this limit means the offset is larger.')
 @click.option('--min-crowns', default=6, show_default=True)
 def main(mosaic, outlines, date, tile, res, max_shift, min_crowns):
-    g = gpd.read_file(outlines, where=f"date = '{date}'" if date else None)
+    g = gpd.read_file(outlines)
+    if date:
+        # dates are 'YYYY_MM_DD' strings in the dated map and real dates in the AVA map
+        key = g['date'].astype(str).str[:10].str.replace('-', '_')
+        g = g[key == date.replace('-', '_')]
+        if g.empty:
+            raise click.ClickException(f'no outlines dated {date} in {outlines}')
     src = rasterio.open(mosaic)
     g = g.to_crs(src.crs)
     g = g[g.geometry.notna() & g.is_valid]
