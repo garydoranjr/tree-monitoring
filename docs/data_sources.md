@@ -141,6 +141,78 @@ belongs to more than one crown in a source is skipped in that source.
 `crown_meta()` in `drone_planet_phenology.py` still reads the 2022 map
 directly.
 
+Because its sources were drawn on different mosaics (next section),
+`crowns_merged_dates.gpkg` mixes coordinate frames. The dated map and
+`flowering_dataset.gpkg` rows are in one frame, AVUELO rows sit about 1.1 m
+east of them, and 2022-map rows sit 2.75 m west.
+
+### Which crown outlines fit which drone mosaics
+
+Every outline set was drawn on one particular mosaic, and it lines up only with
+mosaics in that mosaic's frame. The phantom mosaics come in four frames: two
+releases (24782016 from 2023, C3KW2X from 2024), each with a global and a local
+alignment. The two releases were aligned separately: C3KW2X reprocessed every
+date and chained its alignment differently. So the same flight sits in a
+different place in each release, by up to about 5 m. Within a release:
+
+- The **global** series moves each flight rigidly (one shift per flight).
+- The **local** series also warps each flight crown by crown, so it differs
+  from the global one by 0.3-1.5 m. The difference varies across the plot and
+  from flight to flight.
+
+We have only the 16 new C3KW2X dates locally (2023-10-31 to 2024-03-18). The
+other 90 flights are the 24782016 versions.
+
+Offsets measured on 2026-12-15 with `scripts/measure_outline_fit.py`. Its two
+metrics are crown-versus-ring brightness contrast and outline-versus-gradient
+edges, and they agree to about 0.1 m. Values are the shift the outlines need
+to fit the mosaic (east, north), as the median over 128 tiles of 60 m. The IQR
+across tiles shows whether an offset is rigid (small IQR) or a warp.
+
+| Outline set | Drawn in the frame of | Fit on that frame | Offsets on other mosaics |
+|---|---|---|---|
+| Dated map `crowns_20240803/BCI_50ha_crownmap_timeseries.shp` (106 phantom dates) | **C3KW2X local** | 2024-01-25: (0.0, 0.0) m, IQR ≤ 0.1 m. On 2023-10-31 (C3KW2X) the outlines visibly sit on their crowns, while on 2023-10-24 (24782016) the crowns sit about 4 m north of them. The outlines stay in one fixed frame across dates: a crown's median move between flights is ~0.1 m | C3KW2X global 2024-01-25: (+0.2, +0.2), IQR 0.5-0.9 (warp). **24782016 local, a different near-rigid offset on every flight**: 2018-11-26 (+1.8, +0.7); 2020-10-26 (-1.3, 0.0); 2021-03-25 (-2.0, 0.0); 2022-09-29 (-2.3, +0.4); 2022-10-27 (-2.4, +0.5); 2023-02-28 (+0.8, -0.8); 2023-05-23 (-0.7, -0.2); 2023-10-24 (+1.9, +4.2). 24782016 global, 2023-10-24: (+2.1, +4.2) |
+| `vicente_202509/flowering_dataset.gpkg` | C3KW2X local (same polygons as the dated map: median IoU 1.0, zero centroid shift) | as the dated map | as the dated map |
+| `results/crowns_mavic_dates.gpkg` (2024-03-18 dated polygons copied to each mavic date) | C3KW2X local | n/a | **mavic global** 2024-12-10: (+1.2, -1.0), IQR 0.8-0.9 |
+| 24784053 2022-09-29 map (`*_improved.shp`; also `_cleaned`, `_segmented`) | **24782016 global**, 2022-09-29 | (0.0, 0.0), IQR ≤ 0.1 | 24782016 local 2022-09-29: (+0.5, -0.1). It lies a uniform (-2.75, +0.55) m from the dated map on the same date |
+| 24784053 2020-08-01 map | **24782016 global**, 2020-08-01 | (0.0, 0.0), IQR 0.0 | 24782016 local 2020-08-01: (+0.2, 0.0) |
+| AVUELO 2025 `p50` | **mavic global** (2024-07-22 tested) | (0.0, 0.0), IQR 0.3-0.6 | C3KW2X local 2024-03-18: (-1.2, +0.1). It lies ~1.1 m east of the dated map, 0.6 m in the west of the plot to 1.3 m in the east |
+| Paulino's labels `vicente_202610/latest_paulino_label.gpkg` | none: about 2.9 m north and 0.7 m west of the crowns on every mosaic (commit 27f322e) | n/a | `build_merged_crownmap.py` and `compare_classifications_to_gt.py` move them onto the dated map |
+
+What this means for the products that use these outlines:
+
+- **Drone crown tables.** `crown_classifications.nc4` reads the dated map over
+  the 24782016 local classifications for 90 of its 106 dates. On those dates
+  each crown is read 0.7-4.6 m from where it is (the eight flights
+  measured), depending on the flight. The 16 C3KW2X dates fit. `crown_classifications_mavic.nc4` reads the copied
+  2024-03-18 outlines over mavic global, about 1.5 m off. These offsets have
+  not yet been corrected or tested for their effect on the scores. An earlier
+  check (commit 27f322e) found the dated map fitting "at about zero shift" on
+  phantom local, phantom global and mavic, but it did not record which flights
+  it used. The per-flight measurements above supersede it.
+- **Portal labeling tool.** It shows the dated map over global COGs: 24782016
+  for 90 phantom flights, C3KW2X for 16, and mavic. Outlines fit only on the 16
+  C3KW2X flights, apart from a local-versus-global warp of up to about 1 m. On
+  the other phantom flights they are off by that flight's offset in the table.
+  On mavic flights they are about 1.5 m off. Outline edits saved in the tool
+  were drawn over these global COGs, so each is in its flight's own frame, not
+  the dated map's.
+- **Portal results page.** It shows the 2022-09-29 map over the same global
+  COGs. It fits 2022-09-29 exactly. Because the 2022 map and the dated map are
+  a constant (-2.75, +0.55) m apart, on any other flight the 2022 map's offset
+  is the dated map's offset in the table plus (+2.75, -0.55) m. That gives
+  about 0.4 m on 2022-10-27 (24782016 local), about 6 m on 2023-10-24 and
+  about 3 m on the C3KW2X flights. Only the 2023-10-24 value was also
+  measured directly: (+4.6, +4.0) m against (+4.8, +3.65) m predicted. So
+  the 24782016 flights themselves are several meters apart from each other,
+  well beyond the ~0.5 m between global mosaics quoted in
+  [mosaic_blur.md](mosaic_blur.md).
+- **To make the outlines fit everywhere**, either fetch the C3KW2X local
+  versions of the 90 older dates (the frame the dated map was drawn in), or
+  move the dated map into each 24782016 flight's frame with a per-flight shift
+  measured as above. Mavic needs its own per-flight shift, since it has no
+  local alignment.
+
 ### Crown classifications of the C3KW2X dates
 
 All 32 C3KW2X mosaics (16 dates x both alignments) were classified on

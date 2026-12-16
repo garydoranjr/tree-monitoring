@@ -193,6 +193,14 @@ A native speaker (Paulino or Vicente) has not yet reviewed the Spanish.
   in force on a flight is the newest version at the latest flight on or before
   it, so mavic flights, which have no outlines of their own, inherit the last
   phantom outline until someone saves one.
+- **Outlines and images are in different frames on most flights.** The
+  imported outlines (STRI's dated map) were drawn on the C3KW2X local mosaics.
+  The COGs are global mosaics: C3KW2X for the 16 flights from 2023-10-31 to
+  2024-03-18, which fit to within about 1 m; 24782016 for the 90 earlier
+  flights, which are off by 0.7-4.6 m depending on the flight; and mavic,
+  about 1.5 m off. Outline edits are saved in the frame of the COG they were
+  drawn on. See "Which crown outlines fit which drone mosaics" in
+  [docs/data_sources.md](../docs/data_sources.md).
 - **Labels** use the columns of `vicente_20260618_labels.csv`
   (`isFlowering`, `floweringIntensity`, `leafing`, `segmentation`) plus
   "not visible" and "dead or gone" flags. Saving again retires the earlier row
@@ -221,11 +229,16 @@ A native speaker (Paulino or Vicente) has not yet reviewed the Spanish.
   more than one. The default run, `cal`, is `202610_temporal_apply_cal` (the
   temporal Planet model on MODIS-calibrated scenes).
 - **Drone layer**: the globally aligned mosaics of the labeling tool. The
-  per-crown drone probabilities were computed on the locally aligned phantom
-  mosaics, so an outline can sit a little differently on the image than it did
-  when the crown was scored.
+  per-crown drone probabilities were computed on the 24782016 locally aligned
+  phantom mosaics with the dated map, which was drawn on the C3KW2X local
+  mosaics, so the scored crown can be 1-5 m from the outline shown.
 - **Outlines** are STRI's single 2022 crown map, the one the Planet model was
-  applied with, not the per-flight outlines the labeling tool shows.
+  applied with, not the per-flight outlines the labeling tool shows. It was
+  drawn on the 24782016 global mosaic of 2022-09-29 and fits that flight
+  exactly. On other flights it is off by however far that flight's mosaic
+  sits from 2022-09-29: under 1 m near 2022, about 3 m on the C3KW2X flights,
+  about 6 m on 2023-10-24. See "Which crown outlines fit which drone mosaics"
+  in [docs/data_sources.md](../docs/data_sources.md).
 - **Planet layers** are registered to the drone mosaic by the build, scene by
   scene (`results/align.py`: masked cross-correlation of the Planet scene with
   the nearest flight's mosaic over clear pixels). The run's own coregistration
