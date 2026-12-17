@@ -207,6 +207,28 @@ have to be redone, and mavic would still need step 1. Moving the outlines
 (steps 1-2) changes no model output and keeps all existing coregistrations
 valid, so it is the recommended route.
 
+**Options considered and rejected.**
+
+- **Rebuild the portal COGs (and other products) from the 24782016 local
+  mosaics instead of the global ones.** This was the first guess: that the
+  outlines are "local" and the portal shows "global". It does not help. The
+  dated map is in the C3KW2X frame, not the 24782016 local frame, and on 24782016
+  flights local and global differ by only 0.3-0.9 m. The dated map is about as
+  far off on both: on 2023-10-24 it is (+1.9, +4.2) m on local and
+  (+2.1, +4.2) m on global.
+- **Move the imagery instead of the outlines.** That would mean resampling
+  every mosaic, classification raster and Planet prediction into the
+  dated-map frame. It would also break the Planet coregistrations and the
+  training chips, which are consistent now. Moving polygons is cheap, loses
+  nothing and is easy to undo.
+- **Use the 24784053 2022-09-29 map on every 24782016 flight**, since it is in
+  the 24782016 global frame. It fits only its own date: the 24782016 flights
+  are several meters apart from each other (it is about 6 m off on
+  2023-10-24).
+- **One shift for all phantom flights.** The per-flight offsets point in
+  different directions, from (-2.4, +0.5) m to (+1.9, +4.2) m, so no single
+  shift fits them all.
+
 ## Verifying a fix
 
 - `measure_outline_fit.py` on the moved outlines should give a median of
