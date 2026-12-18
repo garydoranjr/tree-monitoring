@@ -207,10 +207,25 @@ across tiles shows whether an offset is rigid (small IQR) or a warp.
 | 24784053 2020-08-01 map | **24782016 global**, 2020-08-01 | (0.0, 0.0), IQR 0.0 | 24782016 local 2020-08-01: (+0.2, 0.0) |
 | AVUELO 2025 `p50` | **mavic global** (2024-07-22 tested) | (0.0, 0.0), IQR 0.3-0.6 | C3KW2X local 2024-03-18: (-1.2, +0.1). It lies ~1.1 m east of the dated map, 0.6 m in the west of the plot to 1.3 m in the east |
 | Paulino's labels `vicente_202610/latest_paulino_label.gpkg` | Vicente's tile cubes (next row): 7,541 of its 7,630 rows are also in `master_gdf_parts` | n/a | `build_merged_crownmap.py` and `compare_classifications_to_gt.py` move them onto the dated map |
-| Vicente's per-date polygons `vicente_20261215/master_gdf_parts/<tile>/<date>.parquet` (2,345 crowns × 176 dates, 8 tiles; 39,649 labeled crown-dates on 314 crowns) | **Vicente's tile cubes** (`vicente_20261215/<tile>/cube.zarr`): each tile on each date is that flight's **global** mosaic (24782016, C3KW2X or mavic) moved by one translation | His 2024-03-18 polygons on his 1_3 cube: (-0.1, +0.1) m | Cube 1_3 → global mosaic, IQR 0.01-0.02 m (a pure translation): 2019-09-23 (+0.1, -4.1); 2020-10-26 (+0.55, -3.75); 2021-03-25 (-0.9, -4.3); 2022-09-29 (-1.9, -2.0); 2022-10-27 (-1.4, -2.6); 2023-10-24 (+0.7, +0.6), 24782016 global, not the C3KW2X version of that date; 2024-03-18 C3KW2X (-0.4, -4.2); mavic 2024-10-01 (0.0, -4.05), 2025-01-07 (-0.2, -4.1), 2025-03-10 (-0.2, -4.4). Against local mosaics the IQR is 0.1-0.4 m (the local warp) |
+| Vicente's per-date polygons `vicente_20261215/master_gdf_parts/<tile>/<date>.parquet` (2,345 crowns × 176 dates, 8 tiles; 39,649 labeled crown-dates on 314 crowns) | **Vicente's tile cubes** (`vicente_20261215/<tile>/cube.zarr`): each tile on each date is that flight's **global** mosaic (24782016, C3KW2X or mavic) moved by one translation | His 2024-03-18 polygons on his 1_3 cube: (-0.1, +0.1) m | Cube 1_3 → global mosaic, IQR 0.01-0.02 m (a pure translation): 2019-09-23 (+0.1, -4.1); 2020-10-26 (+0.55, -3.75); 2021-03-25 (-0.9, -4.3); 2022-09-29 (-1.9, -2.0); 2022-10-27 (-1.4, -2.6); 2023-10-24 (+0.7, +0.6), or (-0.5, -3.9) on C3KW2X global; 2024-03-18 C3KW2X (-0.4, -4.2); mavic 2024-10-01 (0.0, -4.05), 2025-01-07 (-0.2, -4.1), 2025-03-10 (-0.2, -4.4). Against local mosaics the IQR is 0.1-0.4 m (the local warp) |
 
 Vicente's cubes and polygons (measured 2026-12-17 on tile 1_3, the only cube
-we hold). He aligns each of his 8 tiles date to date in a chain ("globally
+we hold). **What the cube holds.** It is on its own 5 cm grid, against the
+mosaics' 4.51 cm (phantom) and 4.88 cm (mavic). Bands 1-3 are RGB with a
+contrast change (about 0.46 × source + 50-80). Band 4 is empty, and band 5
+is a continuous 0-255 layer only weakly related to brightness (r 0.18),
+probably a scaled DSM. In a 100 m window at 5 cm, after the shift, phantom
+dates match the **C3KW2X global** mosaic at r 0.997-0.999 per band
+(2023-10-24, 2024-03-18). On 2023-10-24 they match 24782016 global at r
+0.985-0.993, and on 2020-10-26, where only 24782016 is held, at r
+0.984-0.992. So the phantom tiles are most likely cut from the 2024
+release's global mosaics, which are the same images as 24782016's moved
+rigidly. Mavic (2025-01-07) matches the globus mosaic at only r 0.75-0.87,
+with rank correlation no higher, so this is not a tone curve. After a
+15 cm blur the match is 0.98, and the shift spread across the tile is
+0.2-0.7 m against 0.02 m on phantom. So the mavic tiles are the same flight
+but probably a different export or processing of it than the globus files
+we hold. He aligns each of his 8 tiles date to date in a chain ("globally
 aligned sequentially"), so the translation differs by tile and by date. Every
 tile agrees on 2022-09-29: there his polygons sit (-0.5, +2.6) m from the
 dated map on all 8 tiles (SD 0.03 m). Away from that date they spread apart,
