@@ -177,7 +177,26 @@ across tiles shows whether an offset is rigid (small IQR) or a warp.
 | 24784053 2022-09-29 map (`*_improved.shp`; also `_cleaned`, `_segmented`) | **24782016 global**, 2022-09-29 | (0.0, 0.0), IQR ≤ 0.1 | 24782016 local 2022-09-29: (+0.5, -0.1). It lies a uniform (-2.75, +0.55) m from the dated map on the same date |
 | 24784053 2020-08-01 map | **24782016 global**, 2020-08-01 | (0.0, 0.0), IQR 0.0 | 24782016 local 2020-08-01: (+0.2, 0.0) |
 | AVUELO 2025 `p50` | **mavic global** (2024-07-22 tested) | (0.0, 0.0), IQR 0.3-0.6 | C3KW2X local 2024-03-18: (-1.2, +0.1). It lies ~1.1 m east of the dated map, 0.6 m in the west of the plot to 1.3 m in the east |
-| Paulino's labels `vicente_202610/latest_paulino_label.gpkg` | none: about 2.9 m north and 0.7 m west of the crowns on every mosaic (commit 27f322e) | n/a | `build_merged_crownmap.py` and `compare_classifications_to_gt.py` move them onto the dated map |
+| Paulino's labels `vicente_202610/latest_paulino_label.gpkg` | Vicente's tile cubes (next row): 7,541 of its 7,630 rows are also in `master_gdf_parts` | n/a | `build_merged_crownmap.py` and `compare_classifications_to_gt.py` move them onto the dated map |
+| Vicente's per-date polygons `vicente_20261215/master_gdf_parts/<tile>/<date>.parquet` (2,345 crowns × 176 dates, 8 tiles; 39,649 labeled crown-dates on 314 crowns) | **Vicente's tile cubes** (`vicente_20261215/<tile>/cube.zarr`): each tile on each date is that flight's **global** mosaic (24782016, C3KW2X or mavic) moved by one translation | His 2024-03-18 polygons on his 1_3 cube: (-0.1, +0.1) m | Cube 1_3 → global mosaic, IQR 0.01-0.02 m (a pure translation): 2019-09-23 (+0.1, -4.1); 2020-10-26 (+0.55, -3.75); 2021-03-25 (-0.9, -4.3); 2022-09-29 (-1.9, -2.0); 2022-10-27 (-1.4, -2.6); 2024-03-18 C3KW2X (-0.4, -4.2); mavic 2024-10-01 (0.0, -4.05), 2025-01-07 (-0.2, -4.1), 2025-03-10 (-0.2, -4.4). Against local mosaics the IQR is 0.1-0.4 m (the local warp) |
+
+Vicente's cubes and polygons (measured 2026-12-17 on tile 1_3, the only cube
+we hold). He aligns each of his 8 tiles date to date in a chain ("globally
+aligned sequentially"), so the translation differs by tile and by date. Every
+tile agrees on 2022-09-29: there his polygons sit (-0.5, +2.6) m from the
+dated map on all 8 tiles (SD 0.03 m). Away from that date they spread apart,
+by up to 1.2 m SD between tiles in 2018 and 2024. These per-tile figures come
+from polygon centroids, which are too noisy (IQR 2-3 m per tile and date) to
+move outlines with. The image numbers in the table come from FFT phase
+correlation of the cube's RGB against the mosaic at 0.1 m in 4 × 4 subtiles
+of ~68 m. So his polygons move **exactly** onto the global mosaic of their
+flight with one shift per (tile, date). Moving them onto a local mosaic also
+needs that flight's local-versus-global warp. No crown appears in more than
+one tile. In `master_gdf_parts`, rows whose quality is "Not Checked" (or
+"Sin Revisar") and that are not `edited` are unlabeled: they carry the default
+values leafing 0 and flowering "No", and must not be read as labels. The
+labels mix English and Spanish values (Excelente/Excellent, Sí/si/Yes,
+Quizás/Maybe).
 
 What this means for the products that use these outlines:
 
