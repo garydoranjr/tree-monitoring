@@ -207,7 +207,7 @@ across tiles shows whether an offset is rigid (small IQR) or a warp.
 | 24784053 2020-08-01 map | **24782016 global**, 2020-08-01 | (0.0, 0.0), IQR 0.0 | 24782016 local 2020-08-01: (+0.2, 0.0) |
 | AVUELO 2025 `p50` | **mavic global** (2024-07-22 tested) | (0.0, 0.0), IQR 0.3-0.6 | C3KW2X local 2024-03-18: (-1.2, +0.1). It lies ~1.1 m east of the dated map, 0.6 m in the west of the plot to 1.3 m in the east |
 | Paulino's labels `vicente_202610/latest_paulino_label.gpkg` | Vicente's tile cubes (next row): 7,541 of its 7,630 rows are also in `master_gdf_parts` | n/a | `build_merged_crownmap.py` and `compare_classifications_to_gt.py` move them onto the dated map |
-| Vicente's per-date polygons `vicente_20261215/master_gdf_parts/<tile>/<date>.parquet` (2,345 crowns × 176 dates, 8 tiles; 39,649 labeled crown-dates on 314 crowns) | **Vicente's tile cubes** (`vicente_20261215/<tile>/cube.zarr`): each tile on each date is that flight's **global** mosaic (24782016, C3KW2X or mavic) moved by one translation | His 2024-03-18 polygons on his 1_3 cube: (-0.1, +0.1) m | Cube 1_3 → global mosaic, IQR 0.01-0.02 m (a pure translation): 2019-09-23 (+0.1, -4.1); 2020-10-26 (+0.55, -3.75); 2021-03-25 (-0.9, -4.3); 2022-09-29 (-1.9, -2.0); 2022-10-27 (-1.4, -2.6); 2023-10-24 (+0.7, +0.6), or (-0.5, -3.9) on C3KW2X global; 2024-03-18 C3KW2X (-0.4, -4.2); mavic 2024-10-01 (0.0, -4.05), 2025-01-07 (-0.2, -4.1), 2025-03-10 (-0.2, -4.4). Against local mosaics the IQR is 0.1-0.4 m (the local warp) |
+| Vicente's per-date polygons `vicente_20261215/master_gdf_parts/<tile>/<date>.parquet` (2,345 crowns × 176 dates, 8 tiles; 39,649 labeled crown-dates on 314 crowns, of which 32,490 on 310 crowns carry a segmentation-quality rating and 7,159 were edited but never rated) | **Vicente's tile cubes** (`vicente_20261215/<tile>/cube.zarr`): each tile on each date is that flight's **global** mosaic (24782016, C3KW2X or mavic) moved by one translation | His 2024-03-18 polygons on his 1_3 cube: (-0.1, +0.1) m | Cube 1_3 → global mosaic, IQR 0.01-0.02 m (a pure translation): 2019-09-23 (+0.1, -4.1); 2020-10-26 (+0.55, -3.75); 2021-03-25 (-0.9, -4.3); 2022-09-29 (-1.9, -2.0); 2022-10-27 (-1.4, -2.6); 2023-10-24 (+0.7, +0.6), or (-0.5, -3.9) on C3KW2X global; 2024-03-18 C3KW2X (-0.4, -4.2); mavic 2024-10-01 (0.0, -4.05), 2025-01-07 (-0.2, -4.1), 2025-03-10 (-0.2, -4.4). Against local mosaics the IQR is 0.1-0.4 m (the local warp) |
 
 Vicente's cubes and polygons (measured 2026-12-17 on tile 1_3, the only cube
 we hold). **What the cube holds.** It is on its own 5 cm grid, against the
@@ -241,6 +241,46 @@ one tile. In `master_gdf_parts`, rows whose quality is "Not Checked" (or
 values leafing 0 and flowering "No", and must not be read as labels. The
 labels mix English and Spanish values (Excelente/Excellent, Sí/si/Yes,
 Quizás/Maybe).
+
+**Vicente's two products** (his email of 2026-12-18,
+`vicente_20261215/20261218_email.txt`, and his read-only viewer
+`vicente_20261215/viewer_light.py`):
+
+- **The locally aligned time series.** This is the dated map in the C3KW2X
+  local frame, with the labels from his Forest-Crown-Visualizer
+  (`vicente_20260618_labels.csv`, about 85,000 crown-dates) and the mavic
+  dates that we appended (`results/crowns_mavic_dates.gpkg`). Its outlines are
+  the raw output of the original SAM model and **were never checked by hand**.
+  He says the local warp barely affects large crowns but smears the shape of
+  small ones.
+- **The 8 globally aligned tile cubes** (`aligned_global/<tile>/cube.zarr`
+  plus `master_gdf_parts`, the copy we hold as `vicente_20261215/`). These
+  include every mavic date. The outlines come from the selvaBOX model, and
+  their segmentation was **checked by hand**. His "32K labels" are the 32,490
+  crown-dates with a quality rating (32,456 of them Excellent/Excelente).
+  Paulino's labels belong to this product. Each tile is aligned
+  **separately**, in a sequential chain from date to date, and he confirms
+  that this chain accumulates error. He splits the plot into 8 tiles so that
+  each tile gets its own shift per date, which keeps small crowns from
+  smearing. That explains why the tiles agree on 2022-09-29 and drift apart
+  away from it. The viewer reads species and tags from the 2022-09-29 parts
+  only, which suggests that this is the chain's reference date (not yet
+  confirmed with him). In the viewer, a cube has one affine `transform` for
+  all dates, and outlines are drawn in map coordinates. So the per-date
+  shift is built into the cube's pixels, not stored with the outlines. A
+  crown's `bucket_id` names its tile. The viewer shows bands 1-3 only, and
+  nothing in it explains bands 4 and 5.
+
+His plan: (1) realign the tiles with a joint adjustment instead of the chain
+(he took the idea from this repo, where `scripts/coreg_global.py` solves one
+translation per Planet scene from all pairwise offsets by iterated medians); (2) move his existing
+outlines onto the realigned tiles; (3) share the imagery with Simon-Olivier
+(U. Montréal), whose segmentation model is built for drone time series and
+should give better outlines; (4) move the labels between the locally aligned
+series and the improved outlines, in whichever direction works. So the
+per-(tile, date) shifts measured above apply to this release only. He has
+asked whether the labeler could serve his tiles instead of one orthomosaic,
+or serve them as a separate dataset.
 
 What this means for the products that use these outlines:
 
