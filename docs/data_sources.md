@@ -39,8 +39,10 @@ directory names are swapped relative to the file names:
 `orthomosaic_aligned_local/` holds `*_global.tif`. The file suffixes are
 correct (verified 2026-10-02: `*_global.tif` is a constant rigid offset from
 the unaligned orthomosaic across the plot, while `*_local.tif` varies by up to
-~2 m). The 2024 release also reprocessed every date, so its files are not
-pixel-identical to the 2023 (24782016) versions of the same dates.
+~2 m). The 2024 release's files are not pixel-identical to the 2023 (24782016)
+versions of the same dates: they sit in a different frame and their pixels
+differ even after alignment (measured on 2023-10-24; see "Which crown
+outlines fit which drone mosaics").
 
 Earlier (2023) figshare releases that are also used locally:
 
@@ -91,6 +93,7 @@ after; the longest gap in the C3KW2X stretch is 2023-12-12 to 2024-01-03).
 |---|---|---|
 | `stri/24782016/` | doi:10.25573/data.24782016 (2023) | 50-ha global and local aligned 4-band (RGB+DSM) timeseries, 90 dates 2018-04-04 – 2023-10-24; LiDAR and plot outline in `aux_files/` |
 | `stri/C3KW2X/` | doi:10.60635/C3KW2X (2024) | Only the 16 aligned dates **not** in 24782016: 2023-10-31 – 2024-03-18, same layout and grid as `24782016/`. Files are filed by suffix, not by the swapped server directory names; see `README_local.md` and `manifest.tsv` there |
+| `stri/C3KW2X_overlap/` | doi:10.60635/C3KW2X (2024) | The C3KW2X version of a date that is also in 24782016, for comparing the releases: `BCI_50ha_2023_10_24_local.tif` (fetched 2026-12-17) |
 | `stri/globus/RGB/` | STRI Globus share `SI_STRI_ForestLandscapes_Shares:/UAVSHARE/paula_mavic_products/Aligned/Product_global/RGB/` (not a formal publication), fetched with `scripts/globus_https_sync.py` | 96 globally aligned 50-ha M3M mosaics, 2024-03-06 – 2026-01-20 (uint16). Overlaps C3KW2X on 2024-03-06 and 2024-03-18, but from a **different camera** (Mavic 3M, against the Phantom 4 Pro `FC6310` behind 24782016 and C3KW2X) as well as different processing — so the shared dates are not a like-for-like comparison |
 | `stri/24784053/` | doi:10.25573/data.24784053 (2023) | 50-ha crown maps for 2020-08-01 and 2022-09-29 (raw and improved) |
 | `stri/24757284/` | doi:10.25573/data.24757284 (2023) | Whole-island eBee orthomosaics, DSMs, point clouds, 8 dates 2018-2023 |
@@ -151,9 +154,27 @@ east of them, and 2022-map rows sit 2.75 m west.
 Every outline set was drawn on one particular mosaic, and it lines up only with
 mosaics in that mosaic's frame. The phantom mosaics come in four frames: two
 releases (24782016 from 2023, C3KW2X from 2024), each with a global and a local
-alignment. The two releases were aligned separately: C3KW2X reprocessed every
-date and chained its alignment differently. So the same flight sits in a
-different place in each release, by up to about 5 m. Within a release:
+alignment. The two releases were processed separately, so the same flight sits
+in a different place in each release, by up to about 5 m, and the pixels
+differ too. Measured on 2023-10-24, the one date held in both releases'
+local series (`stri/C3KW2X_overlap/`), with phase correlation in 1,456
+tiles of 20 m at 0.1 m:
+
+- **Different frames, not a rigid shift.** C3KW2X content must move a
+  median (+1.6, +4.2) m to land on 24782016, but the east component ranges
+  0.7-2.4 m (IQR) across the plot. The dated map needs (+1.9, +4.2) m on the
+  24782016 version and fits the C3KW2X version at (0.0, 0.0) m, IQR ≤ 0.1.
+- **Different pixels, same flight.** After aligning each tile, RGB
+  correlation is 0.89 (median; 5-95 % 0.71-0.96). For reference, the same
+  release's local and global mosaics of this flight (same imagery, aligned
+  differently) give 0.96 (0.92-0.98), and the 24782016 local mosaics of
+  2023-10-24 and 2023-10-17 (different flights) give 0.75 (0.61-0.84). The
+  most likely reading is that C3KW2X re-orthorectified or re-mosaicked the
+  same photos. A warp finer than 20 m would also lower the score and cannot
+  be ruled out. An earlier check (2026-10-02) gave 0.27 without aligning,
+  which mostly measured the shift.
+
+Within a release:
 
 - The **global** series moves each flight rigidly (one shift per flight).
 - The **local** series also warps each flight crown by crown, so it differs
@@ -178,7 +199,7 @@ across tiles shows whether an offset is rigid (small IQR) or a warp.
 | 24784053 2020-08-01 map | **24782016 global**, 2020-08-01 | (0.0, 0.0), IQR 0.0 | 24782016 local 2020-08-01: (+0.2, 0.0) |
 | AVUELO 2025 `p50` | **mavic global** (2024-07-22 tested) | (0.0, 0.0), IQR 0.3-0.6 | C3KW2X local 2024-03-18: (-1.2, +0.1). It lies ~1.1 m east of the dated map, 0.6 m in the west of the plot to 1.3 m in the east |
 | Paulino's labels `vicente_202610/latest_paulino_label.gpkg` | Vicente's tile cubes (next row): 7,541 of its 7,630 rows are also in `master_gdf_parts` | n/a | `build_merged_crownmap.py` and `compare_classifications_to_gt.py` move them onto the dated map |
-| Vicente's per-date polygons `vicente_20261215/master_gdf_parts/<tile>/<date>.parquet` (2,345 crowns × 176 dates, 8 tiles; 39,649 labeled crown-dates on 314 crowns) | **Vicente's tile cubes** (`vicente_20261215/<tile>/cube.zarr`): each tile on each date is that flight's **global** mosaic (24782016, C3KW2X or mavic) moved by one translation | His 2024-03-18 polygons on his 1_3 cube: (-0.1, +0.1) m | Cube 1_3 → global mosaic, IQR 0.01-0.02 m (a pure translation): 2019-09-23 (+0.1, -4.1); 2020-10-26 (+0.55, -3.75); 2021-03-25 (-0.9, -4.3); 2022-09-29 (-1.9, -2.0); 2022-10-27 (-1.4, -2.6); 2024-03-18 C3KW2X (-0.4, -4.2); mavic 2024-10-01 (0.0, -4.05), 2025-01-07 (-0.2, -4.1), 2025-03-10 (-0.2, -4.4). Against local mosaics the IQR is 0.1-0.4 m (the local warp) |
+| Vicente's per-date polygons `vicente_20261215/master_gdf_parts/<tile>/<date>.parquet` (2,345 crowns × 176 dates, 8 tiles; 39,649 labeled crown-dates on 314 crowns) | **Vicente's tile cubes** (`vicente_20261215/<tile>/cube.zarr`): each tile on each date is that flight's **global** mosaic (24782016, C3KW2X or mavic) moved by one translation | His 2024-03-18 polygons on his 1_3 cube: (-0.1, +0.1) m | Cube 1_3 → global mosaic, IQR 0.01-0.02 m (a pure translation): 2019-09-23 (+0.1, -4.1); 2020-10-26 (+0.55, -3.75); 2021-03-25 (-0.9, -4.3); 2022-09-29 (-1.9, -2.0); 2022-10-27 (-1.4, -2.6); 2023-10-24 (+0.7, +0.6), 24782016 global, not the C3KW2X version of that date; 2024-03-18 C3KW2X (-0.4, -4.2); mavic 2024-10-01 (0.0, -4.05), 2025-01-07 (-0.2, -4.1), 2025-03-10 (-0.2, -4.4). Against local mosaics the IQR is 0.1-0.4 m (the local warp) |
 
 Vicente's cubes and polygons (measured 2026-12-17 on tile 1_3, the only cube
 we hold). He aligns each of his 8 tiles date to date in a chain ("globally
@@ -259,10 +280,11 @@ the per-crown tile directories exist only on Gattaca2.
 
 **Do not read a phenology step at the 2023-10-24 / 2023-10-31 boundary as
 biology.** That boundary is where the series crosses from the 2023 release
-(24782016) to the 2024 one (C3KW2X), and the 2024 release reprocessed every
-date — RGB correlation on the dates present in both is only ~0.27. The
-footprints agree to within 9 mm, so the crown map projects correctly onto
-both; it is the pixel content, not the georeferencing, that changes.
+(24782016) to the 2024 one (C3KW2X), and the two releases differ both in frame and in pixels
+(see "Which crown outlines fit which drone mosaics"). The footprints agree to
+within 9 mm, but the content does not: on 2023-10-24 the crowns sit about
+(+1.6, +4.2) m apart between the releases, and after aligning, the pixels
+correlate at 0.89 against 0.96 for the same imagery realigned.
 
 AVA plot imagery used by the pipeline is in `/Volumes/Earth03/flower/ava/`
 (aligned `global/` and `local/` orthomosaics, 2018-11-26 – 2026-01-20, plus

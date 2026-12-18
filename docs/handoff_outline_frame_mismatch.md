@@ -45,7 +45,8 @@ derived value is computed from the constant 2022-map-to-dated-map offset.
      same frame, so masks and images agree.
    - One side effect: the model was trained on the C3KW2X reprocessing and is
      applied to 24782016 imagery on 90 flights. `data_sources.md` notes that
-     the two releases' pixels differ (RGB correlation ~0.27). That is a domain
+     the two releases' pixels differ (2023-10-24: RGB correlation 0.89 after
+     aligning, against 0.96 for the same imagery realigned). That is a domain
      difference, not a geometry error, and is outside this handoff.
 2. **Drone classification rasters** (`crown_classification.py` +
    `merge_classifications.py` → `results/classifications/*_classifications.tif`).

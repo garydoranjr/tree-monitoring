@@ -48,7 +48,9 @@ Local-alignment mosaics are left out because their warping could read as blur.
   difference.
 - **C3KW2X** phantom mosaics (2023-10 to 2024-03, no EXIF) blur along about
   143° instead of north–south, with a median motion length of 3.0 cm.
-  - The 2024 release reprocessed every date, and its pixel-scale gradient
+  - The 2024 release's pixels differ from 24782016's even on the same
+    flight (2023-10-24; see "Which crown outlines fit which drone mosaics"
+    in [data_sources.md](data_sources.md)), and its pixel-scale gradient
     energy (Tenengrad) is about half that of 24782016 at the same FWHM.
   - So this may come from processing or from a changed flight plan.
 
