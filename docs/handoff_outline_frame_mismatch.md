@@ -43,11 +43,11 @@ derived value is computed from the constant 2022-map-to-dated-map offset.
      were cut from the C3KW2X-frame mosaics.
    - The masks are rasterized from `flowering_dataset.gpkg`, which is in that
      same frame, so masks and images agree.
-   - One side effect: the model was trained on the C3KW2X reprocessing and is
-     applied to 24782016 imagery on 90 flights. `data_sources.md` notes that
-     the two releases' pixels differ (2023-10-24: RGB correlation 0.89 after
-     aligning, against 0.96 for the same imagery realigned). That is a domain
-     difference, not a geometry error, and is outside this handoff.
+   - One side effect: the model was trained on C3KW2X local chips and is
+     applied to 24782016 imagery on 90 flights. On 2023-10-24 the two
+     releases share one orthomosaic (the global mosaics match at r 0.98 after
+     a rigid shift), so the domain difference is at most the resampling of
+     C3KW2X's local warp. This is outside this handoff.
 2. **Drone classification rasters** (`crown_classification.py` +
    `merge_classifications.py` → `results/classifications/*_classifications.tif`).
    - Outlines only place the crop windows. Each window is the polygon's
@@ -149,8 +149,15 @@ Both need the per-crown tables re-extracted, so do it in one pass.
      instead; read [gattaca2_cluster.md](gattaca2_cluster.md) first.
    - A flight whose median sits at `--max-shift` needs a larger search.
 2. **Decide rigid versus field.**
-   - Within a flight the tile IQR is 0.1-0.9 m against offsets of 1-5 m, so a
-     rigid per-flight shift removes most of the error.
+   - Within a flight the tile IQR is 0.1-0.9 m against offsets of 1-5 m on
+     the flights first measured, so a rigid per-flight shift removes most of
+     the error there. **But on 2023-10-24 the east IQR is 1.4-2.0 m** on
+     both 24782016 mosaics and on C3KW2X global. That is the C3KW2X local
+     warp, which the dated map carries (data_sources.md). Check the IQR on
+     every flight before choosing rigid.
+   - Where both C3KW2X alignments of a flight are available, the field can be
+     measured image to image (C3KW2X local against C3KW2X global, then the
+     rigid release shift), which is more precise than fitting outlines.
    - Where the IQR is large (mavic, local-versus-global), interpolate a smooth
      field from the tile medians instead.
    - Either way, write one product: `results/crowns_dated_by_mosaic.gpkg`, the

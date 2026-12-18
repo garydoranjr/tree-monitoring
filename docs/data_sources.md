@@ -40,9 +40,9 @@ directory names are swapped relative to the file names:
 correct (verified 2026-10-02: `*_global.tif` is a constant rigid offset from
 the unaligned orthomosaic across the plot, while `*_local.tif` varies by up to
 ~2 m). The 2024 release's files are not pixel-identical to the 2023 (24782016)
-versions of the same dates: they sit in a different frame and their pixels
-differ even after alignment (measured on 2023-10-24; see "Which crown
-outlines fit which drone mosaics").
+versions of the same dates. On 2023-10-24 the global mosaics are the same
+image moved (+1.24, +4.50) m, and the local mosaics also differ by C3KW2X's
+stronger local warp (see "Which crown outlines fit which drone mosaics").
 
 Earlier (2023) figshare releases that are also used locally:
 
@@ -154,25 +154,33 @@ east of them, and 2022-map rows sit 2.75 m west.
 Every outline set was drawn on one particular mosaic, and it lines up only with
 mosaics in that mosaic's frame. The phantom mosaics come in four frames: two
 releases (24782016 from 2023, C3KW2X from 2024), each with a global and a local
-alignment. The two releases were processed separately, so the same flight sits
-in a different place in each release, by up to about 5 m, and the pixels
-differ too. Measured on 2023-10-24, the one date held in both releases'
-local series (`stri/C3KW2X_overlap/`), with phase correlation in 1,456
+alignment. The two releases share the same orthomosaic of a flight but align it
+differently, so the same flight sits in a different place in each release, by
+up to about 5 m. Measured on 2023-10-24, the one date we hold in both releases
+(`stri/C3KW2X_overlap/`, both alignments), with phase correlation in 1,456
 tiles of 20 m at 0.1 m:
 
-- **Different frames, not a rigid shift.** C3KW2X content must move a
-  median (+1.6, +4.2) m to land on 24782016, but the east component ranges
-  0.7-2.4 m (IQR) across the plot. The dated map needs (+1.9, +4.2) m on the
-  24782016 version and fits the C3KW2X version at (0.0, 0.0) m, IQR ≤ 0.1.
-- **Different pixels, same flight.** After aligning each tile, RGB
-  correlation is 0.89 (median; 5-95 % 0.71-0.96). For reference, the same
-  release's local and global mosaics of this flight (same imagery, aligned
-  differently) give 0.96 (0.92-0.98), and the 24782016 local mosaics of
-  2023-10-24 and 2023-10-17 (different flights) give 0.75 (0.61-0.84). The
-  most likely reading is that C3KW2X re-orthorectified or re-mosaicked the
-  same photos. A warp finer than 20 m would also lower the score and cannot
-  be ruled out. An earlier check (2026-10-02) gave 0.27 without aligning,
-  which mostly measured the shift.
+- **The global mosaics are the same image, moved rigidly.** C3KW2X global
+  must move (+1.24, +4.50) m to land on 24782016 global, with a tile spread
+  under 0.01 m, and after that shift the pixels correlate at 0.98.
+- **C3KW2X's local alignment is a much stronger warp than 24782016's.**
+  Against its own release's global mosaic, C3KW2X local moves a median
+  (-0.6, +0.3) m, with the east component spanning -1.4 to +0.65 m (IQR)
+  across the plot. For 24782016 the same comparison spans only 0.36 m.
+  Pixel correlation after aligning 20 m tiles is 0.89 for C3KW2X local
+  against either release's other mosaics. For 24782016 local against its
+  own global it is 0.96, and two different flights (2023-10-24 against
+  2023-10-17) give 0.75. The 0.89 reflects how fine-grained the C3KW2X warp
+  is, not different imagery.
+- **The dated map is in the C3KW2X local frame**: (0.0, 0.0) m, IQR ≤ 0.1,
+  on C3KW2X local. On every other mosaic of this date it needs the inverse of
+  that warp. On C3KW2X global (+0.7, -0.2) m, on 24782016 global
+  (+2.0, +4.2) m and on 24782016 local (+1.8, +4.25) m, each with an east IQR
+  of 1.4-2.0 m and a north IQR of about 0.7 m over 128 tiles of 60 m. So on
+  this flight, moving the dated map onto any global mosaic takes a field,
+  not one shift.
+- The 0.27 correlation quoted earlier (2026-10-02) was measured without
+  aligning, so it mostly measured the shift.
 
 Within a release:
 
@@ -280,11 +288,11 @@ the per-crown tile directories exist only on Gattaca2.
 
 **Do not read a phenology step at the 2023-10-24 / 2023-10-31 boundary as
 biology.** That boundary is where the series crosses from the 2023 release
-(24782016) to the 2024 one (C3KW2X), and the two releases differ both in frame and in pixels
+(24782016) to the 2024 one (C3KW2X), and the two releases align the same orthomosaics differently
 (see "Which crown outlines fit which drone mosaics"). The footprints agree to
 within 9 mm, but the content does not: on 2023-10-24 the crowns sit about
-(+1.6, +4.2) m apart between the releases, and after aligning, the pixels
-correlate at 0.89 against 0.96 for the same imagery realigned.
+(+1.2, +4.5) m apart between the two global mosaics, and C3KW2X's local
+alignment adds a warp of about 2 m across the plot.
 
 AVA plot imagery used by the pipeline is in `/Volumes/Earth03/flower/ava/`
 (aligned `global/` and `local/` orthomosaics, 2018-11-26 – 2026-01-20, plus
