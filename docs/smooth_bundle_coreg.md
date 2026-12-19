@@ -74,6 +74,36 @@ The local-warp figures include measurement noise, so they are upper limits.
 Across a 6 m crown, the C3KW2X local warp bends the image by up to about
 25-35 cm, and the smooth field by under 5 cm.
 
+## Example: a crown moved by the local alignment
+
+At 626567 E, 1012129 N, STRI's local mosaic of 2023-11-27 moves one region
+about one crown wide (roughly 10 m) by about 1.5 m relative to the ground
+around it: (-1.52, -0.49) m, with the match quality there at 0.8. The global
+mosaic of 2023-11-27 places that crown in the same position relative to its
+surroundings as the global mosaics of 2023-11-14 and 2023-12-12 do, to within
+0.1 m. (Against 2023-12-05 the match is too poor to tell, at 0.34.) So this move is a
+distortion added by the local alignment, not a correction of an error in the
+global mosaic. On 2023-11-14 and 2023-12-05 the local alignment does not move
+the region (under 0.2 m). The same pattern occurs at 626631 E, 1012167 N
+(-1.45 m) and 626490 E, 1012173 N (-1.0, -0.9 m) on the same flight.
+
+- `local_warp_example1_pair.jpg`, `local_warp_example1_global_vs_local_1127.gif`:
+  the global and local mosaics of 2023-11-27, with the local crop shifted so
+  that the surroundings coincide. Outside the magenta circle (10 m across)
+  everything lines up. Inside it, the local mosaic has pushed the dark gap
+  to the right and stretched the crown to its left.
+- `local_warp_example1_grid.jpg`, `local_warp_example1_local.gif`,
+  `local_warp_example1_bs100.gif`: 2023-11-14, 11-27 and 12-05 as published
+  (global, local) and with the joint smooth field. The smooth field cannot
+  bend at the scale of one crown, so the crown keeps its shape and its place
+  among its neighbors on every flight.
+
+How it was found: the local-versus-global offset of each of the 16 C3KW2X
+flights was measured in 12.8 m patches every 6.4 m. The largest jumps
+between neighboring patches were ranked, and plot-edge spots were set aside.
+Each candidate was then checked against the global mosaics of the flights
+before and after it.
+
 ## Caveats
 
 - This test covers 28 flights (2023-09 to 2024-04), not the whole series.
@@ -83,3 +113,7 @@ Across a 6 m crown, the C3KW2X local warp bends the image by up to about
 - Offsets were measured on the 8-bit browser copies of the global mosaics,
   with JPEG compression and, for mavic, the drone classifier's color
   transfer. The resampled crops come from the same copies.
+
+The scripts for the local-warp example (`local_strain_map.py`,
+`hotspots.py`, `local_example.py`) are kept with their outputs in
+`/Volumes/Earth03/flower/results/smooth_coreg/local_warp/scripts/`.
