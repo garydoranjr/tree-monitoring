@@ -9,6 +9,9 @@ This tests an alternative to Vicente's 8 separately aligned tiles (see
 of globally aligned mosaics, co-registered jointly with a field that bends
 only at scales larger than single crowns.
 
+To run it on the full-resolution GeoTIFFs on gattaca2, see
+[handoff_smooth_coreg_gattaca2.md](handoff_smooth_coreg_gattaca2.md).
+
 ```
 D=2023-09-19,...,2024-04-29   # 28 flights, see the README
 python scripts/smooth_bundle_coreg.py load    $R/cache --dates $D
