@@ -3,7 +3,10 @@
 Status as of 2026-12-18: the method is tested on 28 flights
 ([smooth_bundle_coreg.md](smooth_bundle_coreg.md)). The full-resolution
 pipeline is written and was tested on Earth03 on one phantom and one mavic
-mosaic (see "Tests on Earth03"). It has not yet run on gattaca2.
+mosaic (see "Tests on Earth03"). It ran on gattaca2 on 2026-12-18 on all 203
+mosaics in the `release:C3KW2X` frame and passed the alignment check (see
+"Run on gattaca2"). The shape check on the Mac and the outline transform are
+still to do.
 
 Read [gattaca2_cluster.md](gattaca2_cluster.md) before submitting anything:
 - the default memory is 1 GB, so always pass `--mem`;
@@ -153,6 +156,26 @@ S=scripts/smooth_bundle_coreg.py
     windows (the cross-validated median is 0.11 m).
 - **`warp` of 2024-04-09 mavic:** same grid, uint16, nodata 0, alpha values
   preserved, overviews readable.
+
+## Run on gattaca2 (2026-12-18)
+
+Outputs: 203 `*_smoothcoreg.tif` in `$OUT` (456 GB); fit in `$R/fit`
+(`--models bs100,tiles --reference release:C3KW2X`).
+
+| Step | Job | Result |
+|---|---|---|
+| `manifest` | login node, 1 min | 203 rows: 90 24782016, 17 C3KW2X, 96 mavic; all paths exist (509 GB) |
+| `load` | 20974246 | 203/203; 1.5 min and 85 MB per task; every mosaic ≥ 99.2% valid; cache 11 GB |
+| `measure` | 20974480 | 1,000 pairs, none failed, 3.45 M patch offsets; 8.5 min on 32 CPUs, 25 GB. Pair median NCC ≥ 0.42; the lowest are long gaps (2018-05-23 → 2018-11/12, 2021 → 2021-07-02) and 2023-12-05 → 2024-01-09 |
+| `fit` | 20974526 | 3.36 M offsets used; 34.5 min, 6.9 GB. bs100: fit median 0.105 m, held-out median 0.108 m, p90 0.266 m (raw 0.578 m); tiles: 0.214 m, p90 0.718 m. No mosaic without measurements. Per-flight held-out medians 0.067-0.183 m; the worst are 2018-2021 phantom flights and 2023-12-05 |
+| `warp` | 20976195 | 203/203, at most 7 min and 2 GB per task; every output has its source's transform, shape, bands, dtype and CRS, plus overviews |
+
+**Alignment check** (`$R/check/`: the warped manifest, then `load`,
+`measure --max-gap 5` and `fit --models rigid`; jobs 20977428-30): raw
+median offset 0.106 m and p90 0.268 m between warped flights, and a rigid
+fit removes nothing more (0.106 m). Per-flight medians are 0.067-0.194 m,
+the largest 2021-02-25, 2018-04-04 and 2018-12-26. No pair has a median
+offset above 0.11 m.
 
 ## Checks after the run
 
