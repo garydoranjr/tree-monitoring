@@ -81,9 +81,10 @@ S=scripts/smooth_bundle_coreg.py
    ```
 
    Expect 90 24782016, 16 or 17 C3KW2X and 96 mavic mosaics: 202, or 203
-   with the overlap file. The overlap file is on Earth03 in
-   `stri/C3KW2X_overlap/`. Copy it to the same place on gattaca2 to include
-   it. Check that `2024-03-06_mavic` and `2024-03-18_mavic` are listed.
+   with the overlap file. The overlap file was copied from Earth03 to
+   `stri/C3KW2X_overlap/` on gattaca2 on 2026-12-18 (md5 matches), so expect
+   203. Check that `2024-03-06_mavic`, `2024-03-18_mavic` and
+   `2023-10-24_c3kw2x` are listed.
 2. **`load`.**
 
    ```bash
