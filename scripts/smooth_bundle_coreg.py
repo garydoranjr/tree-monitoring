@@ -14,18 +14,33 @@ field over flights at zero. Spacing 0 fits one translation per flight; the
 `tiles` model fits one translation per flight per 250 m tile (Vicente's
 8-tile layout, but solved jointly).
 
-Subcommands:
-  load     read each flight's portal COG as band-passed luminance at --res m
-           on a common grid (cache).
-  measure  per pair of flights: a rigid offset from the whole plot, then
-           patch offsets (cross-correlation of Hann-windowed band-passed
-           patches, parabolic sub-pixel peak) on a grid of patches.
-  fit      solve the fields for several models; cross-validate by holding
-           out whole pairs; write the fields and a summary.
-  render   resample crops of flights at native resolution with a fitted field.
+Subcommands, in pipeline order:
+  manifest  list the global mosaics to align (id, date, sensor, release,
+            path): 24782016 and C3KW2X global, mavic globus, and optionally
+            the C3KW2X 2023-10-24 global. Ids are unique: a mavic flight on
+            the same day as a phantom one is <date>_mavic.
+  load      read each mosaic as band-passed luminance at --res m on a common
+            grid (cache/<id>.npz). Reads in strips, so it works on the
+            original files, which have no overviews. --index N reads one
+            manifest row (for Slurm arrays).
+  measure   per pair of flights: a rigid offset from the whole plot, then
+            patch offsets (cross-correlation of Hann-windowed band-passed
+            patches, parabolic sub-pixel peak) on a grid of patches.
+  fit       solve the fields for several models; cross-validate by holding
+            out whole pairs; write the fields and a summary. --reference
+            picks the flights whose average frame becomes the output frame.
+  warp      write a mosaic resampled with its fitted field, on its own grid
+            (same size, bands, dtype), as a tiled GeoTIFF with overviews.
+  render    write crops (global, local, warped) and GIFs, from the portal
+            COGs, for figures.
+
+Data paths default to util.data_root() (Earth03 on the Mac,
+/scratch/tree-monitoring on gattaca2; TREE_DATA_ROOT overrides).
 """
 import json
 import os
+import subprocess
+import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -33,7 +48,12 @@ import click
 import numpy as np
 import pandas as pd
 
-COG_DIR = Path('/Volumes/Earth03/flower/portal/cogs')
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from util import data_root  # noqa: E402
+
+DATA = data_root()
+COG_DIR = DATA / 'portal/cogs'
+STRI = DATA / 'stri'
 # Common grid: the phantom 50 ha mosaics' extent.
 BOUNDS = (625754.0, 1011724.0, 626809.0, 1012295.0)
 
@@ -44,18 +64,94 @@ def grid_shape(res):
     return h, w
 
 
-def read_gray(path, res):
-    """Mean RGB of a mosaic on the common grid at res m, and its valid mask."""
+def read_gray(path, res, alpha_band=None, strip_rows=128):
+    """Mean RGB of a mosaic on the common grid at res m, and its valid mask.
+
+    Reads in strips of strip_rows output rows, averaging the source pixels in
+    each output pixel, so files without overviews are read once, in order,
+    with bounded memory. Valid: alpha_band > 0 if given (mavic), otherwise any
+    RGB band > 0 (phantom, whose band 4 is height, not alpha)."""
     import rasterio
     from rasterio.enums import Resampling
     from rasterio.windows import from_bounds
     h, w = grid_shape(res)
+    gray = np.zeros((h, w), np.float32)
+    valid = np.zeros((h, w), bool)
+    bands = [1, 2, 3] + ([alpha_band] if alpha_band else [])
     with rasterio.open(path) as src:
-        win = from_bounds(*BOUNDS, transform=src.transform)
-        arr = src.read([1, 2, 3], window=win, out_shape=(3, h, w), boundless=True,
-                       fill_value=0, resampling=Resampling.average).astype(np.float32)
-    valid = arr.max(axis=0) > 0
-    return arr.mean(axis=0), valid
+        for r0 in range(0, h, strip_rows):
+            r1 = min(h, r0 + strip_rows)
+            b = (BOUNDS[0], BOUNDS[3] - r1 * res, BOUNDS[2], BOUNDS[3] - r0 * res)
+            win = from_bounds(*b, transform=src.transform)
+            arr = src.read(bands, window=win, out_shape=(len(bands), r1 - r0, w),
+                           boundless=True, fill_value=0,
+                           resampling=Resampling.average).astype(np.float32)
+            gray[r0:r1] = arr[:3].mean(axis=0)
+            if alpha_band:
+                # Averaged alpha: keep only pixels wholly inside the mosaic.
+                valid[r0:r1] = arr[3] >= (np.iinfo(src.dtypes[alpha_band - 1]).max
+                                          if np.dtype(src.dtypes[alpha_band - 1]).kind == 'u'
+                                          else 1) * 0.999
+            else:
+                valid[r0:r1] = arr[:3].max(axis=0) > 0
+    return gray, valid
+
+
+# --------------------------------------------------------------------------
+# manifest
+# --------------------------------------------------------------------------
+def _date_of(name):
+    import re
+    m = re.search(r'(\d{4})_(\d{2})_(\d{2})', name)
+    return f'{m[1]}-{m[2]}-{m[3]}'
+
+
+def build_manifest(stri, with_overlap=True):
+    rows = []
+    for rel in ('24782016', 'C3KW2X'):
+        for p in sorted((stri / rel / 'BCI_50ha_timeseries_global_alignment').glob('BCI_50ha_*_global.tif')):
+            rows.append(dict(date=_date_of(p.name), sensor='phantom', release=rel, path=str(p)))
+    for p in sorted((stri / 'globus/RGB').glob('BCI_50ha_*_M3M_aligned_global_RGB.tif')):
+        rows.append(dict(date=_date_of(p.name), sensor='mavic', release='M3M', path=str(p)))
+    ov = stri / 'C3KW2X_overlap/BCI_50ha_2023_10_24_global.tif'
+    if with_overlap and ov.exists():
+        rows.append(dict(date='2023-10-24', sensor='phantom', release='C3KW2X', path=str(ov)))
+    df = pd.DataFrame(rows)
+    # Same-day order: phantom before mavic, 24782016 before C3KW2X, so the
+    # plain-date id is the phantom flight (and, on 2023-10-24, 24782016).
+    df['rank'] = df.release.map({'24782016': 0, 'C3KW2X': 1, 'M3M': 2})
+    df = df.sort_values(['date', 'rank']).drop(columns='rank').reset_index(drop=True)
+    # Ids: the date, unless another mosaic has the same date; then the
+    # second one gets a suffix (mavic, or c3kw2x for the overlap date).
+    ids = []
+    for _, r in df.iterrows():
+        base = r.date
+        if base in ids:
+            base = f'{r.date}_{"mavic" if r.sensor == "mavic" else r.release.lower()}'
+        ids.append(base)
+    df.insert(0, 'id', ids)
+    assert df.id.is_unique
+    return df
+
+
+def read_manifest(path):
+    return pd.read_csv(path, dtype=str)
+
+
+@click.group()
+def cli():
+    pass
+
+
+@cli.command()
+@click.argument('out_csv', type=click.Path(path_type=Path))
+@click.option('--stri', type=click.Path(path_type=Path), default=STRI, show_default=True)
+@click.option('--no-overlap', is_flag=True, help='Leave out C3KW2X 2023-10-24 global.')
+def manifest(out_csv, stri, no_overlap):
+    df = build_manifest(stri, with_overlap=not no_overlap)
+    df.to_csv(out_csv, index=False)
+    print(df.groupby(['sensor', 'release']).size().to_string())
+    print(f'{len(df)} mosaics; ids with a suffix: {", ".join(df.id[df.id.str.contains("_")]) or "none"}')
 
 
 def bandpass(gray, valid, lo, hi):
@@ -69,29 +165,51 @@ def bandpass(gray, valid, lo, hi):
     return b.astype(np.float32)
 
 
-@click.group()
-def cli():
-    pass
+def write_json_atomic(obj, path):
+    tmp = Path(f'{path}.{os.getpid()}.tmp')
+    json.dump(obj, open(tmp, 'w'), indent=1)
+    os.replace(tmp, path)
+
+
+def meta_ids(meta):
+    """Mosaic ids of a cache or fit, in order (older runs stored 'dates')."""
+    return meta.get('ids', meta.get('dates'))
 
 
 @cli.command()
 @click.argument('out_dir', type=click.Path(path_type=Path))
-@click.option('--dates', required=True, help='Comma-separated YYYY-MM-DD.')
+@click.option('--manifest', 'manifest_csv', type=click.Path(path_type=Path),
+              help='Manifest CSV (see `manifest`). Without it, --dates reads portal COGs.')
+@click.option('--index', type=int, default=None,
+              help='Read only this manifest row (0-based), e.g. $SLURM_ARRAY_TASK_ID.')
+@click.option('--dates', default=None, help='Portal COG dates, comma-separated (the 2026-12-18 test).')
 @click.option('--res', default=0.2, show_default=True)
-def load(out_dir, dates, res):
+def load(out_dir, manifest_csv, index, dates, res):
     out_dir.mkdir(parents=True, exist_ok=True)
-    dates = dates.split(',')
-    for d in dates:
-        out = out_dir / f'{d}.npz'
+    if manifest_csv:
+        man = read_manifest(manifest_csv)
+    else:
+        if not dates:
+            raise click.UsageError('Give --manifest or --dates.')
+        man = pd.DataFrame({'id': dates.split(','), 'date': dates.split(','),
+                            'sensor': 'portal', 'release': 'portal',
+                            'path': [str(COG_DIR / f'{d}.tif') for d in dates.split(',')]})
+    # Every task writes the same meta, atomically, so array tasks can share it.
+    write_json_atomic({'ids': list(man.id), 'res': res, 'bounds': BOUNDS,
+                       'sources': man.set_index('id')[['date', 'sensor', 'release', 'path']].to_dict('index')},
+                      out_dir / 'meta.json')
+    rows = man if index is None else man.iloc[[index]]
+    for _, r in rows.iterrows():
+        out = out_dir / f'{r.id}.npz'
         if out.exists():
             continue
-        gray, valid = read_gray(COG_DIR / f'{d}.tif', res)
+        gray, valid = read_gray(r.path, res, alpha_band=4 if r.sensor == 'mavic' else None)
         # Band-pass: about 0.2-2 m at 0.2 m, crowns and gaps without lighting.
         bp = bandpass(gray, valid, 1.0, 10.0)
-        np.savez_compressed(out, bp=bp, valid=valid)
-        print(d, bp.shape, f'{valid.mean():.3f}')
-    json.dump({'dates': dates, 'res': res, 'bounds': BOUNDS},
-              open(out_dir / 'meta.json', 'w'), indent=1)
+        tmp = out_dir / f'{r.id}.{os.getpid()}.tmp.npz'
+        np.savez_compressed(tmp, bp=bp, valid=valid)
+        os.replace(tmp, out)
+        print(r.id, bp.shape, f'valid {valid.mean():.3f}', flush=True)
 
 
 XCORR_CHUNK = 128   # patches per FFT batch: ~70 MB at 128 px patches
@@ -162,6 +280,14 @@ def rigid_offset(a, va, b, vb, res, coarse=4):
 
 
 def measure_pair(args):
+    try:
+        return _measure_pair(args)
+    except Exception as e:      # one bad pair must not stop the run
+        print(f'pair {args[1]} {args[2]} failed: {e!r}', flush=True)
+        return None
+
+
+def _measure_pair(args):
     cache, di, dj, patch, stride = args
     za, zb = np.load(cache / f'{di}.npz'), np.load(cache / f'{dj}.npz')
     a, va, b, vb = za['bp'], za['valid'], zb['bp'], zb['valid']
@@ -208,7 +334,12 @@ def measure_pair(args):
 @click.option('--jobs', default=8, show_default=True)
 def measure(cache, out_csv, max_gap, patch_m, stride_m, jobs):
     meta = json.load(open(cache / 'meta.json'))
-    dates, res = meta['dates'], meta['res']
+    res = meta['res']
+    ids = meta_ids(meta)
+    missing = [d for d in ids if not (cache / f'{d}.npz').exists()]
+    if missing:
+        print(f'not loaded, left out: {", ".join(missing)}', flush=True)
+    dates = [d for d in ids if d not in missing]
     patch, stride = int(round(patch_m / res)), int(round(stride_m / res))
     pairs = [(dates[i], dates[j]) for i in range(len(dates))
              for j in range(i + 1, min(len(dates), i + max_gap + 1))]
@@ -222,7 +353,9 @@ def measure(cache, out_csv, max_gap, patch_m, stride_m, jobs):
             di, dj = todo[k]
             if df is None:
                 df = pd.DataFrame(columns=['i', 'j'])
-            df.to_csv(pair_dir / f'{di}_{dj}.csv', index=False)
+            tmp = pair_dir / f'{di}_{dj}.csv.tmp'
+            df.to_csv(tmp, index=False)
+            os.replace(tmp, pair_dir / f'{di}_{dj}.csv')
             if len(df):
                 print(f'{k + 1}/{len(todo)} {todo[k]} n={len(df)} '
                       f'ncc={df.ncc.median():.2f} rigid=({df.rigid_e.iloc[0]:+.2f},{df.rigid_n.iloc[0]:+.2f})',
@@ -391,44 +524,88 @@ def load_obs(csv, min_ncc, min_ratio):
 @click.option('--lam', default=1.0, show_default=True, help='Curvature penalty weight.')
 @click.option('--min-ncc', default=0.3, show_default=True)
 @click.option('--min-ratio', default=1.15, show_default=True)
-@click.option('--folds', default=5, show_default=True, help='Hold out whole pairs.')
-def fit(cache, obs_csv, out_dir, models, lam, min_ncc, min_ratio, folds):
+@click.option('--folds', default=5, show_default=True,
+              help='Hold out whole pairs; 0 skips cross-validation.')
+@click.option('--reference', default='all', show_default=True,
+              help="Flights whose average frame becomes the output frame: 'all', "
+                   "'release:<24782016|C3KW2X|M3M>', 'sensor:<phantom|mavic>', or comma-separated ids.")
+def fit(cache, obs_csv, out_dir, models, lam, min_ncc, min_ratio, folds, reference):
     out_dir.mkdir(parents=True, exist_ok=True)
-    dates = json.load(open(cache / 'meta.json'))['dates']
+    meta = json.load(open(cache / 'meta.json'))
     obs = load_obs(obs_csv, min_ncc, min_ratio)
-    print(f'{len(obs)} patch offsets on {obs.groupby(["i", "j"]).ngroups} pairs')
+    # Only flights with measurements get a field.
+    seen = set(obs.i) | set(obs.j)
+    dates = [d for d in meta_ids(meta) if d in seen]
+    dropped = [d for d in meta_ids(meta) if d not in seen]
+    if dropped:
+        print(f'no measurements, left out: {", ".join(dropped)}')
+    ref = reference_ids(reference, dates, meta.get('sources', {}))
+    print(f'{len(obs)} patch offsets on {obs.groupby(["i", "j"]).ngroups} pairs; '
+          f'{len(dates)} flights; reference frame: {len(ref)} flights ({reference})')
     pairs = obs[['i', 'j']].drop_duplicates().reset_index(drop=True)
     rng = np.random.default_rng(0)
-    pairs['fold'] = rng.permutation(len(pairs)) % folds
+    pairs['fold'] = rng.permutation(len(pairs)) % folds if folds else -1
     obs = obs.merge(pairs, on=['i', 'j'])
     rows = []
     for name in models.split(','):
         field = Field(*MODELS[name])
         # Hold out whole pairs: the test is whether the other pairs' fields
         # predict this pair, so a field that just copies one pair's noise fails.
-        cv = np.zeros((len(obs), 2))
+        cv = np.full((len(obs), 2), np.nan)
         for f in range(folds):
             tr = obs.fold != f
             coef = solve(obs[tr], dates, field, lam)
             cv[~tr.values] = predict(obs[~tr], dates, field, coef)
         coef = solve(obs, dates, field, lam)
+        # Change of gauge: adding one field to every flight leaves every
+        # difference, and so every prediction, unchanged. Subtracting the
+        # reference flights' mean puts the output in their average frame.
+        k = [dates.index(d) for d in ref]
+        coef = coef - coef[k].mean(axis=0, keepdims=True)
         fitted = predict(obs, dates, field, coef)
         meas = obs[['de', 'dn']].values
         rcv = np.hypot(*(meas - cv).T)
         rfit = np.hypot(*(meas - fitted).T)
         np.save(out_dir / f'coef_{name}.npy', coef)
         row = dict(model=name, ncoef=field.ncoef,
-                   fit_med=np.median(rfit), cv_med=np.median(rcv),
-                   cv_p90=np.percentile(rcv, 90),
+                   fit_med=np.median(rfit),
+                   cv_med=np.median(rcv) if folds else np.nan,
+                   cv_p90=np.percentile(rcv, 90) if folds else np.nan,
                    raw_med=np.median(np.hypot(obs.de, obs.dn)))
         rows.append(row)
         print({k: (round(v, 3) if isinstance(v, float) else v) for k, v in row.items()}, flush=True)
         obs[f'cv_{name}'] = rcv
     pd.DataFrame(rows).to_csv(out_dir / 'fit_summary.csv', index=False)
     obs.to_csv(out_dir / 'obs_cv.csv', index=False)
-    json.dump({'dates': dates, 'lam': lam, 'min_ncc': min_ncc, 'min_ratio': min_ratio,
-               'models': {m: MODELS[m] for m in models.split(',')}},
+    json.dump({'ids': dates, 'dates': dates, 'reference': reference, 'reference_ids': ref,
+               'lam': lam, 'min_ncc': min_ncc, 'min_ratio': min_ratio,
+               'models': {m: MODELS[m] for m in models.split(',')},
+               'sources': {d: meta.get('sources', {}).get(d) for d in dates},
+               'bounds': BOUNDS, 'commit': git_commit()},
               open(out_dir / 'fit_meta.json', 'w'), indent=1)
+
+
+def reference_ids(spec, ids, sources):
+    if spec == 'all':
+        return list(ids)
+    if ':' in spec:
+        key, val = spec.split(':', 1)
+        if key not in ('release', 'sensor'):
+            raise click.BadParameter(f'unknown reference key {key!r}')
+        ref = [d for d in ids if (sources.get(d) or {}).get(key) == val]
+    else:
+        ref = [d for d in spec.split(',') if d in ids]
+    if not ref:
+        raise click.BadParameter(f'no fitted flight matches reference {spec!r}')
+    return ref
+
+
+def git_commit():
+    try:
+        return subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True,
+                              cwd=Path(__file__).resolve().parent).stdout.strip()
+    except OSError:
+        return ''
 
 
 # --------------------------------------------------------------------------
@@ -563,6 +740,125 @@ def render(fit_dir, out_dir, model, center, size, dates, res, name):
                            append_images=frames[1:], duration=600, loop=0)
     json.dump({'bounds': b, 'model': model, 'dates': dates, 'res': res},
               open(out_dir / f'{name}_meta.json', 'w'), indent=1)
+
+
+# --------------------------------------------------------------------------
+# warp
+# --------------------------------------------------------------------------
+def field_lattice(field, coef_d, bounds, step):
+    """u (east, north) on a lattice of spacing step over bounds, as arrays
+    (ny, nx) with the lattice origin at (bounds[0], bounds[3]). Points
+    outside the fitted extent take the value at its edge (the field is
+    held constant beyond the plot, where there are no measurements)."""
+    x = np.arange(bounds[0], bounds[2] + step, step)
+    y = np.arange(bounds[3], bounds[1] - step, -step)
+    X, Y = np.meshgrid(x, y)
+    xc = np.clip(X.ravel(), BOUNDS[0], BOUNDS[2] - 1e-6)
+    yc = np.clip(Y.ravel(), BOUNDS[1], BOUNDS[3] - 1e-6)
+    u = eval_field(['d'], field, coef_d[None], xc, yc)[0]
+    return u[:, 0].reshape(X.shape), u[:, 1].reshape(X.shape)
+
+
+def output_name(row):
+    return f'BCI_50ha_{row["date"].replace("-", "_")}_{row["release"]}_smoothcoreg.tif'
+
+
+def warp_one(src_path, dst_path, field, coef_d, tags, strip=512, lattice_m=2.0, margin_m=None,
+             alpha_band=None):
+    """Write src resampled with the field: the output pixel at ground g takes
+    src at g + u(g). Same grid, bands, dtype and nodata as src."""
+    import rasterio
+    from rasterio.enums import Resampling
+    from rasterio.windows import Window
+    from scipy.ndimage import map_coordinates
+    with rasterio.open(src_path) as src:
+        T, H, W = src.transform, src.height, src.width
+        res_x, res_y = T.a, -T.e
+        b = src.bounds
+        ue, un = field_lattice(field, coef_d, (b.left, b.bottom, b.right, b.top), lattice_m)
+        umax = float(np.nanmax(np.hypot(ue, un)))
+        margin = margin_m if margin_m is not None else umax + 1.0
+        mx, my = int(np.ceil(margin / res_x)), int(np.ceil(margin / res_y))
+        nodata = src.nodata if src.nodata is not None else 0
+        prof = src.profile.copy()
+        prof.update(driver='GTiff', tiled=True, blockxsize=512, blockysize=512, compress='deflate',
+                    predictor=2, BIGTIFF='IF_SAFER', interleave='pixel', nodata=src.nodata)
+        tmp = Path(f'{dst_path}.tmp.tif')
+        with rasterio.open(tmp, 'w', **prof) as dst:
+            dst.colorinterp = src.colorinterp
+            for r0 in range(0, H, strip):
+                r1 = min(H, r0 + strip)
+                rows = np.arange(r0, r1)[:, None] + 0.5
+                cols = np.arange(W)[None, :] + 0.5
+                # Ground coordinates of output pixel centers, then u there by
+                # bilinear interpolation on the lattice.
+                gx = T.c + cols * res_x
+                gy = T.f - rows * res_y
+                li = (b.top - gy) / lattice_m                      # lattice row
+                lj = (gx - b.left) / lattice_m                     # lattice col
+                LI, LJ = np.broadcast_arrays(li, lj)
+                coords = [LI.ravel(), LJ.ravel()]
+                du = map_coordinates(ue, coords, order=1, mode='nearest').reshape(LI.shape)
+                dv = map_coordinates(un, coords, order=1, mode='nearest').reshape(LI.shape)
+                # Source pixel (fractional) of g + u(g), within a window that
+                # covers the strip plus the margin.
+                wr0, wr1 = max(0, r0 - my), min(H, r1 + my)
+                win = Window(0, wr0, W, wr1 - wr0)
+                sr = (T.f - (gy + dv)) / res_y - 0.5 - wr0
+                sc = (gx + du - T.c) / res_x - 0.5
+                block = src.read(window=win)
+                out = np.empty((src.count, r1 - r0, W), dtype=src.dtypes[0])
+                inside = (sr >= -0.5) & (sr <= block.shape[1] - 0.5) & (sc >= -0.5) & (sc <= W - 0.5)
+                for k in range(src.count):
+                    order = 0 if (alpha_band and k + 1 == alpha_band) else 1
+                    v = map_coordinates(block[k].astype(np.float32), [sr.ravel(), sc.ravel()],
+                                        order=order, mode='nearest').reshape(sr.shape)
+                    if np.dtype(out.dtype).kind in 'ui':
+                        info = np.iinfo(out.dtype)
+                        v = np.clip(np.rint(v), info.min, info.max)
+                    v[~inside] = nodata
+                    out[k] = v.astype(out.dtype)
+                dst.write(out, window=Window(0, r0, W, r1 - r0))
+            dst.update_tags(**tags, smoothcoreg_umax_m=f'{umax:.3f}')
+        with rasterio.open(tmp, 'r+') as dst:
+            dst.build_overviews([2, 4, 8, 16, 32, 64], Resampling.average)
+        os.replace(tmp, dst_path)
+    return umax
+
+
+@cli.command()
+@click.argument('fit_dir', type=click.Path(path_type=Path))
+@click.argument('out_dir', type=click.Path(path_type=Path))
+@click.option('--manifest', 'manifest_csv', type=click.Path(path_type=Path), required=True)
+@click.option('--model', default='bs100', show_default=True)
+@click.option('--index', type=int, default=None,
+              help='Warp only this manifest row (0-based), e.g. $SLURM_ARRAY_TASK_ID.')
+@click.option('--ids', default=None, help='Warp only these ids, comma-separated.')
+@click.option('--strip', default=512, show_default=True, help='Output rows per block.')
+def warp(fit_dir, out_dir, manifest_csv, model, index, ids, strip):
+    out_dir.mkdir(parents=True, exist_ok=True)
+    meta = json.load(open(fit_dir / 'fit_meta.json'))
+    fitted = meta_ids(meta)
+    field = Field(*MODELS[model])
+    coef = np.load(fit_dir / f'coef_{model}.npy')
+    man = read_manifest(manifest_csv)
+    if index is not None:
+        man = man.iloc[[index]]
+    if ids:
+        man = man[man.id.isin(ids.split(','))]
+    for _, r in man.iterrows():
+        if r.id not in fitted:
+            print(f'{r.id}: not in the fit, skipped', flush=True)
+            continue
+        dst = out_dir / output_name(r)
+        if dst.exists():
+            continue
+        tags = dict(smoothcoreg_model=model, smoothcoreg_reference=meta.get('reference', 'all'),
+                    smoothcoreg_fit_commit=meta.get('commit', ''), smoothcoreg_commit=git_commit(),
+                    smoothcoreg_source=Path(r.path).name, smoothcoreg_id=r.id)
+        umax = warp_one(r.path, dst, field, coef[fitted.index(r.id)], tags,
+                        strip=strip, alpha_band=4 if r.sensor == 'mavic' else None)
+        print(f'{r.id} -> {dst.name} (max |u| {umax:.2f} m)', flush=True)
 
 
 if __name__ == '__main__':
