@@ -28,7 +28,8 @@ Subcommands, in pipeline order:
             patches, parabolic sub-pixel peak) on a grid of patches.
   fit       solve the fields for several models; cross-validate by holding
             out whole pairs; write the fields and a summary. --reference
-            picks the flights whose average frame becomes the output frame.
+            picks the flights whose mean (or, with --reference-stat median,
+            median) frame becomes the output frame.
   warp      write a mosaic resampled with its fitted field, on its own grid
             (same size, bands, dtype), as a tiled GeoTIFF with overviews.
   render    write crops (global, local, warped) and GIFs, from the portal
@@ -527,9 +528,17 @@ def load_obs(csv, min_ncc, min_ratio):
 @click.option('--folds', default=5, show_default=True,
               help='Hold out whole pairs; 0 skips cross-validation.')
 @click.option('--reference', default='all', show_default=True,
-              help="Flights whose average frame becomes the output frame: 'all', "
-                   "'release:<24782016|C3KW2X|M3M>', 'sensor:<phantom|mavic>', or comma-separated ids.")
-def fit(cache, obs_csv, out_dir, models, lam, min_ncc, min_ratio, folds, reference):
+              help="Flights whose mean or median frame becomes the output frame: 'all', "
+                   "'release:<24782016|C3KW2X|M3M>', 'sensor:<phantom|mavic>', "
+                   "'antenna:<PPK_Emlid|RTK|none>' (mavic flights by GNSS correction, from "
+                   "stri/globus/metadata_all.csv), or comma-separated ids. After a key, "
+                   "several values may be given, comma-separated (antenna:PPK_Emlid,RTK).")
+@click.option('--reference-stat', type=click.Choice(['mean', 'median']), default='mean',
+              show_default=True,
+              help='Combine the reference flights by the mean or the per-coefficient median '
+                   'of their fields. The median ignores a few bad reference flights.')
+def fit(cache, obs_csv, out_dir, models, lam, min_ncc, min_ratio, folds, reference,
+        reference_stat):
     out_dir.mkdir(parents=True, exist_ok=True)
     meta = json.load(open(cache / 'meta.json'))
     obs = load_obs(obs_csv, min_ncc, min_ratio)
@@ -541,7 +550,8 @@ def fit(cache, obs_csv, out_dir, models, lam, min_ncc, min_ratio, folds, referen
         print(f'no measurements, left out: {", ".join(dropped)}')
     ref = reference_ids(reference, dates, meta.get('sources', {}))
     print(f'{len(obs)} patch offsets on {obs.groupby(["i", "j"]).ngroups} pairs; '
-          f'{len(dates)} flights; reference frame: {len(ref)} flights ({reference})')
+          f'{len(dates)} flights; reference frame: {reference_stat} of {len(ref)} flights '
+          f'({reference})')
     pairs = obs[['i', 'j']].drop_duplicates().reset_index(drop=True)
     rng = np.random.default_rng(0)
     pairs['fold'] = rng.permutation(len(pairs)) % folds if folds else -1
@@ -559,9 +569,14 @@ def fit(cache, obs_csv, out_dir, models, lam, min_ncc, min_ratio, folds, referen
         coef = solve(obs, dates, field, lam)
         # Change of gauge: adding one field to every flight leaves every
         # difference, and so every prediction, unchanged. Subtracting the
-        # reference flights' mean puts the output in their average frame.
+        # reference flights' mean (or median) puts the output in their frame.
+        # The fields are linear in their coefficients, so the mean of the
+        # coefficients is the mean field. The per-coefficient median is not
+        # exactly the pointwise median field, but it is a valid gauge and
+        # came within 0.06 m of it for 5 PPK mavic flights in the test fit.
         k = [dates.index(d) for d in ref]
-        coef = coef - coef[k].mean(axis=0, keepdims=True)
+        center = np.median if reference_stat == 'median' else np.mean
+        coef = coef - center(coef[k], axis=0, keepdims=True)
         fitted = predict(obs, dates, field, coef)
         meas = obs[['de', 'dn']].values
         rcv = np.hypot(*(meas - cv).T)
@@ -578,6 +593,7 @@ def fit(cache, obs_csv, out_dir, models, lam, min_ncc, min_ratio, folds, referen
     pd.DataFrame(rows).to_csv(out_dir / 'fit_summary.csv', index=False)
     obs.to_csv(out_dir / 'obs_cv.csv', index=False)
     json.dump({'ids': dates, 'dates': dates, 'reference': reference, 'reference_ids': ref,
+               'reference_stat': reference_stat,
                'lam': lam, 'min_ncc': min_ncc, 'min_ratio': min_ratio,
                'models': {m: MODELS[m] for m in models.split(',')},
                'sources': {d: meta.get('sources', {}).get(d) for d in dates},
@@ -585,14 +601,32 @@ def fit(cache, obs_csv, out_dir, models, lam, min_ncc, min_ratio, folds, referen
               open(out_dir / 'fit_meta.json', 'w'), indent=1)
 
 
+def mavic_antenna(meta_csv=None):
+    """GNSS correction of each mavic flight by date: PPK_Emlid, RTK or none
+    (blank in the mavic team's metadata: onboard GNSS only)."""
+    meta_csv = meta_csv or STRI / 'globus/metadata_all.csv'
+    if not Path(meta_csv).exists():
+        raise click.BadParameter(f'antenna: needs the mavic metadata, {meta_csv}')
+    m = pd.read_csv(meta_csv)
+    m = m[(m.type == 'rgb') & (m.drone == 'M3M')]
+    date = pd.to_datetime(m[['year', 'month', 'day']]).dt.strftime('%Y-%m-%d')
+    return dict(zip(date, m.antenna.fillna('none')))
+
+
 def reference_ids(spec, ids, sources):
     if spec == 'all':
         return list(ids)
     if ':' in spec:
         key, val = spec.split(':', 1)
-        if key not in ('release', 'sensor'):
+        vals = set(val.split(','))
+        if key in ('release', 'sensor'):
+            ref = [d for d in ids if (sources.get(d) or {}).get(key) in vals]
+        elif key == 'antenna':
+            ant = mavic_antenna()
+            ref = [d for d in ids if (sources.get(d) or {}).get('sensor') == 'mavic'
+                   and ant.get((sources[d].get('date') or d)[:10]) in vals]
+        else:
             raise click.BadParameter(f'unknown reference key {key!r}')
-        ref = [d for d in ids if (sources.get(d) or {}).get(key) == val]
     else:
         ref = [d for d in spec.split(',') if d in ids]
     if not ref:
@@ -854,6 +888,7 @@ def warp(fit_dir, out_dir, manifest_csv, model, index, ids, strip):
         if dst.exists():
             continue
         tags = dict(smoothcoreg_model=model, smoothcoreg_reference=meta.get('reference', 'all'),
+                    smoothcoreg_reference_stat=meta.get('reference_stat', 'mean'),
                     smoothcoreg_fit_commit=meta.get('commit', ''), smoothcoreg_commit=git_commit(),
                     smoothcoreg_source=Path(r.path).name, smoothcoreg_id=r.id)
         umax = warp_one(r.path, dst, field, coef[fitted.index(r.id)], tags,

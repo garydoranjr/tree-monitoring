@@ -5,8 +5,11 @@ Status as of 2026-12-18: the method is tested on 28 flights
 pipeline is written and was tested on Earth03 on one phantom and one mavic
 mosaic (see "Tests on Earth03"). It ran on gattaca2 on 2026-12-18 on all 203
 mosaics in the `release:C3KW2X` frame and passed the alignment check (see
-"Run on gattaca2"). The shape check on the Mac and the outline transform are
-still to do.
+"Run on gattaca2"). On 2026-12-19 the output frame was changed to the
+**median of the PPK mavic flights** (see "Choosing the output frame"), so
+`fit` and `warp` have to be re-run: see "Re-run in the PPK mavic frame". The
+shape check on the Mac and the outline transform are still to do, and should
+be done on the re-run outputs.
 
 Read [gattaca2_cluster.md](gattaca2_cluster.md) before submitting anything:
 - the default memory is 1 GB, so always pass `--mem`;
@@ -41,31 +44,73 @@ g + u_d(g).
 | `manifest OUT.csv` | Globs the global mosaics under `<data root>/stri`: 24782016 and C3KW2X `BCI_50ha_timeseries_global_alignment/*_global.tif`, `globus/RGB/*_M3M_aligned_global_RGB.tif`, and `C3KW2X_overlap/BCI_50ha_2023_10_24_global.tif` if present (leave it out with `--no-overlap`). Writes `id, date, sensor, release, path`. Ids are the date, except that the second mosaic of a day gets a suffix: `2024-03-06_mavic`, `2024-03-18_mavic`, `2023-10-24_c3kw2x`. Same-day mosaics tie the cameras and releases together | 203 rows on Earth03 |
 | `load CACHE --manifest M --index N` | One mosaic: reads it in strips at full resolution, averages to 0.2 m on the common grid (`BOUNDS`, the phantom 50 ha extent), band-passes it, and writes `CACHE/<id>.npz` (~56 MB). Valid pixels: phantom RGB > 0 (band 4 is height); mavic alpha (band 4) at full value. Writes are atomic, so array tasks can share `CACHE/meta.json` | 40-55 s, 0.65 GB; matches the portal-COG cache at r 0.998, offset < 2 cm |
 | `measure CACHE OBS.csv --max-gap 5 --jobs J` | Pairs each mosaic with the next 5 in date order and measures patch offsets (25.6 m patches every 12.8 m). Writes one CSV per pair to `OBS.pairs/` (resumable) and leaves out mosaics that failed to load. A pair that errors is logged and skipped | ~9 s per pair per worker, 1.3 GB per worker |
-| `fit CACHE OBS.csv FIT --models bs100 --reference SPEC` | Solves the fields (Huber IRLS, curvature penalty), with cross-validation over whole pairs (`--folds 0` skips it). `--reference` sets the output frame (next section). Writes `coef_<model>.npy`, `fit_summary.csv`, `obs_cv.csv`, and `fit_meta.json` (ids, reference, sources, commit) | 28 flights, all 7 models with CV: 15 min, 2.3 GB |
+| `fit CACHE OBS.csv FIT --models bs100 --reference SPEC --reference-stat mean\|median` | Solves the fields (Huber IRLS, curvature penalty), with cross-validation over whole pairs (`--folds 0` skips it). `--reference` and `--reference-stat` set the output frame (next section). Writes `coef_<model>.npy`, `fit_summary.csv`, `obs_cv.csv`, and `fit_meta.json` (ids, reference, reference_stat, sources, commit) | 28 flights, all 7 models with CV: 15 min, 2.3 GB |
 | `warp FIT OUT --manifest M --index N` | One mosaic: writes `BCI_50ha_<YYYY_MM_DD>_<release>_smoothcoreg.tif` on the **source's own grid**, with the same size, bands, dtype, nodata and color interpretation. Evaluates the field on a 2 m lattice, held constant beyond the fitted extent, then resamples in strips of 512 rows: bilinear for image and height, nearest for mavic alpha. Output is a tiled DEFLATE GeoTIFF with overviews 2-64, tagged with the model, reference, commit and source | phantom 2023-11-27: 2.1 min, 2.5 GB, 0.85 GB out; mavic 2024-04-09: 6.6 min, 3.0 GB, 3.9 GB out |
 | `render` | Crops and GIFs for figures. Reads the **portal COGs**, so use it on the Mac | |
 
 `scripts/slurm/smooth_coreg_array.sh load|warp` runs `load` or `warp` as a
 Slurm array, with one manifest row per task.
 
-## Choosing the output frame (`--reference`)
+## Choosing the output frame (`--reference`, `--reference-stat`)
 
 The data constrain only differences between flights. Any common smooth field
 can be added to every flight, and that choice sets the frame of the output.
-`--reference` subtracts the mean field of a set of flights, so their
-average global frame becomes the output frame. Predictions are unchanged;
-this was checked to 0.0 m on the test fit.
+`--reference` picks a set of flights and subtracts their mean field
+(`--reference-stat mean`, the default) or their per-coefficient median field
+(`--reference-stat median`), so that set's mean or median frame becomes the
+output frame. Predictions are unchanged; this was checked to 0.0 m on the
+test fit, and to 6e-11 m for the median.
 
 | `--reference` | Output frame | Notes |
 |---|---|---|
-| `all` (default, as in the test) | average of all flights | Simplest; has no meaning of its own |
-| `release:C3KW2X` | average of the C3KW2X global flights | Closest to the 2024 release, which the dated map and Vicente's phantom tiles derive from. On the 28-flight test it sat (-0.41, -0.79) m from `all` |
-| `sensor:mavic` or `release:M3M` | average of the mavic global flights | The frame AVUELO 2025 was drawn in |
-| comma-separated ids | average of those flights | |
+| `all` (default, as in the test) | all flights | Has no meaning of its own: 107 of the 203 flights are phantom, and their frames come from three different chain anchors (below) |
+| `release:C3KW2X` | the C3KW2X global flights | Used for the 2026-12-18 run. Closest to the 2024 release, which the dated map and Vicente's phantom tiles derive from. On the 28-flight test it sat (-0.41, -0.79) m from `all` |
+| `sensor:mavic` or `release:M3M` | all 96 mavic global flights | The frame AVUELO 2025 was drawn in, but it includes the 13 flights without GNSS correction |
+| `antenna:PPK_Emlid` (**chosen**) | the 57 mavic flights with PPK correction | Read from `stri/globus/metadata_all.csv` |
+| `antenna:PPK_Emlid,RTK` | the 83 mavic flights with PPK or RTK correction | If the RTK flights agree with the PPK ones (see the re-run) |
+| comma-separated ids, or several values after a key | those flights | e.g. `release:24782016,C3KW2X` |
 
-**This is your decision.** Note that 24782016 and C3KW2X global differ by
-(+1.24, +4.50) m. Choosing a different frame later only means re-running
-`fit` (without CV) and `warp`.
+**Decision (2026-12-19): `--reference antenna:PPK_Emlid --reference-stat median`.**
+Why:
+
+- **No set of global mosaics carries its own flights' GPS positions.** Both
+  teams' global alignment shifts each flight rigidly with AROSICS onto its
+  neighbor, in a chain from one anchor flight. STRI's phantom script
+  (`ForestLandscapes/LandscapeScripts/50ha_aligment_v2.py`) anchors on index
+  69 of the sorted list: 2023-05-23 for 24782016 (onboard GPS only). If the
+  2024 release (C3KW2X, 106 dates) ran the same script, its anchor was a
+  different flight, which would explain why the two releases sit a rigid
+  (+1.24, +4.50) m apart (not confirmed with STRI). The mavic script
+  (`pauzca/Drone_Processing_Scripts/align_products/align_missions_globally.py`)
+  anchors on the PPK flight 2024-11-12 M3E and skips uncorrected flights as
+  links in the chain. So the position of every global mosaic is its anchor's
+  position plus the chain's error, and only the mavic anchor had corrected
+  GNSS.
+- **GNSS correction shows up in shape, which global alignment cannot
+  change.** In the 28-flight test fit (`fit_gap5`, bs100), each flight's field
+  was compared with its group's median after removing the mean shift. The
+  median RMS was 0.06 m for the 5 PPK mavic flights (worst 0.14 m), 0.36 m for
+  6 24782016 flights (worst 1.01 m) and 0.76 m for 16 C3KW2X flights (worst
+  1.76 m). The one uncorrected mavic flight (2024-04-03) was 0.94 m from the
+  PPK median, like a phantom flight. So each phantom flight carries its own
+  warp of about 0.4-0.8 m, and the PPK flights share one geometry.
+- **The median rather than one flight or the mean.** Single PPK flights were
+  0.03-0.17 m RMS (up to 0.48 m) from the PPK median. The mean and the median
+  differed by 0.03 m RMS (0.13 m at most), but the median ignores a few bad
+  reference flights. 8 of the 57 PPK flights have "No antenna info" in the
+  metadata's processing comment.
+- **What this does not fix.** The mavic global mosaics all sit where the
+  anchor 2024-11-12 M3E sat, so the median fixes the shape of the frame but
+  not its absolute position, which is that one flight's PPK position. To check
+  it, use the airborne LiDAR in `stri/24782016/aux_files/`, or the per-flight
+  `*_coreg_info.pkl` on the Globus share (`Aligned/Product_global/COREG_RESULT/`),
+  whose shifts show how well the raw PPK flights agreed before alignment.
+  Neither is needed for the frame's shape.
+
+The per-coefficient median is not exactly the pointwise median field, but it
+is a valid frame, and on the test it came within 0.06 m of the pointwise
+median of the 5 PPK flights. Choosing a different frame later only means
+re-running `fit` (without CV) and `warp`.
 
 ## Run steps on gattaca2
 
@@ -177,6 +222,83 @@ fit removes nothing more (0.106 m). Per-flight medians are 0.067-0.194 m,
 the largest 2021-02-25, 2018-04-04 and 2018-12-26. No pair has a median
 offset above 0.11 m.
 
+## Re-run in the PPK mavic frame (to do)
+
+The 2026-12-18 cache and patch offsets are reused: a frame change does not
+alter any prediction, so the alignment check above holds for the new outputs
+too. Only `fit` and `warp` are re-run. Use the same setup as "Run steps on
+gattaca2" (`R`, `S`, the `flower` env, a repo checkout at or after the commit
+that added `--reference-stat`).
+
+1. **Check that the mavic metadata is on gattaca2.** `antenna:` reads
+   `/scratch/tree-monitoring/stri/globus/metadata_all.csv`. If it is missing,
+   copy it from Earth03 `flower/stri/globus/metadata_all.csv`.
+2. **`fit`, without CV, into a new directory.** CV is unchanged by the frame
+   (it was 0.108 m median, 0.266 m p90 for bs100 in the 2026-12-18 run).
+
+   ```bash
+   sbatch -J fit_ppk -A tree-monitoring -p compute --cpus-per-task=4 --mem=64G --time=4:00:00 \
+     -o logs/smooth_coreg_fit_ppk_%j.out --wrap "
+       python $S fit $R/cache $R/obs_gap5.csv $R/fit_ppk --models bs100,tiles --folds 0 \
+         --reference antenna:PPK_Emlid --reference-stat median"
+   ```
+
+   - The log should say `reference frame: median of 57 flights`.
+   - `fit_summary.csv` should match the 2026-12-18 `fit_med` (0.105 m for bs100).
+3. **Check the RTK flights against the PPK ones** before warping, to decide
+   between `antenna:PPK_Emlid` and `antenna:PPK_Emlid,RTK`. The RTK flights
+   are mostly from late 2025 and may use a different base station.
+
+   ```bash
+   python - <<'PY'
+   import json, sys, numpy as np, os
+   sys.path.insert(0, 'scripts'); import smooth_bundle_coreg as sbc
+   R = os.environ['R'] + '/fit_ppk'
+   m = json.load(open(f'{R}/fit_meta.json')); ids = m['ids']
+   coef = np.load(f'{R}/coef_bs100.npy'); f = sbc.Field(*sbc.MODELS['bs100']); b = sbc.BOUNDS
+   x, y = np.meshgrid(np.arange(b[0] + 5, b[2], 10.), np.arange(b[1] + 5, b[3], 10.))
+   u = sbc.eval_field(ids, f, coef, x.ravel(), y.ravel())
+   for a in ('PPK_Emlid', 'RTK', 'none'):
+       try:
+           k = [ids.index(d) for d in sbc.reference_ids(f'antenna:{a}', ids, m['sources'])]
+       except Exception:
+           print(f'{a:>9}: no flights'); continue
+       d = u[k]; s = d.mean(1); sh = d - s[:, None]
+       rms = np.sqrt((sh ** 2).sum(2).mean(1))
+       print(f'{a:>9}: n {len(k)}, mean shift ({s[:, 0].mean():+.2f}, {s[:, 1].mean():+.2f}) m, '
+             f'shape RMS from the PPK median: median {np.median(rms):.2f}, max {rms.max():.2f} m')
+   PY
+   ```
+
+   - PPK should be near (0, 0) with a shape RMS near 0.06 m, as on the test;
+     `none` should be several times larger.
+   - If RTK matches PPK (shift under about 0.1 m, similar shape RMS), re-run
+     step 2 with `--reference antenna:PPK_Emlid,RTK`. Otherwise keep PPK only.
+   - A PPK flight far from the rest is a bad reference flight. The median
+     ignores a few, but note them here.
+4. **`warp` into a new directory.** `warp` skips outputs that already exist,
+   so do not reuse `$OUT`.
+
+   ```bash
+   export FIT=$R/fit_ppk OUT=/scratch/tree-monitoring/stri/smooth_coreg_global_ppk
+   N=$(( $(wc -l < $R/manifest.csv) - 2 ))
+   sbatch -J warp_ppk -A tree-monitoring -p compute --cpus-per-task=2 --mem=8G \
+     --time=1:00:00 --array=0-$N%40 scripts/slurm/smooth_coreg_array.sh warp
+   ```
+
+   - `FIT` and `OUT` are read by `smooth_coreg_array.sh` from the environment,
+     which `sbatch` passes on.
+   - About 456 GB more. Each output's tags should include
+     `smoothcoreg_reference=antenna:PPK_Emlid` and
+     `smoothcoreg_reference_stat=median`.
+   - Once the new outputs are checked, the C3KW2X-frame outputs in
+     `stri/smooth_coreg_global` can be deleted (ask first).
+5. **Quick frame check.** Two warped mosaics should differ from the
+   2026-12-18 ones by one smooth field, the same for every flight (the change
+   of frame): compare one phantom and one mavic flight with `measure` or in
+   QGIS. Warped PPK mavic flights should sit within about 0.1-0.2 m of their
+   global mosaics, since their fields are close to the PPK median.
+
 ## Checks after the run
 
 - **Alignment.** Make a manifest of the warped files: copy
@@ -204,7 +326,9 @@ offset above 0.11 m.
   - the dated map: C3KW2X local, so first C3KW2X local → global, then the
     field;
   - the 2022-09-29 map: 24782016 global 2022-09-29;
-  - AVUELO: mavic global;
+  - AVUELO: mavic global. In the PPK mavic frame its field is close to zero,
+    since its flight's field is within about 0.1-0.2 m of the PPK median (check
+    once the re-run is done);
   - Vicente's tile polygons: global moved by one translation per tile and
     date.
 
@@ -223,7 +347,10 @@ offset above 0.11 m.
 
 ## Open decisions
 
-- The reference set for the output frame (`--reference`).
+- Whether the RTK mavic flights join the PPK ones in the reference set (step 3
+  of the re-run). The frame itself was decided on 2026-12-19 (above).
+- Whether to check the frame's absolute position against the airborne LiDAR or
+  the mavic `coreg_info.pkl` shifts.
 - Control spacing: 100 m was chosen because it is clearly coarser than any
   crown. On held-out pairs, 50 m gained 0.004 m and 25 m gained 0.011 m.
 - Whether the outputs replace the global mosaics in the portal and pipeline,

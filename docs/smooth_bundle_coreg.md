@@ -110,9 +110,10 @@ before and after it.
 ## Caveats
 
 - This test covers 28 flights (2023-09 to 2024-04), not the whole series.
-- The output frame is the average of these 28 flights' global frames. A full
-  run would tie it to a chosen reference instead, such as one release's
-  global frame.
+- The output frame is the average of these 28 flights' global frames. The
+  full run ties it to a chosen reference instead: the median of the PPK
+  mavic flights, for the reasons in "Choosing the output frame" in
+  [handoff_smooth_coreg_gattaca2.md](handoff_smooth_coreg_gattaca2.md).
 - Offsets were measured on the 8-bit browser copies of the global mosaics,
   with JPEG compression and, for mavic, the drone classifier's color
   transfer. The resampled crops come from the same copies.
