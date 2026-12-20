@@ -6,10 +6,12 @@ pipeline is written and was tested on Earth03 on one phantom and one mavic
 mosaic (see "Tests on Earth03"). It ran on gattaca2 on 2026-12-18 on all 203
 mosaics in the `release:C3KW2X` frame and passed the alignment check (see
 "Run on gattaca2"). On 2026-12-19 the output frame was changed to the
-**median of the PPK mavic flights** (see "Choosing the output frame"), so
-`fit` and `warp` have to be re-run: see "Re-run in the PPK mavic frame". The
-shape check on the Mac and the outline transform are still to do, and should
-be done on the re-run outputs.
+**median of the PPK mavic flights** (see "Choosing the output frame"), and
+`fit` and `warp` were re-run in that frame: 203 mosaics in
+`stri/smooth_coreg_global_ppk` (see "Re-run in the PPK mavic frame", which
+also records how the frame was built). These are the outputs to use. The
+shape check on the Mac and the outline transform are still to do, on these
+outputs.
 
 Read [gattaca2_cluster.md](gattaca2_cluster.md) before submitting anything:
 - the default memory is 1 GB, so always pass `--mem`;
@@ -97,8 +99,11 @@ Why:
 - **The median rather than one flight or the mean.** Single PPK flights were
   0.03-0.17 m RMS (up to 0.48 m) from the PPK median. The mean and the median
   differed by 0.03 m RMS (0.13 m at most), but the median ignores a few bad
-  reference flights. 8 of the 57 PPK flights have "No antenna info" in the
-  metadata's processing comment.
+  reference flights. Of the 57 PPK flights in the manifest, one (2025-02-24)
+  has "No antenna info" in the metadata's processing comment, and it is the
+  one PPK flight whose shape is far from the rest (see the re-run). Two other
+  PPK missions with that comment, 2024-02-21 and 2024-02-28 ("only 50ha
+  flight"), have no global RGB mosaic, so they are not in the manifest.
 - **What this does not fix.** The mavic global mosaics all sit where the
   anchor 2024-11-12 M3E sat, so the median fixes the shape of the frame but
   not its absolute position, which is that one flight's PPK position. To check
@@ -222,7 +227,7 @@ fit removes nothing more (0.106 m). Per-flight medians are 0.067-0.194 m,
 the largest 2021-02-25, 2018-04-04 and 2018-12-26. No pair has a median
 offset above 0.11 m.
 
-## Re-run in the PPK mavic frame (to do)
+## Re-run in the PPK mavic frame (done 2026-12-19)
 
 The 2026-12-18 cache and patch offsets are reused: a frame change does not
 alter any prediction, so the alignment check above holds for the new outputs
@@ -299,6 +304,95 @@ that added `--reference-stat`).
    QGIS. Warped PPK mavic flights should sit within about 0.1-0.2 m of their
    global mosaics, since their fields are close to the PPK median.
 
+### How the frame was built
+
+The frame is a gauge choice made inside `fit`; nothing else in the pipeline
+depends on it. With commit `fd8bdbb` (which also made `antenna:` find the
+metadata on gattaca2, rather than only on Earth03):
+
+1. **Fields up to a common field.** `fit` solves one bs100 field per flight
+   (126 B-spline coefficients per component) from the 3.36 M patch offsets of
+   the 2026-12-18 run (`$R/cache`, `$R/obs_gap5.csv`). The offsets only
+   constrain differences between flights, so the solution is fixed only up to
+   one field added to every flight.
+2. **The reference flights.** `--reference antenna:PPK_Emlid` reads
+   `stri/globus/metadata_all.csv`, keeps the `rgb` products of drone `M3M`,
+   and maps each date to its `antenna` column (blank = `none`). The mavic
+   mosaics of the manifest whose date maps to `PPK_Emlid` are the reference:
+   57 flights, against 26 `RTK` and 13 `none`. Their ids are listed in
+   `$R/fit_ppk/fit_meta.json` (`reference_ids`).
+3. **The gauge.** `--reference-stat median` takes, for each coefficient, the
+   median over the 57 reference flights and subtracts it from all 203
+   flights. The reference flights' median coefficients are then exactly 0, so
+   the median PPK flight is undeformed: the output frame is the PPK mavic
+   global frame with each flight's own error removed by the median.
+   Predictions do not change: `fit_med` is 0.105 m for bs100 and 0.213 m for
+   tiles, the same to all printed digits as the 2026-12-18 fit, and the
+   change of frame is the same field for every flight (below).
+4. **Recorded.** `fit_meta.json` holds `reference`, `reference_ids`,
+   `reference_stat` and the commit. Every output carries the GeoTIFF tags
+   `smoothcoreg_reference=antenna:PPK_Emlid`,
+   `smoothcoreg_reference_stat=median` and `smoothcoreg_fit_commit=fd8bdbb`.
+
+To rebuild the frame, or another one, re-run step 2 with a different
+`--reference`/`--reference-stat` and then step 4; the cache and offsets do
+not change.
+
+### Results
+
+| Step | Job | Result |
+|---|---|---|
+| metadata | — | `stri/globus/metadata_all.csv` copied from the Mac on 2026-12-19; `antenna:` selects 57 PPK, 26 RTK and 13 uncorrected flights, as on Earth03 |
+| `fit` | 21000897 | No CV; 6.3 min, 7.2 GB. Log: `reference frame: median of 57 flights (antenna:PPK_Emlid)` |
+| RTK check | login node | below; decided to keep PPK only |
+| `warp` | 21000951 | 203/203, at most 7 min and 2 GB per task, 458 GB in `stri/smooth_coreg_global_ppk`. Every output has its source's transform, shape, bands, dtype, CRS and nodata, plus overviews, and the tags above |
+| frame check | 21001174 | below |
+
+**RTK against PPK** (the script of step 3, bs100 fields on a 10 m lattice):
+
+| Flights | n | Mean shift from the PPK median | Shape RMS from the PPK median: median | p90 | max |
+|---|---|---|---|---|---|
+| PPK | 57 | (+0.00, -0.03) m | 0.08 m | 0.24 m | 1.13 m (2025-02-24) |
+| RTK | 26 | (-0.03, -0.20) m | 0.08 m | 0.19 m | 0.33 m (2024-12-03) |
+| none | 13 | (-0.12, -0.31) m | 0.75 m | | 1.11 m |
+
+- The RTK flights (2024-11-25 to 2026-01-12) have the shape of the PPK ones
+  but sit 0.20 m south of them, past the 0.1 m threshold, so they were left
+  out of the reference. Adding them would move the frame about 0.06 m south
+  without improving its shape.
+- One bad PPK flight: 2025-02-24, 1.13 m RMS from the PPK median in shape
+  (as far as an uncorrected flight) and shifted (-0.27, -0.75) m. Its
+  metadata says `PPK_Emlid` but its processing comment says "No antenna
+  info", so it was probably not corrected. No other PPK flight is above
+  0.30 m. The median makes one bad flight harmless; it was not removed.
+- The uncorrected flights are about 9 times further in shape than PPK or RTK,
+  as expected.
+
+**Frame check.**
+
+- **Against the C3KW2X frame.** The change of frame, the PPK-frame field
+  minus the C3KW2X-frame field, is the same for all 203 flights to 4e-15 m,
+  as it must be. Features in the PPK-frame mosaics sit on average 1.00 m east
+  and 0.38 m south of where they are in the C3KW2X-frame mosaics, with a
+  smooth deformation on top (0.90 m RMS after the mean shift, at most 3.0 m
+  in all).
+- **In the images.** Each new output was loaded and measured against its
+  C3KW2X-frame output (`$R/frame_check/`, 128 px patches) for 2023-11-27
+  phantom and 2024-04-09 mavic. The measured offsets match the predicted
+  change of frame to a median of 0.011 m and 0.009 m (p90 0.020 m and
+  0.018 m), with median offsets (+0.83, -0.42) m in both.
+- **PPK flights stay near their global mosaics.** In the new frame, a PPK
+  flight's field has a median magnitude of 0.18 m over the plot (median over
+  flights; p90 0.34 m), so warped PPK mosaics sit within about 0.2 m of their
+  global mosaics. The worst is 2025-02-24 at 1.23 m.
+
+The alignment check of the 2026-12-18 run (median 0.106 m between warped
+flights) holds for these outputs, since only the frame changed.
+
+The C3KW2X-frame outputs in `stri/smooth_coreg_global` (456 GB) have been
+kept for now. They can be deleted once the shape check on the Mac is done
+(ask first).
+
 ## Checks after the run
 
 - **Alignment.** Make a manifest of the warped files: copy
@@ -326,9 +420,9 @@ that added `--reference-stat`).
   - the dated map: C3KW2X local, so first C3KW2X local → global, then the
     field;
   - the 2022-09-29 map: 24782016 global 2022-09-29;
-  - AVUELO: mavic global. In the PPK mavic frame its field is close to zero,
-    since its flight's field is within about 0.1-0.2 m of the PPK median (check
-    once the re-run is done);
+  - AVUELO: mavic global. In the PPK mavic frame its field is small, since a
+    PPK flight's field has a median magnitude of 0.18 m in that frame (p90
+    0.34 m); check its own flight's field before skipping the transform;
   - Vicente's tile polygons: global moved by one translation per tile and
     date.
 
@@ -347,8 +441,8 @@ that added `--reference-stat`).
 
 ## Open decisions
 
-- Whether the RTK mavic flights join the PPK ones in the reference set (step 3
-  of the re-run). The frame itself was decided on 2026-12-19 (above).
+- Whether to drop 2025-02-24 from the reference set. The median already
+  discounts it, so this would change the frame very little.
 - Whether to check the frame's absolute position against the airborne LiDAR or
   the mavic `coreg_info.pkl` shifts.
 - Control spacing: 100 m was chosen because it is clearly coarser than any
