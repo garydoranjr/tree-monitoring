@@ -209,7 +209,8 @@ S=scripts/smooth_bundle_coreg.py
 
 ## Run on gattaca2 (2026-12-18)
 
-Outputs: 203 `*_smoothcoreg.tif` in `$OUT` (456 GB); fit in `$R/fit`
+Outputs: 203 `*_smoothcoreg.tif` in `$OUT` (456 GB; deleted on
+2026-12-20, superseded by the PPK-frame outputs); fit in `$R/fit`
 (`--models bs100,tiles --reference release:C3KW2X`).
 
 | Step | Job | Result |
@@ -296,8 +297,8 @@ that added `--reference-stat`).
    - About 456 GB more. Each output's tags should include
      `smoothcoreg_reference=antenna:PPK_Emlid` and
      `smoothcoreg_reference_stat=median`.
-   - Once the new outputs are checked, the C3KW2X-frame outputs in
-     `stri/smooth_coreg_global` can be deleted (ask first).
+   - The C3KW2X-frame outputs in `stri/smooth_coreg_global` were deleted
+     on 2026-12-20, after this re-run's checks.
 5. **Quick frame check.** Two warped mosaics should differ from the
    2026-12-18 ones by one smooth field, the same for every flight (the change
    of frame): compare one phantom and one mavic flight with `measure` or in
@@ -389,9 +390,9 @@ not change.
 The alignment check of the 2026-12-18 run (median 0.106 m between warped
 flights) holds for these outputs, since only the frame changed.
 
-The C3KW2X-frame outputs in `stri/smooth_coreg_global` (456 GB) have been
-kept for now. They can be deleted once the shape check on the Mac is done
-(ask first).
+The C3KW2X-frame outputs in `stri/smooth_coreg_global` (456 GB) were
+deleted on 2026-12-20. Their fit (`$R/fit`, with CV) and the alignment check
+(`$R/check/`) are kept; `warp` from `$R/fit` rebuilds them if needed.
 
 ## Checks after the run
 
