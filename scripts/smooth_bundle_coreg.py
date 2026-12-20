@@ -645,9 +645,6 @@ def git_commit():
 # --------------------------------------------------------------------------
 # render
 # --------------------------------------------------------------------------
-STRI = Path('/Volumes/Earth03/flower/stri')
-
-
 def local_path(date):
     """STRI's locally aligned mosaic of a phantom flight, or None (mavic)."""
     stem = f'BCI_50ha_{date.replace("-", "_")}_local.tif'
