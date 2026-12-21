@@ -448,7 +448,10 @@ def outline_offsets(tile, out_dir, parts, manifest_csv, dates, subtile, res, max
     man = sbc.read_manifest(manifest_csv or default_manifest())
     chosen = {}
     for c in out_dir.glob('*.csv'):
-        t = pd.read_csv(c, dtype=str)
+        try:
+            t = pd.read_csv(c, dtype=str)
+        except (pd.errors.ParserError, pd.errors.EmptyDataError):
+            continue        # another array task is writing it
         if 'method' not in t or (t.method != 'outlines').all():
             chosen.update(dict(zip(t.date, t.flight_id)))
     out_dir.mkdir(parents=True, exist_ok=True)

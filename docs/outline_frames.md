@@ -188,6 +188,9 @@ spot checks.
 
 ## Running it for real
 
+To run it on gattaca2, follow [handoff_outline_frames_gattaca2.md](handoff_outline_frames_gattaca2.md).
+On the Mac:
+
 With `R=results/smooth_coreg` and `O=results/outline_frames` under the data root:
 
 1. Copy `$R/fit_ppk/coef_bs100.npy`, `$R/fit_ppk/fit_meta.json` and
