@@ -10,8 +10,9 @@ mosaics in the `release:C3KW2X` frame and passed the alignment check (see
 `fit` and `warp` were re-run in that frame: 203 mosaics in
 `stri/smooth_coreg_global_ppk` (see "Re-run in the PPK mavic frame", which
 also records how the frame was built). These are the outputs to use. The
-shape check on the Mac and the outline transform are still to do, on these
-outputs.
+shape check on the Mac is still to do on these outputs. The outline
+transform is written and tested with the test fit
+([outline_frames.md](outline_frames.md)), but not yet run in the PPK frame.
 
 Read [gattaca2_cluster.md](gattaca2_cluster.md) before submitting anything:
 - the default memory is 1 GB, so always pass `--mem`;
@@ -429,8 +430,12 @@ deleted on 2026-12-20. Their fit (`$R/fit`, with CV) and the alignment check
 
   A polygon drawn on flight d's global mosaic at x moves to g, where
   g + u_d(g) = x. Iterate g ← x − u_d(g) from g = x; 3 iterations
-  converge, since u varies by under 1% per meter. **Not written yet.**
-  Use `measure_outline_fit.py` on the new mosaics to confirm.
+  converge, since u varies by under 1% per meter. **Written 2026-12-20:**
+  `scripts/outline_frames.py`, documented in
+  [outline_frames.md](outline_frames.md), with the cube and local-frame
+  steps and a `check` subcommand (measure_outline_fit's metrics). Tested
+  with the 28-flight fit; the PPK-frame run needs `fit_ppk`'s
+  `coef_bs100.npy` and `fit_meta.json` on Earth03.
 - **Products to rebuild.** These read the global mosaics or their outlines:
   the drone crown classifications, `crowns_merged_dates.gpkg`, and the
   portal COGs (`make_cogs.py`). The audit in

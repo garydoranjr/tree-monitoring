@@ -40,33 +40,19 @@ def best_shift(img, kern, max_px, res):
     return (ix - max_px) * res, -(iy - max_px) * res
 
 
-@click.command()
-@click.argument('mosaic')
-@click.argument('outlines')
-@click.option('--date', help="Keep outlines whose `date` column equals this (e.g. 2024_01_25).")
-@click.option('--tile', default=60.0, show_default=True, help='Tile size (m).')
-@click.option('--res', default=0.1, show_default=True, help='Working pixel size (m).')
-@click.option('--max-shift', default=6.0, show_default=True,
-              help='Largest shift searched (m). A median at this limit means the offset is larger.')
-@click.option('--min-crowns', default=6, show_default=True)
-def main(mosaic, outlines, date, tile, res, max_shift, min_crowns):
-    g = gpd.read_file(outlines)
-    if date:
-        # dates are 'YYYY_MM_DD' strings in the dated map and real dates in the AVA map
-        key = g['date'].astype(str).str[:10].str.replace('-', '_')
-        g = g[key == date.replace('-', '_')]
-        if g.empty:
-            raise click.ClickException(f'no outlines dated {date} in {outlines}')
-    src = rasterio.open(mosaic)
-    g = g.to_crs(src.crs)
-    g = g[g.geometry.notna() & g.is_valid]
-    x0, y0, x1, y1 = g.total_bounds
+def outline_shifts(src, g, tile=60.0, res=0.1, max_shift=6.0, min_crowns=6, bounds=None):
+    """Per-tile shifts (dx east, dy north, m) that move outlines `g` onto the
+    open raster `src`, by the contrast and edge metrics: {'contrast': (n, 2),
+    'edge': (n, 2), 'center': (n, 2)}. Tiles cover `bounds` (default: the
+    outlines' extent less 10 m) and are skipped when over 5% empty or with
+    fewer than min_crowns outlines."""
+    x0, y0, x1, y1 = bounds if bounds is not None else g.total_bounds + np.array([10, 10, -10, -10])
     n = int(round(tile / res))
     max_px = int(round(max_shift / res))
     ring_px = int(round(1.0 / res))
-    out = {'contrast': [], 'edge': []}
-    for tx in np.arange(x0 + 10, x1 - tile - 10, tile):
-        for ty in np.arange(y0 + 10, y1 - tile - 10, tile):
+    out = {'contrast': [], 'edge': [], 'center': []}
+    for tx in np.arange(x0, x1 - tile, tile):
+        for ty in np.arange(y0, y1 - tile, tile):
             b = (tx, ty, tx + tile, ty + tile)
             a = src.read([1, 2, 3], window=from_bounds(*b, transform=src.transform),
                          out_shape=(3, n, n), boundless=True, fill_value=0,
@@ -88,11 +74,46 @@ def main(mosaic, outlines, date, tile, res, max_shift, min_crowns):
             line = ndimage.gaussian_filter(line, 1.0)
             gm = np.hypot(ndimage.sobel(bright, 0), ndimage.sobel(bright, 1))
             out['edge'].append(best_shift((gm - gm.mean()) / gm.std(), line - line.mean(), max_px, res))
-    for metric, v in out.items():
-        v = np.array(v)
+            out['center'].append((tx + tile / 2, ty + tile / 2))
+    return {k: np.array(v).reshape(-1, 2) for k, v in out.items()}
+
+
+def summarize(shifts):
+    """One line per metric: tile count, median and IQR of the shifts."""
+    lines = []
+    for metric in ('contrast', 'edge'):
+        v = shifts[metric]
+        if not len(v):
+            lines.append(f'{metric:8s} tiles=0')
+            continue
         iqr = np.subtract(*np.percentile(v, [75, 25], axis=0))
-        click.echo(f'{metric:8s} tiles={len(v)}  median dx={np.median(v[:, 0]):+.2f} '
-                   f'dy={np.median(v[:, 1]):+.2f} m  IQR dx={iqr[0]:.2f} dy={iqr[1]:.2f} m')
+        lines.append(f'{metric:8s} tiles={len(v)}  median dx={np.median(v[:, 0]):+.2f} '
+                     f'dy={np.median(v[:, 1]):+.2f} m  IQR dx={iqr[0]:.2f} dy={iqr[1]:.2f} m')
+    return '\n'.join(lines)
+
+
+@click.command()
+@click.argument('mosaic')
+@click.argument('outlines')
+@click.option('--date', help="Keep outlines whose `date` column equals this (e.g. 2024_01_25).")
+@click.option('--tile', default=60.0, show_default=True, help='Tile size (m).')
+@click.option('--res', default=0.1, show_default=True, help='Working pixel size (m).')
+@click.option('--max-shift', default=6.0, show_default=True,
+              help='Largest shift searched (m). A median at this limit means the offset is larger.')
+@click.option('--min-crowns', default=6, show_default=True)
+def main(mosaic, outlines, date, tile, res, max_shift, min_crowns):
+    g = (gpd.read_parquet(outlines) if str(outlines).endswith('.parquet')
+         else gpd.read_file(outlines))
+    if date:
+        # dates are 'YYYY_MM_DD' strings in the dated map and real dates in the AVA map
+        key = g['date'].astype(str).str[:10].str.replace('-', '_')
+        g = g[key == date.replace('-', '_')]
+        if g.empty:
+            raise click.ClickException(f'no outlines dated {date} in {outlines}')
+    src = rasterio.open(mosaic)
+    g = g.to_crs(src.crs)
+    g = g[g.geometry.notna() & g.is_valid]
+    click.echo(summarize(outline_shifts(src, g, tile, res, max_shift, min_crowns)))
 
 
 if __name__ == '__main__':

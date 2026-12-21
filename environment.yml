@@ -32,6 +32,7 @@ dependencies:
   - scikit-image
   - imageio
   - geopandas
+  - pyarrow     # GeoParquet (Vicente's master_gdf_parts; outline_frames.py)
   - Pillow
   - click
   - arosics
