@@ -86,6 +86,8 @@ derived value is computed from the constant 2022-map-to-dated-map offset.
 Downstream of A-D and needing a rerun after them:
 - `drone_planet_phenology.py` (correlations, species heatmaps)
 - `individual_phenology.py`
+- `plot_planet_drone_timing.py` (paper timing figure; also needs the temporal CV
+  crown tables and the `drone_planet_phenology.py fit` tables rebuilt first)
 - `plot_crown_species_comparison.py`
 - `compare_classifications_to_gt.py` and `plot_drone_classifier_eval.py`: the
   drone classifier's evaluation scores come from A and B
