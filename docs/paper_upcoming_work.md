@@ -248,3 +248,22 @@ detection also has to match its crown at a mask IoU of 0.5.
   notes: put the shared plotting code in one place; the bar panel in Fig. 10 has
   no match in Fig. 7 and could become a table; the drone ROC curves are now in
   the supplement, while the Planet ROC curve is in Fig. 10.
+- **Drone classification performance by species** (Antonio). Make a figure of
+  how well the drone classifier does on each species, for flowering and for
+  leaflessness. The numbers come from `scripts/compare_classifications_to_gt.py`,
+  which writes `gt_vs_ml_report.html` and, in newer runs, `gt_vs_ml_by_species.csv`.
+  Claude's notes:
+  - **Use a current run, not the local HTML.** The copies in `reports/` and
+    `reports_w_train/` are from 2026-06-29 and matched only 251 crowns. The
+    held-out one has 1,817 flowering crown-dates, against 68,968 in Fig. 7. Its
+    overall flowering precision is 0.70, against 0.18 in the larger set, so its
+    species values would look too good.
+  - **Few species qualify** at the report's minimum of 10 positives: 2 for
+    flowering and 7 for leaflessness in the held-out June report. The current
+    run should have more.
+  - **Check *Cavanillesia platanifolia* flowering.** The June report that
+    includes training crown-dates has none of its 27 flowering crown-dates
+    detected.
+  - Suggested form: precision and recall per species with intervals and the
+    number of positives, matching the Planet species figure
+    (`planet_species_detection`) so the two can be read side by side.
