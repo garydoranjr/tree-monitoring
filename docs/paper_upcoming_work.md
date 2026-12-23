@@ -51,6 +51,47 @@ were roughly monthly.
   update `observability_methodology.md` and the `Snakefile` if this becomes
   part of the pipeline.
 
+### Clear fraction against measured sunlight (Antonio)
+
+**Status:** an older version exists; needs updating and adding to the paper.
+
+**Question.** Is cloud the main reason the canopy can't be seen? If so, the
+clear fraction over the 50 ha plot should follow the sunlight measured on the
+ground at the local time of the Planet overpasses.
+
+**What exists.** `scripts/illumination.py` makes `solar_radiation_comparison.pdf`
+(Step 6 of [observability_methodology.md](observability_methodology.md)). It
+compares 10 am radiation from the Lutz Tower sensors (2001 to March 2024), as a
+share of the expected clear-sky value, with the number of clear Planet
+observations per day (2022-2023), and reports their correlation. Both are
+averages by day of year with 10-day smoothing, so it tests whether the seasons
+match, not whether individual days do.
+
+**To do**
+
+- Replace the old visibility classifier's counts with the OmniCloudMask clear
+  fraction over the plot, and use the latest Planet scenes.
+- Put it in the paper: method, result, figure and a citation for the sensor data.
+- Possibly draw the sunlight series in the background of a figure that shows
+  the probability of observing an event with the flowering and leafless timing.
+  The likely one is `ocm_observability_summary` (made 2026-10-30), behind its
+  top strip; Gary to confirm which figure.
+- Update `observability_methodology.md` and the `Snakefile` together.
+
+**Things to settle** (Claude's suggestions, not from the discussion):
+
+- **Find the inputs.** The sensor files (`data/radiation/bci_lutz48m_sre_elect.csv`,
+  `..._srw_elect.csv`) are not in this checkout. Get newer data too, if there
+  is any: ours ends in March 2024.
+- **Add a same-day comparison.** Match each scene to the sensor reading nearest
+  its acquisition time, over the period both cover. This tests the idea more
+  directly than two seasonal averages, which can agree just because both follow
+  the wet and dry seasons.
+- **Check the clear-sky value.** The script divides by pysolar's
+  `diffuse_underclear`, which by its name is the diffuse part only, while the
+  sensors measure incoming solar radiation. Confirm which is right before
+  calling the ratio a share of clear-sky radiation.
+
 ## Figures
 
 - **Rotate the monthly image tiles** (Antonio). In the right panel of the
