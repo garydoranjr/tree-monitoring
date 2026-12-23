@@ -169,6 +169,45 @@ were roughly monthly.
   update `observability_methodology.md` and the `Snakefile` if this becomes
   part of the pipeline.
 
+### Test observability and detection on a held-out year (Antonio)
+
+**Status:** not started. Waits for the new labels and outlines and for
+retraining, and builds on the drone durations above.
+
+**Question.** Do the estimated chances of observing an event match what happens
+in a year that the estimate has not seen, and how many of the observed events
+are then detected?
+
+**Plan**
+
+1. Take event dates and durations from drone classifications of single crowns,
+   not from the litter traps.
+2. Estimate the probability of a clear PlanetScope view, by start date and
+   duration, from the years before the held-out year.
+3. Take the drone events of the held-out year and check which had at least one
+   clear view (observed). Compare that share with the estimate.
+4. Of the observed events, check which the detector flagged (detected), and
+   report detected events out of all events.
+
+**Figure.** Like the *Dipteryx oleifera* figure (Fig. 4), with only the held-out
+year's drone events drawn over the estimated probabilities: a circle around each
+event that was observed, and a square around each that was also detected. It
+shows observability and detectability, and how they relate, in one plot.
+
+**Which year.** Gary first suggested 2026, and 2025 if 2026 is incomplete. Use
+2025: the drone record used in the paper ends on 2026-01-20.
+
+**Things to settle** (Claude's suggestions, not from the discussion):
+
+- **Hold the year out of the detector too**, not only out of the probabilities.
+  The present six folds hold out blocks of dates, so this needs its own run.
+- **Number of events.** *Dipteryx oleifera* has 28 mapped crowns, so one year
+  gives few events. Give intervals, and consider pooling several species.
+- **Events at the ends of the year** need drone flights before and after, or
+  their durations are cut short.
+- The drone calls serve as the truth, so false flowering calls would count as
+  missed events. Check the held-out year's events by hand.
+
 ### Clear fraction against measured sunlight (Antonio)
 
 **Status:** an older version exists; needs updating and adding to the paper.
