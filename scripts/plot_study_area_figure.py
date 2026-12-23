@@ -884,17 +884,55 @@ def planet_scene_table():
     return df
 
 
+PLANET_CATALOG = FLOWER / 'observability_model/catalog/bci.csv'
+C_ARCHIVE = '0.2'
+
+
+def planet_catalog_table(path, start, end, held=()):
+    """Every scene in Planet's catalog that touches the 50ha plot (planet_catalog.py output).
+
+    Scenes in `held` are kept even if their catalog footprint, which is approximate, stops just
+    short of the plot: their images do contain part of it.
+    """
+    import geopandas as gpd
+    from shapely import wkt
+    df = pd.read_csv(path)
+    df['date'] = pd.to_datetime(df.scene.str[:8])
+    df = df[(df.date >= start) & (df.date <= end)].copy()
+    plot = gpd.GeoSeries([plot_outline()], crs=UTM).to_crs('EPSG:4326').iloc[0]
+    touches = np.array([wkt.loads(f).intersects(plot) for f in df.footprint])
+    df = df[df.scene.isin(held).values | touches].copy()
+    unknown = set(df.instrument) - set(DOVE_MODELS)
+    if unknown:
+        raise click.ClickException(f'unknown instruments {sorted(unknown)}')
+    df['sat'] = df.satellite
+    return df
+
+
 @cli.command('planet-timeline')
 @out_option
-@click.option('--size', nargs=2, type=float, default=(12.5, 5.5), show_default=True,
+@click.option('--catalog', type=click.Path(exists=True, path_type=Path), default=PLANET_CATALOG,
+              show_default=True, help='planet_catalog.py output for BCI.')
+@click.option('--size', nargs=2, type=float, default=(12.5, 6.8), show_default=True,
               help='Figure width and height in inches.')
 @click.option('--dpi', default=300, show_default=True)
-def planet_timeline(outdir, size, dpi):
-    """Dates of the 50ha Planet scenes, one row per satellite, by Dove model."""
+def planet_timeline(outdir, catalog, size, dpi):
+    """Dates of all Planet scenes of the 50ha plot, one row per satellite, by Dove model.
+
+    Scenes in our archive are dark and those only in Planet's catalog light. The span is that of
+    the archive.
+    """
     import matplotlib.dates as mdates
-    df = planet_scene_table()
+    mine = planet_scene_table()
+    start, end = pd.Timestamp(mine.date.min().year, 1, 1), mine.date.max()
+    df = planet_catalog_table(catalog, start, end, held=set(mine.scene))
+    df['held'] = df.scene.isin(mine.scene)
+    lost = set(mine.scene) - set(df.scene)
+    if lost:
+        raise click.ClickException(f'{len(lost)} archive scenes are not in the catalog; rerun '
+                                   'planet_catalog.py')
     fig = plt.figure(figsize=size)
-    ax = fig.add_axes([0.2, 0.1, 0.78, 0.86])
+    ax = fig.add_axes([0.2, 0.08, 0.78, 0.9])
     y, gap = 0, 12
     rows = {}
     for inst, (label, color) in reversed(list(DOVE_MODELS.items())):
@@ -902,36 +940,48 @@ def planet_timeline(outdir, size, dpi):
         sats = g.groupby('sat').date.min().sort_values(ascending=False).index
         y0 = y
         for s in sats:
-            rows[s] = y
+            rows[inst, s] = y
             y += 1
-        ax.scatter(g.date, g.sat.map(rows), marker='|', s=6, lw=0.6, color=color)
-        ax.text(-0.01, (y0 + y - 1) / 2, f'{label} ({inst})\n{len(sats)} satellites, '
-                f'{len(g):,} scenes', transform=ax.get_yaxis_transform(), ha='right',
-                va='center', fontsize=10, color=color)
+        for held, alpha in ((False, 0.4), (True, 1)):
+            h = g[g.held == held]
+            ax.scatter(h.date, [rows[inst, s] for s in h.sat], marker='|', s=6, lw=0.6,
+                       color=color, alpha=alpha)
+        ax.text(-0.01, (y0 + y - 1) / 2, f'{label} ({inst})\n{len(sats)} satellites\n'
+                f'{len(g):,} scenes, {g.held.sum():,} used', transform=ax.get_yaxis_transform(),
+                ha='right', va='center', fontsize=10, color=color)
         y += gap
     # all satellites together: one tick per day with at least one scene
-    days = df.date.drop_duplicates()
-    span = (df.date.max() - df.date.min()).days + 1
-    ax.vlines(days, -gap - 14, -gap, color='0.2', lw=0.4)
-    ax.text(-0.01, -gap - 7, f'any satellite\n{len(days):,} of {span:,} days '
-            f'({len(days) / span:.0%})', transform=ax.get_yaxis_transform(), ha='right',
-            va='center', fontsize=10, color='0.2')
+    span = (end - start).days + 1
+    stats = []
+    for k, (name, days, color) in enumerate((
+            ('all scenes', df.date.drop_duplicates(), '#4c72b0'),
+            ('scenes we used', mine.date.drop_duplicates(), C_ARCHIVE))):
+        top = -gap - 34 * k
+        ax.vlines(days, top - 20, top, color=color, lw=0.4)
+        ax.text(-0.01, top - 10, f'{name}\n{len(days):,} of {span:,} days '
+                f'({len(days) / span:.0%})', transform=ax.get_yaxis_transform(), ha='right',
+                va='center', fontsize=10, color=color)
+        stats.append(days.groupby(days.dt.year).size().rename(name))
     ax.axhline(-gap / 2, color='0.75', lw=0.6)
-    ax.set_ylim(-gap - 16, y - gap + 2)
+    ax.set_ylim(-gap - 52, y - gap + 2)
     ax.set_yticks([])
     for side in ('left', 'right', 'top'):
         ax.spines[side].set_visible(False)
     ax.xaxis.set_major_locator(mdates.YearLocator())
     ax.xaxis.set_major_formatter(mdates.DateFormatter('%Y'))
     ax.tick_params(axis='x', labelsize=11)
-    ax.set_xlim(pd.Timestamp('2019-12-01'), df.date.max() + pd.Timedelta(days=30))
+    ax.set_xlim(pd.Timestamp('2019-12-01'), end + pd.Timedelta(days=30))
     ax.grid(axis='x', alpha=0.3)
     name = 'planet_timeline'
     for ext in ('png', 'pdf'):
         fig.savefig(outdir / f'{name}.{ext}', dpi=dpi)
     plt.close(fig)
-    by = df.groupby('instrument').agg(sats=('sat', 'nunique'), scenes=('scene', 'size'))
-    click.echo(f'Wrote {outdir / name}.png/.pdf\n{by}')
+    by = df.groupby('instrument').agg(sats=('sat', 'nunique'), scenes=('scene', 'size'),
+                                      used=('held', 'sum'))
+    st = pd.concat(stats, axis=1)
+    st['days in span'] = [(min(end, pd.Timestamp(y, 12, 31)) - pd.Timestamp(y, 1, 1)).days + 1
+                          for y in st.index]
+    click.echo(f'Wrote {outdir / name}.png/.pdf\n{by}\n{st}\nspan {start:%F} to {end:%F}')
 
 
 # --------------------------------------------------------------------------

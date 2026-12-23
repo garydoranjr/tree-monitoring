@@ -1,0 +1,45 @@
+# Sites of the observability model (scripts/planet_catalog.py, scripts/observability_model.py).
+#
+# Every site is a square box of the same size, `box_km` on a side, around `center` (longitude,
+# latitude). The Gigante sites (Cary Institute) other than Barro Colorado Island are areas inside
+# or around each reserve, not the project's own plot boundaries, which are not published.
+# utc_offset: local standard time, hours. nsrdb: the NSRDB file set that covers the site and its years.
+
+box_km: 9
+
+nsrdb:
+  goes: {prefix: GOES/full_disc/v4.0.0/nsrdb_full_disc_, years: [2018, 2025]}
+  msg: {prefix: msg/v1.0.0/msg_, years: [2005, 2022]}
+  himawari8: {prefix: himawari/himawari8_, years: [2016, 2020]}
+
+sites:
+  bci:
+    name: Barro Colorado Island, Panama
+    center: [-79.8461, 9.1543]       # 50 ha plot
+    utc_offset: -5
+    nsrdb: goes
+  ducke:
+    name: Reserva Ducke, Brazil
+    center: [-59.93, -2.96]          # inside the reserve boundary in OpenStreetMap
+    utc_offset: -4
+    nsrdb: goes
+  vera_cruz:
+    name: Fazenda Vera Cruz, Brazil
+    center: [-52.137, -14.83]        # published longitudes run from -52.106 to -52.168
+    utc_offset: -4
+    nsrdb: goes
+  dja:
+    name: Dja Faunal Reserve, Cameroon
+    center: [12.812, 3.191]          # Bouamir research station
+    utc_offset: 1
+    nsrdb: msg
+  lope:
+    name: Lopé National Park, Gabon
+    center: [11.55, -0.45]           # forest inside the park, south of the SEGC station
+    utc_offset: 1
+    nsrdb: msg
+  danum:
+    name: Danum Valley, Malaysia
+    center: [117.69, 4.95]           # inside the conservation area boundary in OpenStreetMap
+    utc_offset: 8
+    nsrdb: himawari8

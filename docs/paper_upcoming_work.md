@@ -509,6 +509,22 @@ the drone and drone labels for Planet, so say that in the captions.
 
 ### Changes to single figures
 
+**Satellite timeline (`planet_timeline`, supplement): redrawn 2026-12-23, not yet
+in the paper.** It now shows every scene in Planet's catalog, not only those we
+used, because our search left out "preview" and most PS2 scenes (see
+`data_sources.md`). New file in `figs/20261223_paper/`. When it goes in:
+
+- Caption: PlanetScope scenes of the 50 ha plot by satellite and date, 2020-01-01
+  to 2026-08-11. Each row is one satellite and each mark one scene, dark if used
+  here and light if only in Planet's catalog: 395 scenes (240 used) from 68 PS2
+  satellites (purple), 160 (148 used) from 22 PS2.SD satellites (green), and 2,120
+  (1,758 used) from 296 PSB.SD satellites (orange). Bottom rows mark the days with
+  at least one scene of any kind (blue, 1,566 of 2,415 days) and with at least one
+  we used (black, 1,271 days).
+- Data section: "1,271 of the 2,414 days (53%)" describes the scenes used, not how
+  often the satellites pass. Since July 2023 there is an image on 71% of days.
+- "Near-daily" in the introduction and discussion should be checked against this.
+
 **Fig. 4 wording (`ocm_observability_dipteryx`): on hold, 2026-12-23.** The
 methods, the Fig. 4 caption and the *Jacaranda copaia* supplement caption say
 that windows start on the day of year shown. The code centers them on it. Hold

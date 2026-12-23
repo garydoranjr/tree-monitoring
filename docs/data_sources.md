@@ -119,6 +119,45 @@ the interval.
   in that stretch.
 - Records since late 2025 are flagged `nc` (not yet checked by STRI).
 
+### PlanetScope scenes: what our archive leaves out
+
+Checked 2026-12-23 against Planet's full catalog (`scripts/planet_catalog.py`,
+output in `/Volumes/Earth03/flower/observability_model/catalog/`). Counts are for
+scenes over the center of the 50-ha plot, 2020-01-01 to 2026-08-11.
+
+**The archive (`planet_clipped/`) is not every image Planet took.** It holds 1,948
+of 2,446 scenes in the catalog. The other 498 average 80% cloud:
+
+- **358 "preview" scenes (91% cloud on average).** `config/planet_search.yml` asks
+  only for publishing stages `standard` and `finalized`, so scenes still at
+  `preview` are omitted. Planet leaves a scene at `preview` when it does not
+  finalize it, which here is nearly always because of cloud. All are in quality
+  category `test`, have no ground control (so their position is less accurate),
+  and do have a 4-band product to download. They are increasingly common: 6 in
+  2020, 26 in 2022, 114 in 2024 and 124 in 2025.
+- **139 finalized Dove Classic (PS2) scenes (53% cloud).** The search asks only for
+  instruments `PS2.SD` and `PSB.SD`; the PS2 scenes we do have came from another
+  source. 14 of these have no 4-band orthorectified product.
+- **1 other** finalized SuperDove scene.
+
+Only 28 of the 498 have less than 20% cloud by Planet's estimate.
+
+**Before about mid-2023 the catalog itself is missing cloudy images.** In 2020-2022
+it has a scene on 22-51% of overcast mornings but 67-91% of clear ones (cloud from
+GOES). From 2024 the two are alike (62-80% and 69-79%). Planet gives no record of
+images it took but did not publish.
+
+What this means:
+
+- Do not use the archive to say how often Planet passes. Use the full catalog from
+  mid-2023 on: the plot has an image on 71% of days, and 98% of gaps are 3 days or
+  less.
+- Clear fractions averaged over archive scenes are too high as an estimate of the
+  sky on all days, because cloudy scenes are missing.
+- `planet_clipped/missing_at_planet.csv` lists nothing missing only because it uses
+  the same search filters.
+- Clear views are little affected, since the omitted scenes are nearly all cloudy.
+
 ### Merged crown map and liana/illumination sources
 
 H. Muller-Landau (December 2026) named AVUELO 2025 and the 2022-09-29 map
