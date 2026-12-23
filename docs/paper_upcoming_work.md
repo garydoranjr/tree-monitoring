@@ -140,6 +140,48 @@ rule treats the two events as independent, which they are not: some species
 flower while leafless. It can also turn two weak scores into an event (0.3 and
 0.3 give 0.51).
 
+### Bootstrap the train/test splits, drone and Planet (Antonio)
+
+**Status:** not started. What exists now:
+
+| | Spatial test | Temporal test | Repeated splits |
+|---|---|---|---|
+| **Drone classifier** | One split: trained on the rest, tested on the eastern 20% (`geo_folds.csv`) | None by design. The June 2026 labels are an incidental check | No |
+| **Planet Mask R-CNN** | One split: west for training, east for testing (56 chips) | 6 folds of whole date blocks (43 blocks of up to 14 days, 142 chips) | No. One fold assignment, two training seeds for some versions |
+
+The Planet intervals we do have resample the test chips or scenes of a fixed
+set of trained models. They miss the variation from training: two runs that
+differ only in seed came out "significantly" different
+([planet_temporal_generalization.md](planet_temporal_generalization.md)).
+
+**To do**
+
+- **Planet, temporal:** repeat the cross-validation over several random
+  assignments of date blocks to folds, and report the spread.
+- **Drone, temporal:** add an explicit temporal cross-validation, holding out
+  dates, then repeat it the same way. So far we have only applied the models to
+  newer images after training on an earlier set.
+- **Spatial:** no bootstrap over splits. There is only one way to halve the
+  50 ha plot into two nearly square parts. Say this in the paper.
+
+**Things to settle** (Claude's suggestions, not from the discussion):
+
+- **Keep date blocks whole** when reassigning folds, so neighboring dates stay
+  on the same side. Avoid plain resampling with replacement of chips, which can
+  put copies of one date in both training and test.
+- **`make_temporal_folds.py` needs a random option.** It deals blocks in time
+  order and has no seed.
+- **Cost.** One six-fold Planet run took about 2-3 h with our two-GPU limit, so
+  10 repeats would take about 20-30 h. The drone cost is not known yet.
+- **The June 2026 labels are not a clean temporal test.** Only crown-dates
+  inside a same-date training chip were dropped, so the same crowns may appear
+  in training on other dates.
+- **Spatial uncertainty is still possible in part.** Swap the halves (train
+  east, test west) for a second estimate, and resample blocks of crowns within
+  the test half for an interval.
+- **Use the same date blocks for both models**, so that drone labels for a
+  Planet test date never come from a drone model trained on that date.
+
 ## Questions for the team
 
 - **Do the drones fly when it's raining or cloudy?** (Antonio; for the team that
