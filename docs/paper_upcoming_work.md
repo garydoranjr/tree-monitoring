@@ -55,7 +55,11 @@ methods paper.
   methods, so that one should be citable first, at least as a preprint.
 - **Schedule.** The dates below were given for a set of drafts. Two drafts by
   late February is a lot more writing than one.
-- **Authors** of each paper.
+- **Authors** of each paper, and their order. The observability draft is
+  alphabetical for now.
+- **Title** of the observability paper. The repository title asked only about
+  flowering; the draft says "phenology" because the leafless results are the
+  stronger half.
 
 ## Where the drafts live
 

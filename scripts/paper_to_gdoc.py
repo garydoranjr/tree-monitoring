@@ -144,8 +144,14 @@ class Converter:
     def convert(self):
         s = self.src
         self.add('title', self.clean(arg(s, s.index(r'\title{'))[0]))
-        names = re.findall(r'\\author(?:\[[^\]]*\])?\{((?:[^{}]|\{[^{}]*\})*)\}', s)
-        self.add('body', ', '.join(self.clean(re.sub(r'\\(corref|fnref)\{[^}]*\}', '', a)) for a in names))
+        authors = [(k, self.clean(re.sub(r'\\(corref|fnref)\{[^}]*\}', '', a))) for k, a in
+                   re.findall(r'\\author\[([^\]]*)\]\{((?:[^{}]|\{[^{}]*\})*)\}', s)]
+        # the note on the order is only in the Google Doc, while the order is undecided
+        self.add('body', 'Alphabetically: ' + ', '.join(a for _, a in authors))
+        orgs = dict(re.findall(r'\\affiliation\[(\w+)\]\{organization=\{([^}]*)\}', s))
+        self.add('body', 'Affiliations: ' + '; '.join(
+            f"{self.clean(orgs[k])} ({', '.join(a for j, a in authors if j == k)})"
+            for k in dict.fromkeys(k for k, _ in authors)))
         env = lambda n: re.search(rf'\\begin\{{{n}\}}(.*?)\\end\{{{n}\}}', s, re.S)[1]
         self.add('h1', 'Abstract')
         self.paragraphs(env('abstract'))
