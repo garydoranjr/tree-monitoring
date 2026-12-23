@@ -38,6 +38,22 @@ step 5 or 6.
    models. First try to tell flowering and leaf loss apart; if that doesn't
    work, combine them into a single event type.
 
+**Target schedule** (Gary, 2026-12-22; approximate):
+
+| When (2027) | Milestone | Steps |
+|---|---|---|
+| Last week of January, or first week of February | New labels done | 1-4 |
+| The following couple of weeks | Experiments rerun | 5-6 |
+| Mid to late February | Set of paper drafts ready, updated with the new results | |
+| Late February to March | Co-authors give feedback | |
+| Late March | Nearly final drafts | |
+
+Writing continues in the meantime. The tight spot (Claude's note): if labels
+finish on February 7 and the reruns take two weeks, results arrive around
+February 21, leaving about a week to update the drafts by the end of the month.
+Having the scripts, folds and shared plotting code ready before the labels
+are done would protect that week.
+
 The portal's label queues are described in
 [active_learning_labeling_design.md](active_learning_labeling_design.md).
 
