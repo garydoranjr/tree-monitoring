@@ -14,6 +14,52 @@ from Gary's discussion with Antonio, noted 2026-12-22.
   the earlier files ended in March 2024, and the Planet scenes run to August
   2026. Note the source and its citation for the paper.
 
+## Plan for the next few months
+
+From Gary, 2026-12-22. The steps run in this order; most items below wait on
+step 5 or 6.
+
+1. **Realigned images (in progress, Gary and Vicente).** Create the new set of
+   globally aligned drone images
+   ([smooth_bundle_coreg.md](smooth_bundle_coreg.md)).
+2. **Upload to the portal.** Work with Vicente to upload the new images and the
+   segmentations warped into the new frame
+   ([handoff_outline_frames_gattaca2.md](handoff_outline_frames_gattaca2.md)).
+3. **Active learning in the portal: more flowering labels.** Use the previous
+   round of classifications to find crowns the model calls flowering that nobody
+   has labeled as flowering by hand, above all in species with few labels.
+4. **Active learning in the portal: check disagreements.** Where the human label
+   and the model differ, correct the human label if it is wrong, or confirm that
+   the model was wrong.
+5. **Retrain the drone models** on the new labels, and rerun the full set of
+   drone experiments, possibly with spatial and temporal cross-validation over
+   several splits.
+6. **Rerun the Planet experiments** with the labels from the retrained drone
+   models.
+
+The portal's label queues are described in
+[active_learning_labeling_design.md](active_learning_labeling_design.md).
+
+**Settle before the reruns** (Claude's suggestions), so they happen only once:
+
+- **Before step 3: a test set that active learning doesn't touch.** Labels chosen
+  because the model called them flowering are not a fair sample, so scores on
+  them would mislead. Test on the random part of the queue (10% in the design)
+  and on the eastern 20% holdout, which can be labeled but never trained on.
+- **Before step 4: review some agreements too.** Checking only disagreements
+  moves the labels toward the model and leaves errors they share.
+- **Before step 5:** the date blocks for cross-validation, shared by the drone
+  and Planet models; and separate, joint or generic event models.
+- **Before step 6:** one or two event classes for Planet, the detection score
+  cutoff, and keeping low-scoring detections for the full precision-recall curve.
+- **For step 6 with held-out dates:** label each Planet test date with a drone
+  model that was not trained on that date.
+
+**Can start now**, without waiting for the new labels: download the sunlight
+files, ask the drone team about weather, rotate the monthly image tiles, build
+the shared plotting code, and redo the sunlight comparison once the files are
+here.
+
 ## Experiments
 
 ### Flowering event durations from drone classifications (Antonio)
