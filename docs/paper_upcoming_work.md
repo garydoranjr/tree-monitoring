@@ -92,6 +92,18 @@ match, not whether individual days do.
   sensors measure incoming solar radiation. Confirm which is right before
   calling the ratio a share of clear-sky radiation.
 
+## Questions for the team
+
+- **Do the drones fly when it's raining or cloudy?** (Antonio; for the team that
+  flies the drones.) Or does weather affect when they can observe? Nothing in
+  our docs records this. **Status:** not asked yet.
+  - Why it matters (Claude's note): if weather delays or cancels flights, the
+    drone record has its own seasonal gaps, which affects the comparison of
+    drone and Planet chances of observing an event, and any flowering durations
+    taken from the drone record.
+  - A check we can do ourselves: compare the gaps between flights in the wet
+    and dry seasons, and the measured sunlight on flight days with other days.
+
 ## Figures
 
 - **Rotate the monthly image tiles** (Antonio). In the right panel of the
