@@ -35,7 +35,8 @@ step 5 or 6.
    drone experiments, possibly with spatial and temporal cross-validation over
    several splits.
 6. **Rerun the Planet experiments** with the labels from the retrained drone
-   models.
+   models. First try to tell flowering and leaf loss apart; if that doesn't
+   work, combine them into a single event type.
 
 The portal's label queues are described in
 [active_learning_labeling_design.md](active_learning_labeling_design.md).
@@ -50,8 +51,7 @@ The portal's label queues are described in
   moves the labels toward the model and leaves errors they share.
 - **Before step 5:** the date blocks for cross-validation, shared by the drone
   and Planet models; and separate, joint or generic event models.
-- **Before step 6:** one or two event classes for Planet, the detection score
-  cutoff, and keeping low-scoring detections for the full precision-recall curve.
+- **Before step 6:** what counts as "doesn't work" for two Planet event classes, so the switch to one class follows a rule set in advance; the detection score cutoff; and keeping low-scoring detections for the full precision-recall curve.
 - **For step 6 with held-out dates:** label each Planet test date with a drone
   model that was not trained on that date.
 
@@ -155,9 +155,9 @@ Their probabilities are merged as `1 - (1 - p_flower)(1 - p_decid)`, and a crown
 above 0.5 is an event. The Planet Mask R-CNN is trained on that one merged
 class, so it can't say which event it found.
 
-**Planet imagery.** Run experiments that try to tell the two events apart. If
-we don't, a single model for a generic event in the drone imagery may make
-sense too.
+**Planet imagery (order decided by Gary, 2026-12-22).** Try to tell the two
+events apart first. If that doesn't work, combine them into a single event type;
+a single model for a generic event in the drone imagery may then make sense too.
 
 **Drone imagery.** Gary's view from the discussion: keep training the two events
 separately. We have separate labels for each, and it lets us evaluate each task
