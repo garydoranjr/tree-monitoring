@@ -8,13 +8,15 @@ Joins the three parts of the observability model (docs/observability_model.md):
                 from NSRDB (fetch_nsrdb.py): the clearness index (sunlight at the ground over
                 sunlight at the top of the atmosphere) and the share of pixels without cloud. From
                 CERES (fetch_ceres.py), where NSRDB has no data: the clearness index and cloud
-                amount. Applied to every morning on record, it needs no Planet image of the site.
+                amount. Applied to every morning on record and averaged by day of year over all
+                years (15-day running mean), it needs no Planet image of the site.
   passes        How many usable Planet passes a day has, from the full catalog
                 (planet_catalog.py) since July 2023, when cloudy scenes stopped being left out.
   views         observability_model.py turns both into P(at least n clear views of an event).
-                The event is placed on its dates in every year of the weather record and the
-                results averaged (15-day running mean over the year), so that cloudy spells of
-                several days are kept. The weather years need not be those of the Planet passes.
+                Only the historical averages by day of year go in, so the estimate holds for
+                future years; days are independent. The weather years need not be those of the
+                Planet passes. `validate` also reports what real day-to-day weather sequences
+                would give, only to show what assuming independent days costs.
 
 Subcommands: calibrate (fit at BCI, tested on years left out), validate (against the crown views
 at BCI), predict (one event), and curves (every site, every day of year).
@@ -252,13 +254,18 @@ def pass_chance(site, start=COMPLETE_FROM, end='2026-12-01'):
     return np.column_stack([1 - some, some[:, None] * share])
 
 
-def views_by_doy(site, source, duration, nmax, first=None, last=None):
-    """P(N = 0..nmax-1 clear views) of an event centered on each day of year: (365, nmax).
+def daily(site, source):
+    """P(j clear views) for each day of an average year."""
+    return om.daily_views(pass_chance(site), clear_chance(site, source), RHO)
 
-    Each event is placed on its actual dates in every year of weather (optionally first to last),
-    then averaged over years.
+
+def at_least_in_sequence(site, source, duration, nmax):
+    """P(N >= nmax) by day of year using the real weather of every past year. A check only.
+
+    Each event is placed on its actual dates in each year on record, which keeps cloudy spells of
+    several days, then averaged over years. Predictions do not use this.
     """
-    day = clear_by_date(site, source)[first:last]
+    day = clear_by_date(site, source)
     q = om.daily_views(pass_chance(site)[doy_index(day.index)], day.values, RHO)
     c = np.arange(duration // 2, len(day) - (duration - duration // 2) + 1)
     pmf = np.zeros((len(c), nmax))
@@ -268,12 +275,7 @@ def views_by_doy(site, source, duration, nmax, first=None, last=None):
         for j in range(min(z.shape[1], nmax)):
             new[:, j:] += pmf[:, :nmax - j] * z[:, [j]]
         pmf = new
-    return np.column_stack([running_mean(by_doy(pmf[:, j], day.index[c])) for j in range(nmax)])
-
-
-def at_least(site, source, duration, n, **years):
-    """P(N >= n) by day of year."""
-    return 1 - views_by_doy(site, source, duration, n, **years).sum(1)
+    return running_mean(by_doy(1 - pmf.sum(1), day.index[c]))
 
 
 def crown_views():
@@ -303,6 +305,7 @@ def validate():
     v, days = crown_views()
     cum = np.concatenate([np.zeros((len(v), 1), int), np.cumsum(v, 1)], 1)
     first = days.get_loc(pd.Timestamp(COMPLETE_FROM))
+    model = {s: daily('bci', s) for s in ('nsrdb', 'ceres')}
     rows = []
     for w in (3, 7, 14, 28, 56):
         c = np.arange(first + w // 2, len(days) - (w - w // 2) + 1)
@@ -310,10 +313,9 @@ def validate():
         for n in (1, 2, 3, 5):
             y = by_doy((got >= n).mean(0), days[c])
             r = {'days': w, 'n': n, 'actual': np.nanmean(y)}
-            for s in ('nsrdb', 'ceres'):
-                p = at_least('bci', s, w, n)
-                r |= {s: p.mean(), f'{s}_same_years': at_least(
-                    'bci', s, w, n, first=COMPLETE_FROM, last='2025-12-31').mean(),
+            for s, d in model.items():
+                p = om.at_least(d, w, n)
+                r |= {s: p.mean(), f'{s}_sequence': at_least_in_sequence('bci', s, w, n).mean(),
                       f'{s}_r': np.corrcoef(running_mean(y), p)[0, 1] if p.std() > 1e-6 else np.nan,
                       f'{s}_mae': np.abs(running_mean(y) - p).mean()}
             rows.append(r)
@@ -332,9 +334,7 @@ def validate():
 def predict(site, center, duration, n, source):
     """Chance of at least N clear views of one event in an average year."""
     s = min(center.timetuple().tm_yday - 1, om.DAYS - 1)
-    top = max(n, 10)
-    pmf = views_by_doy(site, source, duration, top)[s]
-    pmf = np.append(pmf, 1 - pmf.sum())
+    pmf = om.views_pmf(daily(site, source), s, duration, max(n, 10))
     click.echo(f'P(at least {n} clear views) = {pmf[n:].sum():.3f}')
     click.echo('views  chance')
     for j, q in enumerate(pmf):
@@ -349,9 +349,10 @@ def curves():
         k = pass_chance(site)
         for source in ('nsrdb', 'ceres'):
             p = clear_chance(site, source)
+            d = om.daily_views(k, p, RHO)
             r = {'site': site, 'source': source, 'doy': np.arange(1, om.DAYS + 1), 'clear': p,
                  'any_pass': 1 - k[:, 0]}
-            r |= {f'p1_{w}d': at_least(site, source, w, 1) for w in (3, 7, 14, 28)}
+            r |= {f'p1_{w}d': om.at_least(d, w, 1) for w in (3, 7, 14, 28)}
             rows.append(pd.DataFrame(r))
     d = pd.concat(rows)
     d.round(4).to_csv(ROOT / 'site_curves.csv', index=False)
