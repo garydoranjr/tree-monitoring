@@ -1,0 +1,363 @@
+#!/usr/bin/env python
+"""Observability of canopy events by Planet at any site, from geostationary cloud data.
+
+Joins the three parts of the observability model (docs/observability_model.md):
+
+  clear views   A logistic model, fitted at BCI, gives the chance p that a crown is clear in a
+                Planet pass from the weather over the site's 9 km box at that moment. Predictors
+                from NSRDB (fetch_nsrdb.py): the clearness index (sunlight at the ground over
+                sunlight at the top of the atmosphere) and the share of pixels without cloud. From
+                CERES (fetch_ceres.py), where NSRDB has no data: the clearness index and cloud
+                amount. Applied to every morning on record, it needs no Planet image of the site.
+  passes        How many usable Planet passes a day has, from the full catalog
+                (planet_catalog.py) since July 2023, when cloudy scenes stopped being left out.
+  views         observability_model.py turns both into P(at least n clear views of an event).
+                The event is placed on its dates in every year of the weather record and the
+                results averaged (15-day running mean over the year), so that cloudy spells of
+                several days are kept. The weather years need not be those of the Planet passes.
+
+Subcommands: calibrate (fit at BCI, tested on years left out), validate (against the crown views
+at BCI), predict (one event), and curves (every site, every day of year).
+
+    python scripts/site_observability.py calibrate
+    python scripts/site_observability.py predict ducke --center 2025-08-15 --days 14 --n 3
+"""
+import json
+from pathlib import Path
+
+import click
+import numpy as np
+import pandas as pd
+import yaml
+from scipy.optimize import minimize
+
+import observability_model as om
+
+REPO = Path(__file__).resolve().parent.parent
+SITES_YML = REPO / 'config/observability_sites.yml'
+ROOT = Path('/Volumes/Earth03/flower/observability_model')
+CROWN_SERIES = Path('/Volumes/Earth03/flower/crown_series_20261029/crown_pixel_series.npz')
+COMPLETE_FROM = '2023-07-01'  # the catalog keeps cloudy scenes from about here
+MIN_CLEAR = 0.9               # share of crown pixels clear for a crown to count as seen
+MIN_GAP = pd.Timedelta(hours=1)
+RHO = 0.36                    # likeness of two passes on one day, from 40 dates at BCI
+KMAX = 3
+SMOOTH = 15                   # days
+CLOUD_BINS = [-.01, .02, .1, .25, .5, .75, .9, .98, 1.01]
+
+
+def config():
+    return yaml.safe_load(SITES_YML.read_text())
+
+
+def toa(time, lon, lat):
+    """Sunlight at the top of the atmosphere (W/m2, horizontal) at UTC times (Spencer 1971)."""
+    t = pd.DatetimeIndex(time)
+    hour = np.asarray(t.hour + t.minute / 60 + t.second / 3600)
+    g = 2 * np.pi / 365 * (np.asarray(t.dayofyear) - 1 + (hour - 12) / 24)
+    dec = (0.006918 - 0.399912 * np.cos(g) + 0.070257 * np.sin(g) - 0.006758 * np.cos(2 * g)
+           + 0.000907 * np.sin(2 * g) - 0.002697 * np.cos(3 * g) + 0.00148 * np.sin(3 * g))
+    eot = 229.18 * (0.000075 + 0.001868 * np.cos(g) - 0.032077 * np.sin(g)
+                    - 0.014615 * np.cos(2 * g) - 0.040849 * np.sin(2 * g))
+    dist = (1.00011 + 0.034221 * np.cos(g) + 0.00128 * np.sin(g) + 0.000719 * np.cos(2 * g)
+            + 0.000077 * np.sin(2 * g))
+    ha = np.radians((hour * 60 + eot + 4 * lon) / 4 - 180)
+    mu = (np.sin(np.radians(lat)) * np.sin(dec)
+          + np.cos(np.radians(lat)) * np.cos(dec) * np.cos(ha))
+    return 1361 * dist * np.clip(mu, 0, None)
+
+
+def weather(site, source):
+    """Predictors for every time step on record: DataFrame (UTC index) of `kt` and `cloud`."""
+    lon, lat = config()['sites'][site]['center']
+    if source == 'nsrdb':
+        z = np.load(ROOT / f'nsrdb/{site}.npz')
+        time, ct = pd.DatetimeIndex(z['time']), z['cloud_type'].astype(float)
+        ct[(ct < 0) | (ct > 12)] = np.nan
+        ghi = z['ghi'].astype(float)
+        ghi[ghi < 0] = np.nan
+        with np.errstate(invalid='ignore'):
+            cloud = np.where(np.isnan(ct), np.nan, ct > 1)
+        ok = np.isfinite(cloud).mean(1) >= 0.5
+        d = pd.DataFrame({'cloud': np.nan, 'kt': np.nan}, index=time)
+        d.loc[ok, 'cloud'] = np.nanmean(cloud[ok], 1)
+        d.loc[ok, 'kt'] = np.nanmean(ghi[ok], 1) / toa(time[ok], lon, lat)
+    else:
+        c = pd.read_csv(ROOT / f'ceres/{site}.csv', index_col='time', parse_dates=True)
+        mid = c.index + pd.Timedelta(minutes=30)  # hourly means
+        d = pd.DataFrame({'cloud': c.cloud_amount / 100, 'kt': c.sw / toa(mid, lon, lat)})
+    return d.dropna()
+
+
+def design(w):
+    return np.column_stack([np.ones(len(w)), w.kt, w.cloud])
+
+
+def logistic(x):
+    return 1 / (1 + np.exp(-x))
+
+
+def fit(x, y, ridge=1e-3):
+    """Logistic regression for outcomes between 0 and 1."""
+    def loss(b):
+        e = x @ b
+        return ((np.logaddexp(0, e) - y * e).sum() + ridge * (b[1:] ** 2).sum(),
+                x.T @ (logistic(e) - y) + np.r_[0, 2 * ridge * b[1:]])
+    return minimize(loss, np.zeros(x.shape[1]), jac=True, method='BFGS').x
+
+
+def catalog(site):
+    """Catalog scenes over the box center, with local time."""
+    d = pd.read_csv(ROOT / f'catalog/{site}.csv')
+    d = d[d.covers_center].copy()
+    d['time'] = pd.to_datetime(d.acquired, format='ISO8601', utc=True).dt.tz_localize(None)
+    d['local'] = d.time + pd.Timedelta(hours=config()['sites'][site]['utc_offset'])
+    return d.sort_values('time').reset_index(drop=True)
+
+
+def bci_scenes():
+    """BCI scenes with the share of crowns seen clear.
+
+    Scenes missing from our archive are mostly cloudy, so leaving them out would bias the fit.
+    They get the mean share of archive scenes with a similar cloud cover by Planet's estimate.
+    """
+    z = np.load(CROWN_SERIES, allow_pickle=True)
+    s = pd.DataFrame(json.loads(str(z['scenes'])))
+    px, valid, clear, i = (z[f'obs_{k}'] for k in ('n_px', 'n_valid', 'n_clear', 'scene'))
+    n = len(s)
+    inside = (px > 0) & (valid >= MIN_CLEAR * px)
+    s['seen'] = (np.bincount(i, inside & (clear >= MIN_CLEAR * px), n)
+                 / np.maximum(np.bincount(i, inside, n), 1))
+    s = s[np.bincount(i, valid, n) >= 0.9 * np.bincount(i, px, n)]
+    s['scene'] = s.scene.str.replace('_4band', '')
+    d = catalog('bci').merge(s[['scene', 'seen']], on='scene', how='left')
+    d = d[(d.time >= '2020') & (d.time < '2026')].copy()
+    d['held'] = d.seen.notna()
+    b = pd.cut(d.cloud_cover, CLOUD_BINS)
+    like = b.map(d[d.held].groupby(b, observed=False).seen.mean()).astype(float)
+    d['seen'] = d.seen.fillna(like)
+    return d.dropna(subset=['seen'])
+
+
+def match(times, w, source):
+    """Weather in the time step that holds each time."""
+    step = '60min' if source == 'ceres' else None
+    if step is None:
+        step = f'{int(pd.Series(w.index).diff().dt.total_seconds().median() // 60)}min'
+    return w.reindex(pd.DatetimeIndex(times).floor(step))
+
+
+def scores(d, p):
+    g = pd.DataFrame({'m': d.local.dt.month.values, 'y': d.seen.values, 'p': p})
+    m = g.groupby('m').mean()
+    late = (d.time >= COMPLETE_FROM).values
+    ml = g[late].groupby('m').mean()
+    rms = lambda a: float(np.sqrt((a ** 2).mean()))  # noqa: E731
+    return {'n': len(d), 'scene_r': float(np.corrcoef(g.y, g.p)[0, 1]), 'bias': float((g.p - g.y).mean()),
+            'month_r': float(m.y.corr(m.p)), 'month_rmse': rms(m.y - m.p),
+            'late_bias': float((g.p - g.y)[late].mean()), 'late_month_rmse': rms(ml.y - ml.p)}
+
+
+@click.group()
+def cli():
+    pass
+
+
+@cli.command()
+def calibrate():
+    """Fit P(crown clear | weather) at BCI; test on each year left out."""
+    out = {}
+    scenes = bci_scenes()
+    for source in ('nsrdb', 'ceres'):
+        w = weather('bci', source)
+        x = match(scenes.time, w, source)
+        ok = x.notna().all(axis=1).values
+        d, x = scenes[ok], design(x[ok])
+        p, year = np.zeros(len(d)), d.local.dt.year.values
+        for y in np.unique(year):
+            t = year == y
+            p[t] = logistic(x[t] @ fit(x[~t], d.seen.values[~t]))
+        b = fit(x, d.seen.values)
+        out[source] = {'coef': dict(zip(('intercept', 'kt', 'cloud'), b.tolist())),
+                       'held_out': scores(d, p)}
+        click.echo(f'{source}: {np.round(b, 2)} ' + ', '.join(
+            f'{k} {v:.3g}' for k, v in out[source]['held_out'].items()))
+    (ROOT / 'calibration.json').write_text(json.dumps(out, indent=1))
+
+
+def doy_index(days):
+    return np.minimum(np.asarray(pd.DatetimeIndex(days).dayofyear) - 1, om.DAYS - 1)
+
+
+def running_mean(x, n=SMOOTH):
+    return np.convolve(np.r_[x[-(n // 2):], x, x[:n // 2]], np.ones(n) / n, 'valid')
+
+
+def by_doy(values, days):
+    """Mean by day of year (0-364, Dec 31 of leap years joined to day 364), over years."""
+    i = doy_index(days)
+    return pd.Series(np.asarray(values)).groupby(i).mean().reindex(range(om.DAYS)).values
+
+
+def clear_by_date(site, source, coef=None):
+    """P(crown clear in a pass) on every date on record, at the site's usual pass times."""
+    if coef is None:
+        coef = json.loads((ROOT / 'calibration.json').read_text())[source]['coef']
+        coef = [coef[k] for k in ('intercept', 'kt', 'cloud')]
+    off = pd.Timedelta(hours=config()['sites'][site]['utc_offset'])
+    w = weather(site, source)
+    local = w.index + off
+    c = catalog(site)
+    c = c[c.time >= COMPLETE_FROM]
+    hour = lambda t: t.hour + t.minute / 60  # noqa: E731
+    lo, hi = np.quantile(hour(pd.DatetimeIndex(c.local)), [0.05, 0.95])
+    h = np.asarray(hour(local))
+    step = 1 if source == 'ceres' else 0
+    ok = (h > lo - step) & (h <= hi)
+    p = logistic(design(w[ok]) @ np.asarray(coef))
+    day = pd.Series(p).groupby(local[ok].normalize()).mean()
+    day = day.reindex(pd.date_range(day.index.min(), day.index.max()))
+    usual = by_doy(day.values, day.index)
+    return day.fillna(pd.Series(usual[doy_index(day.index)], index=day.index))
+
+
+def clear_chance(site, source):
+    """The same averaged by day of year over years, smoothed."""
+    day = clear_by_date(site, source)
+    return running_mean(by_doy(day.values, day.index))
+
+
+def passes_per_day(times):
+    """Passes at least an hour apart on each day that has any."""
+    out = {}
+    for day, g in times.groupby(times.dt.normalize()):
+        k, last = 0, None
+        for t in g:
+            if last is None or t - last >= MIN_GAP:
+                k, last = k + 1, t
+        out[day] = min(k, KMAX)
+    return pd.Series(out, dtype=int)
+
+
+def pass_chance(site, start=COMPLETE_FROM, end='2026-12-01'):
+    """P(K = 0..KMAX passes) for each day of year, with a yearly and half-yearly cycle."""
+    c = catalog(site)
+    days = pd.date_range(start, pd.Timestamp(end) - pd.Timedelta(days=1))
+    k = passes_per_day(c.local).reindex(days, fill_value=0)
+    x = lambda d: np.column_stack([np.ones(len(d))] + [  # noqa: E731
+        f(j * 2 * np.pi * (d + 0.5) / om.DAYS) for j in (1, 2) for f in (np.cos, np.sin)])
+    b = fit(x(np.minimum(days.dayofyear.values - 1, om.DAYS - 1)), (k > 0).values.astype(float))
+    some = logistic(x(np.arange(om.DAYS)) @ b)
+    share = np.array([(k == i).sum() for i in range(1, KMAX + 1)]) / (k > 0).sum()
+    return np.column_stack([1 - some, some[:, None] * share])
+
+
+def views_by_doy(site, source, duration, nmax, first=None, last=None):
+    """P(N = 0..nmax-1 clear views) of an event centered on each day of year: (365, nmax).
+
+    Each event is placed on its actual dates in every year of weather (optionally first to last),
+    then averaged over years.
+    """
+    day = clear_by_date(site, source)[first:last]
+    q = om.daily_views(pass_chance(site)[doy_index(day.index)], day.values, RHO)
+    c = np.arange(duration // 2, len(day) - (duration - duration // 2) + 1)
+    pmf = np.zeros((len(c), nmax))
+    pmf[:, 0] = 1
+    for offset in range(duration):
+        z, new = q[c + offset - duration // 2], np.zeros_like(pmf)
+        for j in range(min(z.shape[1], nmax)):
+            new[:, j:] += pmf[:, :nmax - j] * z[:, [j]]
+        pmf = new
+    return np.column_stack([running_mean(by_doy(pmf[:, j], day.index[c])) for j in range(nmax)])
+
+
+def at_least(site, source, duration, n, **years):
+    """P(N >= n) by day of year."""
+    return 1 - views_by_doy(site, source, duration, n, **years).sum(1)
+
+
+def crown_views():
+    """Clear views at least an hour apart, per BCI crown and day, 2020-2025."""
+    z = np.load(CROWN_SERIES, allow_pickle=True)
+    s = pd.DataFrame(json.loads(str(z['scenes'])))
+    t = pd.to_datetime(s.scene.str[:15], format='%Y%m%d_%H%M%S') - pd.Timedelta(hours=5)
+    days = pd.date_range('2020-01-01', '2025-12-31')
+    n = len(json.loads(str(z['crowns'])))
+    seen = np.zeros((n, len(s)), bool)
+    ok = (z['obs_n_px'] > 0) & (z['obs_n_clear'] >= MIN_CLEAR * z['obs_n_px'])
+    seen[z['obs_crown'][ok], z['obs_scene'][ok]] = True
+    out, last = np.zeros((n, len(days)), np.int16), np.full(n, -np.inf)
+    minute = (t - days[0]).dt.total_seconds().values / 60
+    for i in np.argsort(minute, kind='stable'):
+        d = int(minute[i] // 1440)
+        if 0 <= d < len(days):
+            new = seen[:, i] & (minute[i] - last >= MIN_GAP.total_seconds() / 60)
+            out[new, d] += 1
+            last[new] = minute[i]
+    return out, days
+
+
+@cli.command()
+def validate():
+    """Compare model and actual crown views at BCI since the catalog became complete."""
+    v, days = crown_views()
+    cum = np.concatenate([np.zeros((len(v), 1), int), np.cumsum(v, 1)], 1)
+    first = days.get_loc(pd.Timestamp(COMPLETE_FROM))
+    rows = []
+    for w in (3, 7, 14, 28, 56):
+        c = np.arange(first + w // 2, len(days) - (w - w // 2) + 1)
+        got = cum[:, c + w - w // 2] - cum[:, c - w // 2]
+        for n in (1, 2, 3, 5):
+            y = by_doy((got >= n).mean(0), days[c])
+            r = {'days': w, 'n': n, 'actual': np.nanmean(y)}
+            for s in ('nsrdb', 'ceres'):
+                p = at_least('bci', s, w, n)
+                r |= {s: p.mean(), f'{s}_same_years': at_least(
+                    'bci', s, w, n, first=COMPLETE_FROM, last='2025-12-31').mean(),
+                      f'{s}_r': np.corrcoef(running_mean(y), p)[0, 1] if p.std() > 1e-6 else np.nan,
+                      f'{s}_mae': np.abs(running_mean(y) - p).mean()}
+            rows.append(r)
+    d = pd.DataFrame(rows)
+    d.to_csv(ROOT / 'bci_validation.csv', index=False)
+    click.echo(d.round(2).to_string(index=False))
+
+
+@cli.command()
+@click.argument('site')
+@click.option('--center', type=click.DateTime(['%Y-%m-%d']), required=True,
+              help='Center of the event; the year is ignored.')
+@click.option('--days', 'duration', type=click.IntRange(1, om.DAYS), required=True)
+@click.option('--n', default=1, show_default=True, help='Clear views wanted.')
+@click.option('--source', type=click.Choice(['nsrdb', 'ceres']), default='nsrdb', show_default=True)
+def predict(site, center, duration, n, source):
+    """Chance of at least N clear views of one event in an average year."""
+    s = min(center.timetuple().tm_yday - 1, om.DAYS - 1)
+    top = max(n, 10)
+    pmf = views_by_doy(site, source, duration, top)[s]
+    pmf = np.append(pmf, 1 - pmf.sum())
+    click.echo(f'P(at least {n} clear views) = {pmf[n:].sum():.3f}')
+    click.echo('views  chance')
+    for j, q in enumerate(pmf):
+        click.echo(f'{j:>4}{"+" if j == len(pmf) - 1 else " "}  {q:.3f}')
+
+
+@cli.command()
+def curves():
+    """Per site and source: chance of clear sky, passes, and P(at least 1) by day of year."""
+    rows = []
+    for site in config()['sites']:
+        k = pass_chance(site)
+        for source in ('nsrdb', 'ceres'):
+            p = clear_chance(site, source)
+            r = {'site': site, 'source': source, 'doy': np.arange(1, om.DAYS + 1), 'clear': p,
+                 'any_pass': 1 - k[:, 0]}
+            r |= {f'p1_{w}d': at_least(site, source, w, 1) for w in (3, 7, 14, 28)}
+            rows.append(pd.DataFrame(r))
+    d = pd.concat(rows)
+    d.round(4).to_csv(ROOT / 'site_curves.csv', index=False)
+    click.echo(d.groupby(['site', 'source'], sort=False)[
+        ['clear', 'any_pass', 'p1_3d', 'p1_7d', 'p1_14d', 'p1_28d']].mean().round(2).to_string())
+
+
+if __name__ == '__main__':
+    cli()

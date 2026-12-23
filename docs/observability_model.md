@@ -1,0 +1,77 @@
+# Observability of canopy events at any site
+
+How likely is Planet to see an event of a given length and date at least *n* times, at a place
+where we have no Planet images? The model takes geostationary cloud data and Planet's catalog and
+answers for an average year. Status 2026-12-23: built and tested at BCI; **not yet tested against
+Planet images anywhere else**.
+
+It is a candidate to replace the table of crown views behind Fig. 4 (`plot_ocm_observability.py`),
+which exists only for BCI.
+
+## Steps
+
+| Script | Does | Output in `/Volumes/Earth03/flower/observability_model/` |
+|---|---|---|
+| `scripts/planet_catalog.py` (`flower` env) | lists every catalog scene, no filters | `catalog/<site>.csv` |
+| `scripts/fetch_nsrdb.py` | cloud type and sunlight, 08:30-11:30 local | `nsrdb/<site>.npz` |
+| `scripts/fetch_ceres.py` | CERES cloud amount and sunlight | `ceres/<site>.csv` |
+| `scripts/site_observability.py calibrate` | fits weather to clear crown views at BCI | `calibration.json` |
+| `scripts/site_observability.py validate` | compares with crown views at BCI | `bci_validation.csv` |
+| `scripts/site_observability.py curves` | all sites, every day of year | `site_curves.csv` |
+| `scripts/site_observability.py predict` | one event | printed |
+| `scripts/observability_model.py check` | Monte Carlo test of the probabilities | printed |
+
+Sites are 9 x 9 km boxes, the same size everywhere, in `config/observability_sites.yml`: BCI and the
+other Gigante sites (Reserva Ducke and Fazenda Vera Cruz in Brazil, Dja in Cameroon, Danum Valley in
+Malaysia), plus Lope in Gabon. Except for BCI they are areas in or around each reserve, not the
+project's own plots.
+
+## Model
+
+1. **Chance of a clear view in one pass.** Logistic regression on the box's clearness index
+   (sunlight at the ground over sunlight at the top of the atmosphere) and share of cloudy pixels at
+   that moment. The target is the share of BCI crowns with at least 90% of their pixels clear in
+   OmniCloudMask. Catalog scenes we do not hold get the mean of archive scenes with a similar
+   `cloud_cover`, since dropping them would bias the fit toward clear sky.
+2. **Passes per day.** Chance of at least one pass by day of year (yearly and half-yearly cycle) from
+   the full catalog since July 2023, when cloudy scenes stopped being left out (`data_sources.md`).
+   Passes count separately if at least an hour apart. No site had two such passes in a day in
+   2024-2025, so passes are now yes or no; the model still allows more.
+3. **Clear views per day.** Given *k* passes, beta-binomial with correlation 0.36 between passes on
+   the same day (40 dates at BCI, so uncertain). With one pass this is a Bernoulli trial.
+4. **Views per event.** The exact distribution of the sum over the event's days. The event is placed
+   on its dates in every year of the weather record and the results are averaged. Weather years need
+   not match Planet's.
+
+## Tests
+
+- **Probabilities:** 161 comparisons with Monte Carlo (100,000 events each) differ by at most 0.004,
+  as expected from chance.
+- **Weather to clear views,** each year predicted from the others: monthly means correlate at 0.98
+  with a typical error of 0.02 (NSRDB), or 0.98 and 0.04 (CERES).
+- **Form of the model:** fitted to Planet data alone and tested on years left out, it predicts crown
+  views slightly better than the BCI table does (RMSE 0.34 against 0.37 for one view in 7 days).
+- **Whole chain at BCI,** against crown views from July 2023 to December 2025, mean over the year:
+
+| Event | Views | Actual | NSRDB | CERES |
+|---|---|---|---|---|
+| 7 days | 1+ | 0.67 | 0.70 | 0.74 |
+| 7 days | 3+ | 0.18 | 0.18 | 0.18 |
+| 14 days | 1+ | 0.85 | 0.88 | 0.92 |
+| 14 days | 3+ | 0.45 | 0.46 | 0.51 |
+| 28 days | 1+ | 0.94 | 0.98 | 0.99 |
+| 28 days | 3+ | 0.76 | 0.79 | 0.86 |
+
+  By day of year the typical difference is 0.05-0.10, partly because the actual values rest on 2.5
+  years. This is not independent of the fit, which used the same scenes.
+- **Independent days:** treating days as unrelated instead of using real weather sequences raises
+  the chance of one view by up to 0.03.
+
+## Limits
+
+- The calibration comes from one site. Whether it holds elsewhere is what the next images must show.
+- It runs slightly high for the chance of a single view, by 0.03-0.04.
+- NSRDB is a different product in each region: GOES (2 km, 10 min, 2018-2025), Himawari-8 (2 km,
+  10 min, 2016-2020) and Meteosat (4 km, 15 min, 2005-2022). CERES is 1 degree (about 110 km), hourly,
+  2001 on, and gives higher chances of clear sky than NSRDB at every site.
+- It says whether the crown can be seen, not whether the event would be detected.

@@ -509,6 +509,9 @@ the drone and drone labels for Planet, so say that in the captions.
 
 ### Changes to single figures
 
+The method that may replace it is in `observability_model.md` (built 2026-12-23, not yet
+tested outside BCI).
+
 **Satellite timeline (`planet_timeline`, supplement): redrawn 2026-12-23, not yet
 in the paper.** It now shows every scene in Planet's catalog, not only those we
 used, because our search left out "preview" and most PS2 scenes (see

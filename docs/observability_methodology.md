@@ -27,6 +27,13 @@ upstream provenance is not documented:
   input.
 - `scripts/plot_planet_image_fraction_monthly.py` — its input CSV (with
   a `date` column) is not produced by any documented script.
+- `scripts/planet_catalog.py`, `scripts/fetch_nsrdb.py`,
+  `scripts/fetch_ceres.py`, `scripts/observability_model.py` and
+  `scripts/site_observability.py` — observability at any site from
+  geostationary cloud data, with sites in
+  `config/observability_sites.yml`. They download from online services, so
+  they are run by hand; see
+  [observability_model.md](observability_model.md).
 - `scripts/plot_ocm_observability.py` — a variant of the Step 7 analysis
   for the November 2026 presentation. It rebuilds the empirical
   observation model from OmniCloudMask instead of the Step 4 classifier:
