@@ -182,6 +182,32 @@ differ only in seed came out "significantly" different
 - **Use the same date blocks for both models**, so that drone labels for a
   Planet test date never come from a drone model trained on that date.
 
+### Full precision-recall sweep for the Planet detector (Antonio)
+
+**Status:** not started. Do it when the experiments are rerun.
+
+**Problem.** The Planet precision-recall curve (Fig. 10 as of 2026-12-22,
+`temporal_eval`) stops at a recall of 0.48, so it can't be compared with the
+drone curves, which run to 1.
+
+**Why** (from the code): `build_model` in `train_planet_image_maskrcnn.py` drops
+detections scoring below 0.05 (`score_thresh`), removes overlapping ones
+(`nms_thresh` 0.3) and keeps at most 300 per window. A crown with no detection
+has no score, so it can't be ranked: 22% of event crown-dates have none. A
+detection also has to match its crown at a mask IoU of 0.5.
+
+**Options** (Claude's suggestions, not from the discussion):
+
+1. **Lower the score cutoff to 0 and raise the detection cap.** These are
+   settings at prediction time, so this can be tried on the existing fold
+   models without retraining. The curve will go further, but probably not to a
+   recall of 1, since some crowns may never be proposed or matched.
+2. **Score every mapped crown.** Pass each crown's outline to the detector as a
+   box, in place of its own proposals, so every crown-date gets a score. This
+   gives a full curve on the same unit as the drone figure (crown-dates). It
+   measures classification of known crowns, not finding them, so report it next
+   to the detection curve.
+
 ## Questions for the team
 
 - **Do the drones fly when it's raining or cloudy?** (Antonio; for the team that
@@ -215,3 +241,10 @@ differ only in seed came out "significantly" different
   - Precision depends on how often a species is in an event, so differences
     between species are not all due to the classifier. List each species'
     positive rate next to its average precision in a table.
+- **Same style for the two performance figures** (Antonio). Fig. 7
+  (`drone_classifier_pr`, `scripts/plot_drone_classifier_eval.py`) and Fig. 10
+  (`temporal_eval`, `scripts/plot_temporal_eval.py`) show similar things in
+  different styles. Give them the same panels, axes, colors and labels. Claude's
+  notes: put the shared plotting code in one place; the bar panel in Fig. 10 has
+  no match in Fig. 7 and could become a table; the drone ROC curves are now in
+  the supplement, while the Planet ROC curve is in Fig. 10.
