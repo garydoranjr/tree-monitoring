@@ -184,7 +184,7 @@ differ only in seed came out "significantly" different
 
 ### Choose the Planet detection score cutoff
 
-**Status:** needs a decision from Gary. Found 2026-12-22, after Gary noticed
+**Status:** on hold; Gary is not deciding yet. Found 2026-12-22, after Gary noticed
 that the dot in Fig. 10 sat at the end of the curve.
 
 - **The dot was a bug.** `plot_temporal_eval.py` and `plot_spatial_eval.py` drew
@@ -204,6 +204,18 @@ that the dot in Fig. 10 sat at the end of the curve.
 | Flagged crown-dates that are events | 53% | about 67% |
 | Median species correlation, leaf loss / flowering | 0.68 / 0.18 | about 0.70 / 0.16 |
 
+- **Where 0.05 came from** (history searched 2026-12-22). It is torchvision's
+  Mask R-CNN default. Commit `fce2639` (2026-05-12) made it an option and kept
+  the default, while changing the overlap (0.5 to 0.3) and maximum-detections
+  (100 to 300) settings. No commit or doc gives a reason such as too few
+  positives at 0.5. The evaluation then kept every detection, which suits mAP
+  and precision-recall curves, since those need the low scores.
+- **We already use 0.5 elsewhere.** `apply_planet_maskrcnn.py` counts only
+  detections scoring 0.5 or more in its crown statistics (`--det-thresh`), so
+  the held-out results and the full-record series do not use the same rule.
+- **Too few positives at 0.5?** On the held-out crown-dates, 7,922 are events.
+  The detector flags 9,579 at 0.05 and at most 6,581 at 0.5, so 0.05 flags too
+  many and 0.5 too few.
 - If the cutoff changes, rerun the species, layers, timing and season figures
   and Table 1. A cutoff tuned on the training folds is a third option.
 
