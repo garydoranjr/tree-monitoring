@@ -99,6 +99,25 @@ after; the longest gap in the C3KW2X stretch is 2023-12-12 to 2024-01-03).
 | `stri/24757284/` | doi:10.25573/data.24757284 (2023) | Whole-island eBee orthomosaics, DSMs, point clouds, 8 dates 2018-2023 |
 | `stri/globus/metadata_all.csv`, `README.md` | Per-mission metadata from the mavic data team, received 2026-10-05 (not part of the Globus share) | One row per product for 102 M3M 50-ha missions. The `antenna` column gives the GNSS correction used for georeferencing: `PPK_Emlid` (60 missions), `RTK` (26), or blank for onboard GNSS only (16). `README.md` records the team's confirmation that only global alignment was ever applied to these products. `measure_chip_local_offsets.py --drone-meta` uses the `antenna` column. Of the 70 Good mavic chips, the 5 from uncorrected flights have the same median within-chip spread as the PPK/RTK chips (0.53 m) |
 | `stri/avuelo/` | doi:10.3334/ORNLDAAC/2517 (2026) | Complete dataset: `AVUELO_combined_crownmaps_2025.gpkg` (7,688 crowns, 9 plots; 2,429 in `p50`), the three source orthomosaics, and the user guide. The BCI orthomosaic is stored as uint16 with values 0-255 (nodata 65535) |
+| `stri/lutz/` | doi:10.25573/data.10042406.v24 | Lutz tower pyranometers (east and west), 15-minute, 2001 to 2024-03-19, when they were discontinued. Downloaded 2026-12-23 |
+| `stri/ava/` | doi:10.60635/C3DG8H (rain) and Smithsonian DataONE `urn:uuid:c9514d31-c7e4-476c-9e18-a9049022d178` (solar), versions of 2026-11-17 | AVA tower at the northwest corner of the 50-ha plot: rain gauge and two pyranometers (north and south), 5-minute, 2011-03 to 2026-11-09. Downloaded 2026-12-23 |
+| `stri/clearing/` | Smithsonian DataONE `urn:uuid:ab0b1db3-d41e-4e7f-970e-b7ffe8d57ac0`, version of 2026-12-16 (older copy: doi:10.25573/data.10042463) | Clearing ("El Claro") rain gauges, 1929 to 2026-12-02; `bci_cl_ra_elect.csv` is 5-minute since at least 2018. Downloaded 2026-12-23 |
+
+### STRI weather stations: which to use
+
+Checked 2026-12-23. All records are in local time (UTC-5), stamped at the end of
+the interval.
+
+- **Solar: use AVA from February 2019 on, and Lutz before that.** AVA has no data
+  from May 2018 to January 2019 (tree fall) or for parts of May and June 2025.
+  Over 2019-2024 the two towers agree: AVA's yearly totals for 9:00-14:00 are
+  0.98-1.01 of Lutz's, and daily means correlate at 0.98. Keep Lutz for long-term
+  seasonal averages.
+- **Rain: use AVA, and the Clearing where AVA is missing or bad.** AVA rain from
+  2025-07-01 to 2025-12-01 is flagged `Bad` (calibration), with a capital B unlike
+  the other flags, so compare flags without case. It reads 17% below the Clearing
+  in that stretch.
+- Records since late 2025 are flagged `nc` (not yet checked by STRI).
 
 ### Merged crown map and liana/illumination sources
 

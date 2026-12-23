@@ -8,8 +8,10 @@ from Gary's discussion with Antonio, noted 2026-12-22.
 
 - [x] **Lutz tower solar radiation files:** downloaded 2026-12-23 to
   `stri/lutz` on Earth03/flower (Paton 2019, version 24, CC BY 4.0,
-  doi:10.25573/data.10042406.v24). The record still ends on 2024-03-19; ask STRI
-  whether later data can be shared.
+  doi:10.25573/data.10042406.v24). The record ends on 2024-03-19 because the
+  sensors were discontinued. The AVA tower at the corner of the 50 ha plot
+  continues to November 2026 and is now in `stri/ava` (see
+  [data_sources.md](data_sources.md)).
 
 ## Two papers
 
@@ -137,9 +139,9 @@ The portal's label queues are described in
 - **For step 6 with held-out dates:** label each Planet test date with a drone
   model that was not trained on that date.
 
-**Still open and not waiting for labels:** ask the drone team about weather, a
-random option in `make_temporal_folds.py`, and one shared plotting module for the
-drone and Planet evaluation figures.
+**Still open and not waiting for labels:** ask the drone team for flight logs and
+their weather rule, a random option in `make_temporal_folds.py`, and one shared
+plotting module for the drone and Planet evaluation figures.
 
 ## Experiments
 
@@ -438,17 +440,36 @@ detection also has to match its crown at a mask IoU of 0.5.
 ## Questions for the team
 
 - **Do the drones fly when it's raining or cloudy?** (Antonio; for the team that
-  flies the drones.) Or does weather affect when they can observe? Nothing in
-  our docs records this. **Status:** not asked yet; checked in the data 2026-12-23
-  (below).
-  - Why it matters (Claude's note): if weather delays or cancels flights, the
-    drone record has its own seasonal gaps, which affects the comparison of
-    drone and Planet chances of observing an event, and any flowering durations
-    taken from the drone record.
-  - The data show no sign that weather limits flights at the weekly scale. Since
-    2023 the median gap is 7 days in both seasons. On 86 flight days, sunlight
-    did not differ from other days within 15 days (difference 0.003, 95% interval
-    -0.024 to 0.033, as a share of top-of-atmosphere sunlight).
+  flies the drones.) **Status:** answered from the data 2026-12-23. They fly
+  under cloud, but not in rain, and rain delays or postpones flights.
+  Still to ask the team: is there a written weather rule, and can they share
+  flight logs or photo times for the C3KW2X and mavic flights?
+  - Source: `scripts/flight_weather.py`, with results in
+    `results/flight_weather` on Earth03/flower. It compares STRI rain gauges and
+    pyranometers at flights with the same clock time on days without a flight
+    within 15 days. Sunlight is a share of a modeled clear sky.
+  - **While flying** (90 phantom flights with photo times, 2018-04 to 2023-10):
+    sunlight averaged 0.75, against 0.71 on other days (95% interval of the
+    difference -0.01 to 0.07). One flight, 2019-11-28, had real rain (5.6 mm), and
+    its photos stop from 10:05 to 11:00, around the rain. Six others had a single
+    gauge tip (0.25 mm) at one of two gauges.
+  - **Late starts:** 11 of the 90 flights started at 11:00 or later. Sunlight at
+    8:30-10:30 averaged 0.35 on those days, against 0.78 on the others
+    (p < 0.001), and 5 of the 11 had rain then, against 8 of 79 (p = 0.008).
+  - **Postponed flights** (since 2023-02): of the days exactly a week after a
+    flight, 8 of 9 with at least 1 mm of rain between 9:00 and 12:00 had no
+    flight, against 29 of 91 with no rain. The rain difference remains when days
+    are compared only within the same quarter (p = 0.03). Most skipped days (29 of
+    41) were dry, so weather is not the main reason for a skip. 26 of the 41
+    skipped flights were flown the next day.
+  - What it means for the papers (Claude's note): the usual delay is a day or
+    two, which is small against the weekly spacing, so weather should have little
+    effect on the drone record's chances of observing an event or on flowering
+    durations. Thick cloud during flights is rarer than on other days, but light
+    still varies a lot from flight to flight.
+  - This replaces an earlier note that the data showed no sign of a weather
+    effect. That check used whole-day sunlight on 86 flight days and the median
+    gap between flights, which hide delays of hours or a day.
 
 ## Figures
 
