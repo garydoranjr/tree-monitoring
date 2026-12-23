@@ -60,6 +60,23 @@ methods paper.
   late February is a lot more writing than one.
 - **Authors** of each paper.
 
+## Where the drafts live
+
+- **Observability paper:** the Overleaf draft, and a copy of its text in the
+  Google Doc tab "Observability paper (Overleaf mirror)". Gary works in Overleaf;
+  collaborators edit and comment in the Google Doc.
+- **Data and methods paper:** outline in the tab "Data and methods paper
+  (outline)" of the same Google Doc. No Overleaf project yet.
+
+To sync, build the paper, save the Google Doc with the connector's `read_doc`,
+and run `scripts/paper_to_gdoc.py compare`, which lists every paragraph that
+differs. To tell which side changed, compare the tab with the paper commit it
+was last synced to. Change only the paragraphs that differ, so that comments in
+the Google Doc stay attached. Figures, Table 1 and the reference list are only in
+Overleaf, and italics are not carried over.
+
+Last synced: 2026-12-22, `phenology-from-space` commit `81d666e`.
+
 ## Plan for the next few months
 
 From Gary, 2026-12-22. The steps run in this order; most items below wait on
