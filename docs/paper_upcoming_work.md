@@ -112,3 +112,16 @@ match, not whether individual days do.
   and stack each month's tiles vertically, so it reads as an upright histogram.
   Clearest tiles go at the bottom and scene counts at the top of each column
   (confirmed by Gary).
+- **Per-species precision-recall curves** (Antonio). The drone classifier figure
+  (Fig. 7 as of 2026-12-22, `drone_classifier_pr`, from
+  `scripts/plot_drone_classifier_eval.py`) pools all species. Keep those curves
+  and add one per species in the background, thinner and lighter. Claude's
+  notes:
+  - Set a minimum number of positive crown-dates per species. The new labels
+    have only 228 flowering positives over all species, and the test split 106,
+    so few species may qualify for flowering.
+  - Draw species curves for the new labels first; the test-split curves are
+    nearly perfect, so species lines would overlap there.
+  - Precision depends on how often a species is in an event, so differences
+    between species are not all due to the classifier. List each species'
+    positive rate next to its average precision in a table.
