@@ -1,6 +1,6 @@
-# Upcoming work for the phenology-from-space paper
+# Upcoming work for the phenology-from-space papers
 
-Analyses and figure changes still to do for the paper. Edits to the text are
+Analyses and figure changes still to do for the papers. Edits to the text are
 kept as `\TODO` notes in the paper's `main.tex`. Items marked "Antonio" come
 from Gary's discussion with Antonio, noted 2026-12-22.
 
@@ -13,6 +13,52 @@ from Gary's discussion with Antonio, noted 2026-12-22.
   `Methods_Electronic_Solar_Radiation_BCI.pdf`, and the newest data available:
   the earlier files ended in March 2024, and the Planet scenes run to August
   2026. Note the source and its citation for the paper.
+
+## Two papers
+
+Gary and Antonio's plan (2026-12-22): the work has grown too large for one
+paper, so split it in two.
+
+- **Observability paper** (the current Overleaf draft). Focuses on the
+  observability framework. It refers to the drone and Planet classification
+  models without much detail on how they were built or evaluated.
+- **Data and methods paper** (new; not started). Describes the labeled datasets,
+  to be released publicly, and the analysis code. Reports performance in detail,
+  by species, season, crown size and so on. For a venue geared more toward data
+  scientists; the venue is still to be found.
+
+**Proposed division** (Claude's suggestion, for Gary and Antonio to change):
+
+| Content of the current draft | Observability paper | Data and methods paper |
+|---|---|---|
+| Framework, clouds, event durations, chance of a clear view (Figs. 2-5) | Main | Not needed |
+| Measured sunlight comparison | Main | Not needed |
+| Drone labels, label protocol, active learning | Short summary | Main |
+| Label transfer, co-registration, calibration | Short summary | Main |
+| Drone and Planet model training, cross-validation | Short summary | Main |
+| Precision-recall, drone and Planet (Figs. 7, 10) | A few numbers | Main |
+| By species, crown size and season (Figs. 11, 12, and drone versions) | What the framework needs: detection by species and crown size | Main |
+| Separate or merged event classes, score cutoff | Final choice only | Main |
+| Species passing every layer (Fig. 13, Table 1) | Main | Not needed |
+| Timing and correlation between drone and Planet (Figs. 14, 15, new table) | Main | Perhaps the held-out details |
+
+Most of the new evaluation figures listed below would go to the data and
+methods paper.
+
+**To settle**
+
+- **Venue** for the data and methods paper. Candidates to look into (Claude's
+  suggestions, not checked): *Scientific Data*, *Earth System Science Data*, the
+  NeurIPS datasets and benchmarks track. Check scope and deadlines.
+- **What can be released.** Labels, outlines and code are the likely core.
+  PlanetScope images are licensed, so check with Planet what can be shared; so
+  far only hosting for signed-in collaborators is confirmed. Check with STRI
+  about the drone images, crown maps and labels.
+- **Order of publication.** The observability paper relies on the other for its
+  methods, so that one should be citable first, at least as a preprint.
+- **Schedule.** The dates below were given for a set of drafts. Two drafts by
+  late February is a lot more writing than one.
+- **Authors** of each paper.
 
 ## Plan for the next few months
 
