@@ -13,7 +13,8 @@ mask threshold 0.5, IoU 0.5). One inference pass is cached
                  train_planet_image_maskrcnn.evaluate(); these match the
                  cluster sweep figs/20261020_updates/headtohead_sweep_202610_mkl.json
   detection PR   detections ranked by score, each a TP if it matches an
-                 unmatched ground-truth crown at mask IoU >= 0.5
+                 unmatched ground-truth crown at mask IoU >= 0.5; the dot marks
+                 a box score of 0.5
   crown ROC      every crown of the drone flight's dated crown map
                  (crowns_20240803), moved by the scene's AROSICS shift as the
                  labels were, that lies in a test window (>= 90% of it inside,
@@ -116,6 +117,16 @@ def load_dated_crowns():
     crowns = pd.concat([gpd.read_file(p) for p in DATED_CROWNS], ignore_index=True)
     crowns['tag'] = pd.to_numeric(crowns.tag, errors='coerce')
     return crowns.drop_duplicates(['tag', 'date', 'area'])
+
+
+def operating_point(scores, prec, rec, threshold=0.5):
+    """Precision and recall counting only detections scoring >= threshold.
+
+    prec and rec are cumulative over detections in descending score order. The
+    curve's last point is the model's own cutoff (score_thresh, 0.05), not 0.5.
+    """
+    n = int((np.asarray(scores) >= threshold).sum())
+    return (float(prec[n - 1]), float(rec[n - 1])) if n else (float('nan'), 0.0)
 
 
 def crown_table(chips, windows, score, gt, clear, chip_dir=CHIPS, min_px=64):
@@ -222,7 +233,8 @@ def main(outdir, checkpoint, rerun, size, device_name):
     # detection PR
     ax2 = fig.add_axes([0.39, 0.16, 0.26, 0.72])
     ax2.plot(rec, prec, color=C_MAIN, lw=2)
-    ax2.plot(rec[-1], prec[-1], 'o', color=C_MAIN, mec='k', ms=7, zorder=5)
+    p50, r50 = operating_point(scores, prec, rec)
+    ax2.plot(r50, p50, 'o', color=C_MAIN, mec='k', ms=7, zorder=5)
     ax2.set_xlabel('recall (crowns)', fontsize=10)
     ax2.set_ylabel('precision (detections)', fontsize=10)
     ax2.set_title('Crown detections (IoU ≥ 0.5)', fontsize=11, loc='left')
@@ -250,6 +262,7 @@ def main(outdir, checkpoint, rerun, size, device_name):
 
     out = dict(summary, checkpoint=str(z['checkpoint']), n_chips=int(len(z['chips'])),
                n_gt=n_gt, n_detections=int(len(scores)), detection_ap=ap_det,
+               precision_at_score_0_5=p50, recall_at_score_0_5=r50,
                detection_max_recall=float(rec[-1]), pixel_auroc=pixel_auroc,
                pixel_ap=pixel_ap, pixel_positive_rate=float(py.mean()),
                n_crowns=int(len(crowns)), n_crown_events=int(cy.sum()),

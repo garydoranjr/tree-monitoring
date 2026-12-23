@@ -182,6 +182,31 @@ differ only in seed came out "significantly" different
 - **Use the same date blocks for both models**, so that drone labels for a
   Planet test date never come from a drone model trained on that date.
 
+### Choose the Planet detection score cutoff
+
+**Status:** needs a decision from Gary. Found 2026-12-22, after Gary noticed
+that the dot in Fig. 10 sat at the end of the curve.
+
+- **The dot was a bug.** `plot_temporal_eval.py` and `plot_spatial_eval.py` drew
+  it at the last point of the curve (score 0.05), not at 0.5. Fixed in both
+  scripts; the figures still have to be redrawn (inputs are on Earth03).
+- **The crown-level results also use 0.05.** `pred_frac` in `crown_table` counts
+  every returned detection, though the script and the paper said 0.5. The text
+  is corrected. The reported numbers are right for 0.05.
+- **Effect of using 0.5**, from the saved crown table. The table has only each
+  crown's highest score, so detection at 0.5 can be lower than shown, not higher:
+
+| | 0.05 (now) | 0.5 |
+|---|---|---|
+| Leafless crown-dates detected | 73% | at most 65% |
+| Flowering crown-dates detected | 33% | at most 24% |
+| False alarms on crown-dates without an event | 3.3% | at most 1.6% |
+| Flagged crown-dates that are events | 53% | about 67% |
+| Median species correlation, leaf loss / flowering | 0.68 / 0.18 | about 0.70 / 0.16 |
+
+- If the cutoff changes, rerun the species, layers, timing and season figures
+  and Table 1. A cutoff tuned on the training folds is a third option.
+
 ### Full precision-recall sweep for the Planet detector (Antonio)
 
 **Status:** not started. Do it when the experiments are rerun.

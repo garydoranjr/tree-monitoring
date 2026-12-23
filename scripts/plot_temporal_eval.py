@@ -8,7 +8,9 @@ The companion of plot_spatial_eval.py for the first temporal cross-validation
 64, mask threshold 0.5, IoU 0.5). Everything is pooled over the six folds.
 One inference pass is cached (materials/temporal_eval_cache.npz).
 
-temporal_eval.{png,pdf}        summary metrics, detection precision-recall and
+temporal_eval.{png,pdf}        summary metrics (every detection the model
+                               returns, box score >= 0.05), detection
+                               precision-recall (dot at a score of 0.5) and
                                crown-level ROC, as in spatial_eval
 temporal_eval_by_days.{png,pdf} the same measures by the held-out chip's
                                distance in days to the nearest training chip
@@ -173,7 +175,8 @@ def main(outdir, rerun, device_name):
     ax.set_title('Summary', fontsize=11, loc='left')
     ax2 = fig.add_axes([0.39, 0.16, 0.26, 0.72])
     ax2.plot(rec, prec, color=C_MAIN, lw=2)
-    ax2.plot(rec[-1], prec[-1], 'o', color=C_MAIN, mec='k', ms=7, zorder=5)
+    p50, r50 = pse.operating_point(scores, prec, rec)
+    ax2.plot(r50, p50, 'o', color=C_MAIN, mec='k', ms=7, zorder=5)
     ax2.set_xlabel('recall (crowns)', fontsize=10)
     ax2.set_ylabel('precision (detections)', fontsize=10)
     ax2.set_title('Crown detections (IoU ≥ 0.5)', fontsize=11, loc='left')
@@ -255,6 +258,7 @@ def main(outdir, rerun, device_name):
     plt.close(fig)
 
     out = dict(pooled=pooled, detection_ap=ap_det, detection_max_recall=float(rec[-1]),
+               precision_at_score_0_5=p50, recall_at_score_0_5=r50,
                n_detections=int(len(scores)), n_crowns=int(len(crowns)),
                n_crown_events=int(cy.sum()), crown_positive_rate=float(cy.mean()),
                crown_auroc=crown_auroc, crown_ap=crown_ap,

@@ -6,7 +6,8 @@ R-CNN (plot_temporal_eval.py: each fold's epoch-12 model on its held-out
 chips). Its crown table holds one row per clear held-out crown-date (>= 90%
 inside the window, >= 90% OCM-clear, >= 64 px of 0.75 m); a crown is an event
 when >= 50% of it is in the label mask, and it counts as detected when >= 50%
-of it is covered by predicted masks (score >= 0.5). The model has one event
+of it is covered by predicted masks (box score >= 0.05, every detection the
+model returns). The model has one event
 class, so each event crown-date is typed flowering or leafless by the larger of
 the drone classifier's crown probabilities (crown_classifications{,_mavic}.nc4)
 for that flight.
@@ -87,6 +88,7 @@ def crown_table(outdir, rebuild=False):
     cr['kind'] = np.where(~cr.event, 'none',
                           np.where(cr.flowering_probability >= cr.deciduous_probability,
                                    'flowering', 'deciduous'))
+    # pred_frac counts every returned detection (box score >= 0.05)
     cr['det'] = cr.pred_frac >= 0.5
     cr['area_m2'] = cr.px * CHIP_RES ** 2
     cr['month'] = pd.to_datetime(cr.date, format='%Y_%m_%d').dt.month
