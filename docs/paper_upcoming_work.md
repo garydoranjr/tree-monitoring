@@ -236,14 +236,27 @@ shows observability and detectability, and how they relate, in one plot.
 fraction and total sunlight as a share of the top-of-atmosphere value, so it
 avoids the diffuse-only clear-sky value of `illumination.py`.
 
-- Average year, two-week means: r = 0.75.
-- Same 15 minutes, 1,232 scenes: r = 0.44 (95% interval 0.40-0.48), unchanged
-  after removing monthly means.
-- Median sunlight is 0.74 of the top-of-atmosphere value when at least 90% of
-  the plot is clear, and 0.56 when at most 10% is.
+**Changed later on 2026-12-23** (Gary): the figure now shows only the average
+year, without the panel matching each scene to its exact 15 minutes, and the
+sunlight continues past the end of the Lutz record (2024-03-19) with the AVA
+tower. **The paper still has the old figure, caption and numbers.**
 
-Still open: later sensor data, and the option of drawing the series behind
-Fig. 4. The notes below are the original plan.
+- Average year, two-week means, January 2020 to August 2026: r = 0.82 (0.75 with
+  Lutz alone).
+- Sunlight is averaged over 9:49-11:21, which holds 90% of the scenes. The median
+  pass is at 10:31, but it moved from 10:00 in 2023 to 11:19 in 2026. Averaging
+  over 10:30-11:30 gives r = 0.87, but holds only 49% of the scenes (23% in
+  2022).
+- Averaging smooths the daily values a little: their standard deviation is 0.19
+  over 9:49-11:21 and 0.20 over 10:30-11:30, against 0.22 for a single 15
+  minutes.
+- Scene by scene (not in the figure): r = 0.48 with the same 15 minutes and 0.50
+  with that day's mean, over 1,850 scenes.
+- Median sunlight is 0.75 of the top-of-atmosphere value when at least 90% of
+  the plot is clear, and 0.55 when at most 10% is.
+
+Still open: the paper's text, and the option of drawing the series behind Fig. 4.
+The notes below are the original plan.
 
 **Question.** Is cloud the main reason the canopy can't be seen? If so, the
 clear fraction over the 50 ha plot should follow the sunlight measured on the

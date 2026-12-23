@@ -2,8 +2,8 @@
 """Cloud-free fraction of the 50ha plot against sunlight measured on the ground.
 
 If cloud is what hides the canopy from PlanetScope, the share of the plot that
-OmniCloudMask (OCM) calls clear should follow the sunlight reaching the Lutz
-tower (BCI, 48 m) when the satellite passes. Replaces illumination.py, which
+OmniCloudMask (OCM) calls clear should follow the sunlight reaching the ground
+at the time of day the satellites pass. Replaces illumination.py, which
 compared the counts of the old visibility classifier with radiation at 10 am,
 averaged by day of year.
 
@@ -12,16 +12,20 @@ divided by the radiation at the top of the atmosphere at that moment (solar
 constant 1361 W/m2, corrected for the Earth-Sun distance, times the cosine of
 the solar zenith angle). It needs no clear-sky model.
 
-  (a) the average year: two-week means of the clear fraction over all scenes
-      and of the clearness index at the usual overpass time on every day
-  (b) the same moment: each scene against the 15-minute sensor record that
-      contains its acquisition time
+The figure shows the average year: two-week means of the clear fraction over all
+scenes, and of the clearness index averaged over the usual overpass hours on
+every day. Those hours hold the middle 90% of scenes unless --hours is given.
+Pass times vary by tens of minutes and drift between years, and matching each
+scene to its exact 15 minutes agrees no better than that day's mean over the
+usual hours, so both are only reported in the JSON.
 
 Inputs: materials/planet_ocm_clear.csv (plot_study_area_figure.py
-cloud-seasonality) and stri/lutz (Paton 2019, doi:10.25573/data.10042406.v24).
-Sensor records are averages over the 15 minutes ending at the time stamp, in
-local time (UTC-5). East and west sensors are averaged; records marked bad,
-doubtful or missing are dropped, as are gap-filled ones.
+cloud-seasonality), stri/lutz (Paton 2019, doi:10.25573/data.10042406.v24) to
+its end on 2024-03-19, then stri/ava (AVA tower, at the corner of the plot).
+Lutz records are averages over 15 minutes and AVA over 5 (averaged here to 15),
+stamped at the end of the interval in local time (UTC-5). The two sensors at
+each tower are averaged; records marked bad, doubtful or missing are dropped,
+as are gap-filled ones.
 
 Typical usage:
     python scripts/plot_sunlight_comparison.py --outdir $OUT
@@ -62,7 +66,7 @@ def top_of_atmosphere(local):
 
 
 def load_sensor(folder):
-    """15-minute mean radiation of the two sensors, indexed by interval end."""
+    """15-minute mean radiation of the two Lutz sensors, by interval end."""
     out = []
     for side in ('e', 'w'):
         d = pd.read_csv(folder / f'bci_lutz48m_sr{side}_elect.csv')
@@ -72,6 +76,22 @@ def load_sensor(folder):
         out.append(d[~bad & (d.sr >= 0)].drop_duplicates('t').set_index('t').sr.rename(side))
     s = pd.concat(out, axis=1)
     return s, s.mean(axis=1)
+
+
+def load_ava(folder):
+    """15-minute mean radiation of the two AVA sensors, by interval end."""
+    out = []
+    for side in ('n', 's'):
+        d = pd.read_csv(folder / f'bci_ava_sr{side}_elect.csv', usecols=[0, 2, 4, 5],
+                        dtype={'datetime': str, 'chk_note': str, 'chk_fail': str})
+        d = d[d.datetime.str[6:10] >= START[:4]]
+        d['t'] = pd.to_datetime(d.datetime, format='%d/%m/%Y %H:%M:%S')
+        bad = (d.chk_note.str.lower().isin(['bad', 'doubtful', 'missing'])
+               | d.chk_fail.fillna('').str.startswith('Gap Fill'))
+        out.append(d[~bad & (d.sr >= 0)].drop_duplicates('t').set_index('t').sr.rename(side))
+    s = pd.concat(out, axis=1).mean(axis=1).sort_index()
+    g = s.resample('15min', closed='right', label='right').agg(['mean', 'count'])
+    return g['mean'][g['count'] >= 2]
 
 
 def block_ci(d, fn, n=1000, seed=0):
@@ -86,12 +106,23 @@ def block_ci(d, fn, n=1000, seed=0):
 @click.option('--outdir', type=click.Path(file_okay=False, path_type=Path), required=True)
 @click.option('--sensor-dir', type=click.Path(exists=True, path_type=Path),
               default=FLOWER / 'stri/lutz', show_default=True)
-def main(outdir, sensor_dir):
+@click.option('--ava-dir', type=click.Path(exists=True, path_type=Path),
+              default=FLOWER / 'stri/ava', show_default=True)
+@click.option('--hours', type=float, nargs=2, default=None,
+              help='Local hours to average sunlight over, e.g. 10.5 11.5. '
+                   'Default: the middle 90% of scene times.')
+def main(outdir, sensor_dir, ava_dir, hours):
     c = pd.read_csv(outdir / 'materials/planet_ocm_clear.csv').dropna(subset=['clear'])
     c = c[c.valid_px >= MIN_VALID * c.valid_px.max()].copy()
     c['local'] = (pd.to_datetime(c.scene.str[:15], format='%Y%m%d_%H%M%S')
                   - pd.Timedelta(hours=5))
-    both, sr = load_sensor(sensor_dir)
+    both, lutz = load_sensor(sensor_dir)
+    ava = load_ava(ava_dir)
+    day = (ava.index.hour >= 9) & (ava.index.hour < 14)
+    pair = pd.concat([lutz, ava[day]], axis=1, keys=['lutz', 'ava']).dropna()
+    sr = pd.concat([lutz, ava[ava.index > lutz.index.max()]])
+    # both series cover the same span
+    sr = sr[sr.index < c.local.max().normalize() + pd.Timedelta(days=1)]
     mid = sr.index - pd.Timedelta(minutes=7.5)
     kt = pd.Series(sr.values / np.where(top_of_atmosphere(mid) > 50, top_of_atmosphere(mid),
                                         np.nan), index=sr.index).dropna()
@@ -106,11 +137,12 @@ def main(outdir, sensor_dir):
     anom = lambda d: d.clear_anom.corr(d.kt_anom)  # noqa: E731
 
     # the average year, at the hours when most scenes are taken
-    lo, hi = c.local.dt.hour.add(c.local.dt.minute / 60).quantile([0.05, 0.95])
+    lo, hi = hours or c.local.dt.hour.add(c.local.dt.minute / 60).quantile([0.05, 0.95])
     h = (kt.index - pd.Timedelta(minutes=7.5))
     h = h.hour + h.minute / 60
     k = kt[(h >= lo) & (h <= hi)]
     daily = k.groupby(k.index.normalize()).mean()
+    c['kt_day'] = daily.reindex(c.local.dt.normalize()).values
 
     def fortnight(values, dates):
         p = np.minimum((dates.dayofyear - 1) // 14, 25)
@@ -124,8 +156,12 @@ def main(outdir, sensor_dir):
         sensor_span=[str(sr.index.min()), str(sr.index.max())],
         matched_span=[str(m.local.min()), str(m.local.max())],
         clear_span=[str(c.local.min()), str(c.local.max())],
-        overpass_hours_5_95=[round(lo, 2), round(hi, 2)],
+        hours_averaged=[round(lo, 2), round(hi, 2)],
+        scenes_within_hours=round(float((c.local.dt.hour + c.local.dt.minute / 60)
+                                        .between(lo, hi).mean()), 3),
         r_same_moment=round(pear(m), 3), r_same_moment_ci=block_ci(m, pear),
+        r_same_day_mean=round(float(c.clear.corr(c.kt_day)), 3),
+        ava_over_lutz=round(float(pair.ava.sum() / pair.lutz.sum()), 3),
         spearman=round(m.clear.corr(m.kt, method='spearman'), 3),
         r_month_removed=round(anom(m), 3), r_month_removed_ci=block_ci(m, anom),
         r_fortnights=round(float(f_clear.corr(f_kt)), 3),
@@ -134,8 +170,7 @@ def main(outdir, sensor_dir):
         kt_when_cloudy=round(float(m.kt[m.clear <= 0.1].median()), 3),
         n_clear=int((m.clear >= 0.9).sum()), n_cloudy=int((m.clear <= 0.1).sum()))
 
-    fig, (a, b) = plt.subplots(1, 2, figsize=(10, 3.9), constrained_layout=True,
-                               gridspec_kw={'width_ratios': [1.35, 1]})
+    fig, a = plt.subplots(figsize=(6, 3.7), constrained_layout=True)
     base = pd.Timestamp('2001-01-01')
     x = [base + pd.Timedelta(days=14 * i + 7) for i in f_clear.index]
     a.axvspan(base, pd.Timestamp('2001-04-30'), color='#f3e2c0', lw=0, zorder=0)
@@ -146,7 +181,7 @@ def main(outdir, sensor_dir):
     a.set_ylim(0, 85)
     a2 = a.twinx()
     a2.plot(x, f_kt.values, 's-', color=C_SUN, lw=2, ms=4)
-    a2.set_ylabel('sunlight reaching the tower\n(share of top of atmosphere)', color=C_SUN)
+    a2.set_ylabel('sunlight reaching the ground\n(share of top of atmosphere)', color=C_SUN)
     # same mean and spread on both axes, so the shapes can be compared
     s, i = np.polyfit(100 * f_clear.values, f_kt.values, 1)
     a2.set_ylim(i, i + 85 * s)
@@ -155,26 +190,10 @@ def main(outdir, sensor_dir):
     a.set_xlim(base, base + pd.Timedelta(days=365))
     a.tick_params(labelsize=8.5)
     a2.tick_params(labelsize=8.5)
-    a.set_title(f'(a) Average year (r = {out["r_fortnights"]:.2f})', loc='left', fontsize=10.5)
-
-    edges = np.array([0, .05, .2, .4, .6, .8, .95, 1.0001])
-    cut = pd.cut(m.clear, edges, right=False, labels=False)
-    b.scatter(100 * m.clear, m.kt, s=6, color='0.6', alpha=0.45, lw=0)
-    g = m.groupby(cut)
-    b.errorbar(100 * g.clear.mean(), g.kt.median(),
-               yerr=[g.kt.median() - g.kt.quantile(.25), g.kt.quantile(.75) - g.kt.median()],
-               fmt='o-', color=C_PLANET, lw=2, ms=6, capsize=3)
-    b.set_xlabel('plot clear of cloud in the scene (%)')
-    b.set_ylabel('sunlight during the overpass\n(share of top of atmosphere)')
-    b.set_xlim(-3, 103)
-    b.set_ylim(0, 1)
-    b.grid(alpha=0.3)
-    b.tick_params(labelsize=8.5)
-    b.set_title(f'(b) Same 15 minutes (r = {out["r_same_moment"]:.2f})', loc='left',
-                fontsize=10.5)
-    for q in (a, a2, b):
+    a.text(0.93, 0.95, f'r = {out["r_fortnights"]:.2f}', transform=a.transAxes, ha='right',
+           va='top', fontsize=10)
+    for q in (a, a2):
         q.spines['top'].set_visible(False)
-    b.spines['right'].set_visible(False)
     for ext in ('png', 'pdf'):
         fig.savefig(outdir / f'sunlight_comparison.{ext}', dpi=300)
     (outdir / 'materials/sunlight_comparison.json').write_text(json.dumps(out, indent=1))

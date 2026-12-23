@@ -38,11 +38,13 @@ upstream provenance is not documented:
   script is not in the Snakefile.
 - `scripts/plot_sunlight_comparison.py` — the version of the Step 6
   comparison used in the paper. It compares the OmniCloudMask clear fraction of
-  the plot in each scene with total sunlight at the Lutz tower, as a share of the
-  top-of-atmosphere value, both over the average year and at the time of each
-  image. Its inputs, `materials/planet_ocm_clear.csv` (from
-  `plot_study_area_figure.py cloud-seasonality`) and `stri/lutz`, are on the
-  Earth03 drive, so the script is not in the Snakefile.
+  the plot in each scene with total sunlight measured on the ground (Lutz tower
+  to 2024-03-19, then the AVA tower), as a share of the top-of-atmosphere value,
+  over the average year. Sunlight is averaged over the usual overpass hours,
+  the middle 90% of scene times (`--hours` sets others). Its inputs,
+  `materials/planet_ocm_clear.csv` (from `plot_study_area_figure.py
+  cloud-seasonality`), `stri/lutz` and `stri/ava`, are on the Earth03 drive, so
+  the script is not in the Snakefile.
 - `scripts/plot_planet_event_observability.py` extends that analysis from
   "seen" to "detected". It applies to the same events and the same OCM
   crown visibility.
