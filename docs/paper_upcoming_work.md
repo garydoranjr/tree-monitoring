@@ -331,3 +331,11 @@ detection also has to match its crown at a mask IoU of 0.5.
     (*Handroanthus guayacan* flowering).
   - Fig. 14 already shows four species' series and the spread of correlations,
     so decide which of its panels these would replace.
+- **Clearer axes in the Planet species figure** (Fig. 11 as of 2026-12-22,
+  `planet_species_detection`; from Gary's questions). Its axes, "share of clear
+  crown-dates detected" and "detected", are recall per crown-date for the red
+  and brown series, and the false alarm rate for the black and gray ones.
+  Claude's suggestion: label them that way when the figure is redrawn. This
+  recall (0.64 over both events) is not the 0.48 of Fig. 10, which is per
+  detected outline and needs a mask IoU of 0.5 with the crown. Consider moving
+  all 33 qualifying species to a supplementary figure.
