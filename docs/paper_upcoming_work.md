@@ -4,6 +4,16 @@ Analyses and figure changes still to do for the paper. Edits to the text are
 kept as `\TODO` notes in the paper's `main.tex`. Items marked "Antonio" come
 from Gary's discussion with Antonio, noted 2026-12-22.
 
+## To do: Gary
+
+- [ ] **Download the Lutz Tower solar radiation files** for the sunlight
+  comparison below. They are not in this checkout. The script expects
+  `bci_lutz48m_sre_elect.csv` (east sensor) and `bci_lutz48m_srw_elect.csv`
+  (west sensor) in `data/radiation/`, 15-minute records. Also get
+  `Methods_Electronic_Solar_Radiation_BCI.pdf`, and the newest data available:
+  the earlier files ended in March 2024, and the Planet scenes run to August
+  2026. Note the source and its citation for the paper.
+
 ## Experiments
 
 ### Flowering event durations from drone classifications (Antonio)
@@ -72,17 +82,15 @@ match, not whether individual days do.
 - Replace the old visibility classifier's counts with the OmniCloudMask clear
   fraction over the plot, and use the latest Planet scenes.
 - Put it in the paper: method, result, figure and a citation for the sensor data.
-- Possibly draw the sunlight series in the background of a figure that shows
-  the probability of observing an event with the flowering and leafless timing.
-  The likely one is `ocm_observability_summary` (made 2026-10-30), behind its
-  top strip; Gary to confirm which figure.
+- Possibly draw the sunlight series in the background of the *Dipteryx oleifera*
+  observability figure (`ocm_observability_dipteryx`, Fig. 4 as of 2026-12-22,
+  from `scripts/plot_ocm_observability.py`; figure chosen by Gary). Its
+  background is already a gray heat map, so the series may need to be a thin
+  line over it or a strip above it (Claude's note).
 - Update `observability_methodology.md` and the `Snakefile` together.
 
 **Things to settle** (Claude's suggestions, not from the discussion):
 
-- **Find the inputs.** The sensor files (`data/radiation/bci_lutz48m_sre_elect.csv`,
-  `..._srw_elect.csv`) are not in this checkout. Get newer data too, if there
-  is any: ours ends in March 2024.
 - **Add a same-day comparison.** Match each scene to the sensor reading nearest
   its acquisition time, over the period both cover. This tests the idea more
   directly than two seasonal averages, which can agree just because both follow
