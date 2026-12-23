@@ -984,7 +984,7 @@ PLANET_CALFILL = FLOWER / 'planet_clipped_calfill/4band'
 @click.option('--montage-year', default=2023, show_default=True,
               help='Year of the montage scenes (2023 is the only year with 15+ scenes '
                    'covering the plot in every month).')
-@click.option('--per-month', default=15, show_default=True, help='Tiles per montage row.')
+@click.option('--per-month', default=15, show_default=True, help='Tiles per montage column.')
 @click.option('--chunk-m', default=240.0, show_default=True,
               help='Side of each montage tile, meters, centered on the plot.')
 @click.option('--min-valid', default=0.9, show_default=True,
@@ -1008,7 +1008,7 @@ def cloud_seasonality(outdir, montage_year, per_month, chunk_m, min_valid, seed,
     mean = per_year.groupby('period').mean()
     base = pd.Timestamp('2001-01-01')  # x axis is day of year
     wx = lambda k: base + pd.Timedelta(days=days * k + days / 2)  # noqa: E731
-    ax = fig.add_axes([0.7 / FIG_W, 0.75 / FIG_H, 4.15 / FIG_W, 4.55 / FIG_H])
+    ax = fig.add_axes([0.7 / FIG_W, 0.4 / FIG_H, 6.0 / FIG_W, (FIG_H - 0.7) / FIG_H])
     # BCI dry season, roughly mid-December to the end of April
     for a, b in (('2001-01-01', '2001-04-30'), ('2001-12-15', '2002-01-01')):
         ax.axvspan(pd.Timestamp(a), pd.Timestamp(b), color='#f3e2c0', lw=0, zorder=0)
@@ -1036,13 +1036,14 @@ def cloud_seasonality(outdir, montage_year, per_month, chunk_m, min_valid, seed,
     cx, cy = plot_outline().centroid.coords[0]
     half = chunk_m / 2
     bounds = (cx - half, cy - half, cx + half, cy + half)
-    g, top, bottom = 0.03, FIG_H - 0.45, 0.3
-    t = (top - bottom - 11 * g) / 12
-    x0 = FIG_W - 0.45 - per_month * t - (per_month - 1) * g
+    # months run left to right; each month's tiles stack up from the clearest
+    g, top, bottom = 0.03, FIG_H - 0.3, 0.4
+    t = (top - bottom - (per_month - 1) * g) / per_month
+    x0 = FIG_W - 0.1 - 12 * t - 11 * g
     for m in range(1, 13):
         rows = pool[pool.month == m]
         pick = rows.iloc[rng.choice(len(rows), min(per_month, len(rows)), replace=False)]
-        # clearest tile on the left. A pixel counts as clear only if OCM calls it
+        # clearest tile at the bottom. A pixel counts as clear only if OCM calls it
         # clear and every band lies within the fixed stretch's clear-forest range
         # (0.5th-99.9th percentile): OCM passes some haze, bright cloud and shadow
         # as clear. Ties are broken by mean brightness, low first.
@@ -1059,9 +1060,9 @@ def cloud_seasonality(outdir, montage_year, per_month, chunk_m, min_valid, seed,
             bright = arr[:, ok].mean() if ok.any() else np.inf
             tiles.append((-share, bright, arr, ext))
         tiles.sort(key=lambda x: (x[0], x[1]))
-        y = top - m * t - (m - 1) * g
+        x = x0 + (m - 1) * (t + g)
         for j, (_, _, arr, ext) in enumerate(tiles):
-            ax = fig.add_axes([(x0 + j * (t + g)) / FIG_W, y / FIG_H, t / FIG_W, t / FIG_H])
+            ax = fig.add_axes([x / FIG_W, (bottom + j * (t + g)) / FIG_H, t / FIG_W, t / FIG_H])
             ax.imshow(fixed_rgb(arr), extent=ext, interpolation='nearest')
             ax.set_xlim(bounds[0], bounds[2])
             ax.set_ylim(bounds[1], bounds[3])
@@ -1070,10 +1071,12 @@ def cloud_seasonality(outdir, montage_year, per_month, chunk_m, min_valid, seed,
             for sp in ax.spines.values():  # frame, so white cloud reads as a tile
                 sp.set_linewidth(0.4)
                 sp.set_edgecolor('0.6')
-        fig.text((x0 - 0.1) / FIG_W, (y + t / 2) / FIG_H, MONTH_LETTERS[m - 1],
-                 ha='right', va='center', fontsize=11, fontweight='bold')
-        fig.text((FIG_W - 0.4) / FIG_W, (y + t / 2) / FIG_H, f'of {len(rows)}',
-                 ha='left', va='center', fontsize=7, color='0.45')
+        fig.text((x + t / 2) / FIG_W, (bottom - 0.08) / FIG_H, f'{base.replace(month=m):%b}',
+                 ha='center', va='top', fontsize=9)
+        fig.text((x + t / 2) / FIG_W, (top + 0.05) / FIG_H, f'{len(rows)}',
+                 ha='center', va='bottom', fontsize=8, color='0.35')
+    fig.text((x0 - 0.08) / FIG_W, (top + 0.05) / FIG_H, 'scenes', ha='right', va='bottom',
+             fontsize=8, color='0.35')
     # panel descriptions live in planet_intro_captions.md, not the image
     name = 'planet_cloud_seasonality'
     for ext in ('png', 'pdf'):

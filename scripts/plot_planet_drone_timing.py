@@ -54,6 +54,8 @@ def load_cv():
     a['decid'] = a['kind'] == 'deciduous'
     a['flower'] = a['kind'] == 'flowering'
     a['planet'] = a['det'].astype(float)
+    # the drone probability of either event, as merged for the PlanetScope labels
+    a['p_event'] = 1 - (1 - a['flowering_probability']) * (1 - a['deciduous_probability'])
     return a
 
 

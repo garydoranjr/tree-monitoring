@@ -14,8 +14,10 @@ Subcommands:
                      least one observation, from the real mavic flight dates and
                      from the dates each crown was clear in Planet, over the
                      mavic record (2024-03-06 .. 2026-01-20).
-                 (c) Anacardium excelsum crowns: the mavic flights on which the
-                     drone classifier called the crown deciduous (P > 0.5).
+                 (c) Like (a) for leaf loss, from the weekly mavic flights: the
+                     share of leafless episodes (consecutive flights on which
+                     the drone classifier calls the crown leafless, P > 0.5)
+                     seen on only one flight.
   missed-event   One Handroanthus guayacan crown (tag 5058) that flowered
                  between two weekly phantom flights (2023-03-28, 2023-04-04):
                  Planet tiles across the week, drone tiles on the flight dates.
@@ -53,6 +55,10 @@ CROWN_SERIES = FLOWER / 'crown_series_20261029/crown_pixel_series.npz'
 MAVIC_SPAN = ('2024-03-06', '2026-01-20')
 C_PLANET = '#4c72b0'
 C_BOTH = '0.15'
+# crown-map names -> the Condit names of the trap record, as in
+# plot_planet_event_observability.py
+SYNONYMS = {'Quararibea stenophylla': 'Quararibea asterolepis',
+            'Platymiscium dimorphandrum': 'Platymiscium pinnatum'}
 C_HIGHLIGHT = '#e3a400'
 
 
@@ -101,7 +107,7 @@ def single_week_share(events_csv, min_events, min_crowns):
     return g[(g.n >= min_events) & (g.crowns >= min_crowns)].sort_values('one', ascending=False)
 
 
-def capture_curves(lengths, n_crowns=400, seed=0):
+def capture_curves(lengths, n_crowns=400, seed=0, min_clear=0.9):
     """P(an event of L days holds >= 1 observation) over the mavic record."""
     t0, t1 = map(pd.Timestamp, MAVIC_SPAN)
     days = pd.date_range(t0, t1)
@@ -115,7 +121,7 @@ def capture_curves(lengths, n_crowns=400, seed=0):
     z = np.load(CROWN_SERIES, allow_pickle=True)
     sdate = pd.to_datetime(pd.DataFrame(json.loads(str(z['scenes']))).date).values
     # a crown counts as observed when nearly all of its pixels are clear
-    ok = (z['obs_n_clear'] >= 0.9 * z['obs_n_px']) & (z['obs_n_px'] >= 8)
+    ok = (z['obs_n_clear'] >= min_clear * z['obs_n_px']) & (z['obs_n_px'] >= 8)
     obs = pd.DataFrame({'crown': z['obs_crown'][ok], 'date': sdate[z['obs_scene'][ok]]})
     obs = obs[(obs.date >= t0) & (obs.date <= t1)].drop_duplicates()
     crowns = np.random.default_rng(seed).choice(obs.crown.unique(), n_crowns, replace=False)
@@ -129,13 +135,26 @@ def capture_curves(lengths, n_crowns=400, seed=0):
                          'both': np.mean(both, 0)})
 
 
-def deciduous_flights(species):
-    """mavic flight dates with P(deciduous) > 0.5, per crown of `species`."""
+def leafless_episodes(threshold=0.5):
+    """Leafless episodes per crown in the weekly mavic record.
+
+    An episode is a run of consecutive classified flights with P(deciduous) >
+    threshold. Runs touching the first or last flight of a crown are dropped,
+    because their length is cut short.
+    """
     import xarray as xr
     with xr.open_dataset(sa.NC4['mavic']) as ds:
-        sp = ds.species.to_series()
-        dp = ds.deciduous_probability.sel(tag=sp[sp == species].index).to_pandas()
-    return dp
+        species = ds.species.to_series()
+        prob = ds.deciduous_probability.transpose('tag', 'date').to_pandas()
+    rows = []
+    for tag, p in prob.iterrows():
+        p = p.dropna()
+        run = (p > threshold).astype(int).diff().fillna(0).ne(0).cumsum()
+        for k, g in p.groupby(run):
+            if g.iloc[0] > threshold and 0 < k < run.iloc[-1]:
+                rows.append(dict(latin=species[tag], tag=tag, start=g.index[0], flights=len(g),
+                                 days=(g.index[-1] - g.index[0]).days, max_p=g.max()))
+    return pd.DataFrame(rows)
 
 
 @cli.command()
@@ -144,20 +163,29 @@ def deciduous_flights(species):
               default=DEFAULT_OUT / 'materials/sp_flower_counts_annual_stats.csv',
               show_default=True, help='individual_trap_analysis.py output for flowers.')
 @click.option('--n-species', default=10, show_default=True)
-def durations(outdir, trap_events, n_species):
-    """Trap flowering durations, capture probability and Anacardium leaf loss."""
-    import matplotlib.dates as mdates
+@click.option('--min-clear', default=0.9, show_default=True,
+              help='Share of crown pixels clear for a crown to count as observed.')
+def durations(outdir, trap_events, n_species, min_clear):
+    """Trap flowering durations, capture probability and leaf-loss durations."""
     share = single_week_share(trap_events, min_events=15, min_crowns=3).head(n_species)
     lengths = np.arange(1, 29)
-    cap = capture_curves(lengths)
+    cap = capture_curves(lengths, min_clear=min_clear)
     cap.to_csv(outdir / 'materials/capture_probability.csv', index=False)
     share.to_csv(outdir / 'materials/trap_single_week_share.csv')
-    dp = deciduous_flights('Anacardium excelsum')
+    ep = leafless_episodes()
+    ep['latin'] = ep.latin.replace(SYNONYMS)
+    ep.to_csv(outdir / 'materials/leafless_episodes.csv', index=False)
+    leaf = ep.groupby('latin').agg(n=('flights', 'size'), crowns=('tag', 'nunique'),
+                                   one=('flights', lambda f: (f == 1).mean()),
+                                   median_flights=('flights', 'median'))
+    # the species with most episodes; ranking by share would favor stray false calls
+    leaf = leaf[leaf.crowns >= 3].nlargest(n_species, 'n').sort_values('one', ascending=False)
+    leaf.to_csv(outdir / 'materials/leafless_single_flight_share.csv')
 
     fig = plt.figure(figsize=(12.5, 4.8))
-    ax_a = fig.add_axes([0.155, 0.13, 0.19, 0.74])
-    ax_b = fig.add_axes([0.42, 0.13, 0.25, 0.74])
-    ax_c = fig.add_axes([0.73, 0.13, 0.255, 0.74])
+    ax_a = fig.add_axes([0.155, 0.13, 0.17, 0.74])
+    ax_b = fig.add_axes([0.39, 0.13, 0.22, 0.74])
+    ax_c = fig.add_axes([0.80, 0.13, 0.17, 0.74])
 
     # (a) trap flowering confined to one weekly census
     y = np.arange(len(share))[::-1]
@@ -188,25 +216,18 @@ def durations(outdir, trap_events, n_species):
     ax_b.grid(alpha=0.3)
     ax_b.spines[['top', 'right']].set_visible(False)
 
-    # (c) Anacardium leaf loss in the weekly mavic record
-    flights = pd.DatetimeIndex(dp.columns)
-    order = dp.max(axis=1).sort_values().index
-    for i, tag in enumerate(order):
-        ax_c.plot(flights, np.full(len(flights), i), '|', color='0.8', ms=5)
-        hit = flights[dp.loc[tag].values > 0.5]
-        ax_c.plot(hit, np.full(len(hit), i), 's', color='#8c510a', ms=4.5)
-    ax_c.set_yticks([])
-    ax_c.set_ylabel(f'{len(order)} $\\it{{Anacardium\\ excelsum}}$ crowns', fontsize=9)
-    ax_c.set_xlim(pd.Timestamp('2024-10-15'), pd.Timestamp('2026-01-31'))
-    ax_c.xaxis.set_major_locator(mdates.MonthLocator(bymonth=(1, 4, 7, 10)))
-    ax_c.xaxis.set_major_formatter(mdates.DateFormatter('%b\n%Y'))
-    ax_c.tick_params(axis='x', labelsize=8)
-    ax_c.set_title('(c) Brief leaf loss, weekly flights', loc='left', fontsize=10.5)
-    ax_c.plot([], [], '|', color='0.6', label='drone flight')
-    ax_c.plot([], [], 's', color='#8c510a', ms=4.5, label='classified leafless')
-    ax_c.set_ylim(-0.8, len(order) + 1.2)
-    ax_c.legend(loc='upper left', fontsize=7.5, frameon=False, ncol=2, borderaxespad=0.1)
-    ax_c.spines[['top', 'right', 'left']].set_visible(False)
+    # (c) leafless episodes seen on a single weekly flight
+    y = np.arange(len(leaf))[::-1]
+    ax_c.barh(y, 100 * leaf.one, color=['#e3a400' if s == 'Handroanthus guayacan' else '#b08a5b'
+                                        for s in leaf.index])
+    ax_c.set_yticks(y, [f'$\\it{{{s.split()[0]}}}$ $\\it{{{s.split()[1]}}}$' for s in leaf.index],
+                    fontsize=9)
+    for yi, r in zip(y, leaf.itertuples()):
+        ax_c.text(100 * r.one + 1, yi, f'{r.n}', va='center', fontsize=7.5, color='0.35')
+    ax_c.set_xlim(0, 100)
+    ax_c.set_xlabel('% of leafless episodes seen\non only one weekly flight', fontsize=9)
+    ax_c.set_title('(c) Leaf loss from drone', loc='left', fontsize=10.5)
+    ax_c.spines[['top', 'right']].set_visible(False)
     save(fig, outdir, 'phenology_event_durations')
 
 

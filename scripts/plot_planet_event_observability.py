@@ -154,15 +154,15 @@ def species_eval(outdir, rebuild, min_crowns, k):
         ok = show[f'{kind}_crowns'] >= min_crowns
         off = 0.17 if kind == 'flowering' else -0.17
         ax.barh(y[ok] + off, show[f'{kind}_det'][ok], height=0.32, color=color,
-                label=f'{label} crowns')
+                label=f'{label} crown-dates')
         for yi, r in zip(y[ok], show[ok].itertuples()):
             ax.text(getattr(r, f'{kind}_det') + 0.01, yi + off,
                     f'{getattr(r, f"{kind}_crowns")}', va='center', fontsize=7, color='0.35')
-    ax.plot(show.false_alarm, y, 'k|', ms=11, mew=2, label='false alarms (no-event crowns)')
+    ax.plot(show.false_alarm, y, 'k|', ms=11, mew=2, label='false alarm rate (no-event crown-dates)')
     ax.set_yticks(y, [po.italic(s) for s in show.latin], fontsize=9)
     ax.set_ylim(-0.6, len(show) - 0.4)
     ax.set_xlim(0, 1.05)
-    ax.set_xlabel('share of clear crown-dates detected', fontsize=10)
+    ax.set_xlabel('recall (share of clear event crown-dates detected)', fontsize=10)
     ax.grid(axis='x', alpha=0.3)
     ax.legend(loc='upper center', bbox_to_anchor=(0.45, -0.07), ncol=3, fontsize=8.5,
               frameon=False, handlelength=1.4, columnspacing=1.0)
@@ -178,12 +178,12 @@ def species_eval(outdir, rebuild, min_crowns, k):
         ok = g['size'].values >= 20
         ax2.plot(mids[ok], g['mean'].values[ok], 'o-', color=color, lw=2, ms=5, label=label)
     g = cr[~cr.event].groupby(pd.cut(cr.area_m2[~cr.event], bins), observed=False).det.mean()
-    ax2.plot(mids, g.values, 's--', color='0.3', lw=1.2, ms=4, label='no event (false alarm)')
+    ax2.plot(mids, g.values, 's--', color='0.3', lw=1.2, ms=4, label='no event (false alarm rate)')
     ax2.set_xscale('log')
     ax2.set_xticks([50, 100, 200, 400, 800], ['50', '100', '200', '400', '800'])
     ax2.minorticks_off()
     ax2.set_xlabel('crown area in the chip (m²)', fontsize=9.5)
-    ax2.set_ylabel('detected', fontsize=9.5)
+    ax2.set_ylabel('share detected', fontsize=9.5)
     ax2.set_ylim(0, 1)
     ax2.grid(alpha=0.3)
     sec = ax2.secondary_xaxis('top', functions=(lambda a: a / 9, lambda p: p * 9))
@@ -207,7 +207,7 @@ def species_eval(outdir, rebuild, min_crowns, k):
             ax3.text(rect.get_x() + rect.get_width() / 2, rect.get_height() + 0.02, f'{n:,}',
                      ha='center', fontsize=7.5, color='0.35')
     ax3.set_xticks(xs, ['dry season (Dec-Apr)', 'wet season (May-Nov)'], fontsize=9)
-    ax3.set_ylabel('detected', fontsize=9.5)
+    ax3.set_ylabel('recall', fontsize=9.5)
     ax3.set_ylim(0, 1)
     ax3.grid(axis='y', alpha=0.3)
     style(ax3)

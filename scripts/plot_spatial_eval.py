@@ -129,14 +129,14 @@ def operating_point(scores, prec, rec, threshold=0.5):
     return (float(prec[n - 1]), float(rec[n - 1])) if n else (float('nan'), 0.0)
 
 
-def crown_table(chips, windows, score, gt, clear, chip_dir=CHIPS, min_px=64):
+def crown_table(chips, windows, score, gt, clear, chip_dir=CHIPS, min_px=64, min_clear=0.9):
     """One row per (test window, crown): event label, scores, size.
 
     chips/windows name each window ('left' or 'right'); score/gt/clear are its
     per-pixel best detection score, ground-truth event mask and OCM-clear mask.
     Crowns are that window's drone-flight outlines from the dated crown maps,
     moved by the scene's AROSICS shift as the labels were; a crown is kept if
-    >= 90% of it lies in the window, >= 90% of that is clear, and >= min_px.
+    >= 90% of it lies in the window, >= min_clear of that is clear, and >= min_px.
     """
     import rasterio
     from rasterio.features import rasterize
@@ -170,10 +170,11 @@ def crown_table(chips, windows, score, gt, clear, chip_dir=CHIPS, min_px=64):
         np.maximum.at(s_max, ids, sc.ravel())
         full = np.concatenate([[0], np.array([g.area for g in geoms]) / abs(t.a * t.e)])
         for i in np.flatnonzero(n_in[1:]) + 1:
-            if n_in[i] < min_px or n_in[i] < 0.9 * full[i] or n_clear[i] < 0.9 * n_in[i]:
+            if n_in[i] < min_px or n_in[i] < 0.9 * full[i] or n_clear[i] < min_clear * n_in[i]:
                 continue
             rows.append(dict(chip=str(chip), window=str(window), date=day,
                              tag=c.tag.iloc[i - 1], px=int(n_in[i]),
+                             clear_frac=n_clear[i] / n_in[i],
                              gt_frac=n_gt[i] / n_in[i], pred_frac=n_pred[i] / n_in[i],
                              score_mean=s_sum[i] / n_in[i], score_max=s_max[i]))
     df = pd.DataFrame(rows)
