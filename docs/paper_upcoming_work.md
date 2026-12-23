@@ -259,6 +259,29 @@ detection also has to match its crown at a mask IoU of 0.5.
 
 ## Figures
 
+### General rule: matching drone and Planet evaluation plots
+
+As much as possible, make the same set of performance plots for the drone and
+the Planet data, in matching styles, so that a reader can easily compare the two
+scales (Gary, 2026-12-22). Crown size is one example. Where things stand:
+
+| Plot | Drone | Planet |
+|---|---|---|
+| Precision-recall and ROC | Fig. 7 and supplement | Fig. 10; curve incomplete, different style |
+| By species | Numbers only; figure to make | Fig. 11, left |
+| By crown size | October version, other size bins; not in the paper | Fig. 11, top right, and supplement |
+| By season | None found | Fig. 11, bottom right, and Fig. 12 |
+| Held-out dates | No designed test yet | Figs. 10-12 |
+| Held-out area | Eastern 20% (Fig. 7, test split) | East of the plot (supplement) |
+
+To make them comparable (Claude's suggestions): use the same unit (crown-dates),
+bins, species order, colors (one for flowering, one for leafless), axis ranges
+and names for measures; state each score cutoff; and draw both from one shared
+plotting module. The two are scored against different truths, hand labels for
+the drone and drone labels for Planet, so say that in the captions.
+
+### Changes to single figures
+
 - **Rotate the monthly image tiles** (Antonio). In the right panel of the
   seasonal cloud cover figure (`planet_cloud_seasonality`, from
   `scripts/plot_study_area_figure.py`), put months along the horizontal axis
