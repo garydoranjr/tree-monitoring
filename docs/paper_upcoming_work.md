@@ -92,6 +92,46 @@ match, not whether individual days do.
   sensors measure incoming solar radiation. Confirm which is right before
   calling the ratio a share of clear-sky radiation.
 
+### Separate flowering from leaf loss (Antonio)
+
+**Status:** not started.
+
+**Now.** The drone imagery has separate flowering and deciduous classifiers.
+Their probabilities are merged as `1 - (1 - p_flower)(1 - p_decid)`, and a crown
+above 0.5 is an event. The Planet Mask R-CNN is trained on that one merged
+class, so it can't say which event it found.
+
+**Planet imagery.** Run experiments that try to tell the two events apart. If
+we don't, a single model for a generic event in the drone imagery may make
+sense too.
+
+**Drone imagery.** Gary's view from the discussion: keep training the two events
+separately. We have separate labels for each, and it lets us evaluate each task
+on its own, even if the two are merged into one event when labels are
+transferred to Planet.
+
+**Merging.** There may be a way to combine the events inside the drone model
+itself, in place of the probabilistic OR.
+
+**Possible experiments** (Claude's suggestions, not from the discussion):
+
+1. **Planet, two classes.** Train the Mask R-CNN with flowering and leafless
+   classes on the same temporal folds as the merged model. Compare detection of
+   any event with the merged model, then measure how often the two are confused.
+   Decide how to treat crowns that are flowering and leafless at once. Flowering
+   is the rarer and harder class, so it may need reweighting.
+2. **Drone, one model with two outputs.** A shared encoder with a flowering and
+   a leafless output, trained on both label sets and skipping whichever label is
+   missing. It keeps the separate evaluation Gary wants.
+3. **Merging inside the model.** Add an "any event" output to (2), or predict
+   four states (neither, flowering, leafless, both) and sum the last three.
+4. **Drone, generic event only**, as the comparison for (2) and (3).
+
+Compare all of them on the same held-out labels, against the present rule. That
+rule treats the two events as independent, which they are not: some species
+flower while leafless. It can also turn two weak scores into an event (0.3 and
+0.3 give 0.51).
+
 ## Questions for the team
 
 - **Do the drones fly when it's raining or cloudy?** (Antonio; for the team that
