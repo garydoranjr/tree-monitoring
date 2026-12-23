@@ -6,13 +6,10 @@ from Gary's discussion with Antonio, noted 2026-12-22.
 
 ## To do: Gary
 
-- [ ] **Download the Lutz Tower solar radiation files** for the sunlight
-  comparison below. They are not in this checkout. The script expects
-  `bci_lutz48m_sre_elect.csv` (east sensor) and `bci_lutz48m_srw_elect.csv`
-  (west sensor) in `data/radiation/`, 15-minute records. Also get
-  `Methods_Electronic_Solar_Radiation_BCI.pdf`, and the newest data available:
-  the earlier files ended in March 2024, and the Planet scenes run to August
-  2026. Note the source and its citation for the paper.
+- [x] **Lutz tower solar radiation files:** downloaded 2026-12-23 to
+  `stri/lutz` on Earth03/flower (Paton 2019, version 24, CC BY 4.0,
+  doi:10.25573/data.10042406.v24). The record still ends on 2024-03-19; ask STRI
+  whether later data can be shared.
 
 ## Two papers
 
@@ -71,11 +68,13 @@ methods paper.
 To sync, build the paper, save the Google Doc with the connector's `read_doc`,
 and run `scripts/paper_to_gdoc.py compare`, which lists every paragraph that
 differs. To tell which side changed, compare the tab with the paper commit it
-was last synced to. Change only the paragraphs that differ, so that comments in
-the Google Doc stay attached. Figures, Table 1 and the reference list are only in
-Overleaf, and italics are not carried over.
+was last synced to. `update` then writes the requests that
+bring the tab up to date. It changes only the words that differ, so comments
+stay attached, and it places the figures as PNG images (its docstring says how to
+get image URLs). Table 1 and the reference list are only in Overleaf, and italics
+are not carried over.
 
-Last synced: 2026-12-22, `phenology-from-space` commit `81d666e`.
+Last synced: 2026-12-23, `phenology-from-space` commit `7a93870`.
 
 ## Plan for the next few months
 
@@ -134,10 +133,9 @@ The portal's label queues are described in
 - **For step 6 with held-out dates:** label each Planet test date with a drone
   model that was not trained on that date.
 
-**Can start now**, without waiting for the new labels: download the sunlight
-files, ask the drone team about weather, rotate the monthly image tiles, build
-the shared plotting code, and redo the sunlight comparison once the files are
-here.
+**Still open and not waiting for labels:** ask the drone team about weather, a
+random option in `make_temporal_folds.py`, and one shared plotting module for the
+drone and Planet evaluation figures.
 
 ## Experiments
 
@@ -227,7 +225,19 @@ shows observability and detectability, and how they relate, in one plot.
 
 ### Clear fraction against measured sunlight (Antonio)
 
-**Status:** an older version exists; needs updating and adding to the paper.
+**Status:** done 2026-12-23 with `scripts/plot_sunlight_comparison.py`
+(`sunlight_comparison`), and in the paper draft. It uses the OmniCloudMask clear
+fraction and total sunlight as a share of the top-of-atmosphere value, so it
+avoids the diffuse-only clear-sky value of `illumination.py`.
+
+- Average year, two-week means: r = 0.75.
+- Same 15 minutes, 1,232 scenes: r = 0.44 (95% interval 0.40-0.48), unchanged
+  after removing monthly means.
+- Median sunlight is 0.74 of the top-of-atmosphere value when at least 90% of
+  the plot is clear, and 0.56 when at most 10% is.
+
+Still open: later sensor data, and the option of drawing the series behind
+Fig. 4. The notes below are the original plan.
 
 **Question.** Is cloud the main reason the canopy can't be seen? If so, the
 clear fraction over the 50 ha plot should follow the sunlight measured on the
@@ -352,8 +362,9 @@ differ only in seed came out "significantly" different
 that the dot in Fig. 10 sat at the end of the curve.
 
 - **The dot was a bug.** `plot_temporal_eval.py` and `plot_spatial_eval.py` drew
-  it at the last point of the curve (score 0.05), not at 0.5. Fixed in both
-  scripts; the figures still have to be redrawn (inputs are on Earth03).
+  it at the last point of the curve (score 0.05), not at 0.5. Fixed, and the
+  figures redrawn 2026-12-23. At 0.5, detection precision and recall are 0.50 and
+  0.41 on held-out dates, and 0.32 and 0.26 on the held-out east.
 - **The crown-level results also use 0.05.** `pred_frac` in `crown_table` counts
   every returned detection, though the script and the paper said 0.5. The text
   is corrected. The reported numbers are right for 0.05.
@@ -385,7 +396,18 @@ that the dot in Fig. 10 sat at the end of the curve.
 
 ### Full precision-recall sweep for the Planet detector (Antonio)
 
-**Status:** not started. Do it when the experiments are rerun.
+**Status:** done 2026-12-23 on the existing fold models, with
+`scripts/planet_pr_sweep.py`, and in the paper's supplement. Rerun it after
+retraining.
+
+- **All detections kept** (option 1): recall ends at 0.54 with precision 0.06, so
+  46% of event crowns are never outlined at an IoU of 0.5.
+- **Every mapped crown scored** (option 2, from its bounding box): the curve runs
+  to a recall of 1, with average precision 0.58 and AUROC 0.89. At a score of 0.5,
+  precision is 0.76 and recall 0.42.
+- `temporal_eval_crowns.csv` repeats a crown within a window in 3,112 of 146,850
+  rows (more than one outline with the same tag). The sweep keeps one of each;
+  overall averages barely change.
 
 **Problem.** The Planet precision-recall curve (Fig. 10 as of 2026-12-22,
 `temporal_eval`) stops at a recall of 0.48, so it can't be compared with the
@@ -413,13 +435,16 @@ detection also has to match its crown at a mask IoU of 0.5.
 
 - **Do the drones fly when it's raining or cloudy?** (Antonio; for the team that
   flies the drones.) Or does weather affect when they can observe? Nothing in
-  our docs records this. **Status:** not asked yet.
+  our docs records this. **Status:** not asked yet; checked in the data 2026-12-23
+  (below).
   - Why it matters (Claude's note): if weather delays or cancels flights, the
     drone record has its own seasonal gaps, which affects the comparison of
     drone and Planet chances of observing an event, and any flowering durations
     taken from the drone record.
-  - A check we can do ourselves: compare the gaps between flights in the wet
-    and dry seasons, and the measured sunlight on flight days with other days.
+  - The data show no sign that weather limits flights at the weekly scale. Since
+    2023 the median gap is 7 days in both seasons. On 86 flight days, sunlight
+    did not differ from other days within 15 days (difference 0.003, 95% interval
+    -0.024 to 0.033, as a share of top-of-atmosphere sunlight).
 
 ## Figures
 
@@ -431,9 +456,9 @@ scales (Gary, 2026-12-22). Crown size is one example. Where things stand:
 
 | Plot | Drone | Planet |
 |---|---|---|
-| Precision-recall and ROC | Fig. 7 and supplement | Fig. 10; curve incomplete, different style |
-| By species | Numbers only; figure to make | Fig. 11, left |
-| By crown size | October version, other size bins; not in the paper | Fig. 11, top right, and supplement |
+| Precision-recall and ROC | Fig. 7 and supplement | Fig. 11; full curve in the drone style in the supplement |
+| By species | Supplement (June 2026 labels) | Fig. 11, left |
+| By crown size | Supplement, same bins as Planet | Fig. 11, top right, and supplement |
 | By season | None found | Fig. 11, bottom right, and Fig. 12 |
 | Held-out dates | No designed test yet | Figs. 10-12 |
 | Held-out area | Eastern 20% (Fig. 7, test split) | East of the plot (supplement) |
@@ -445,6 +470,18 @@ plotting module. The two are scored against different truths, hand labels for
 the drone and drone labels for Planet, so say that in the captions.
 
 ### Changes to single figures
+
+**Done 2026-12-23** (outputs in `figs/20261223_paper` on Earth03, and in the paper
+draft): rotated monthly tiles; share of leafless episodes seen on one weekly
+flight, by species (Fig. durations c); drone performance by species and crown size
+(`plot_drone_eval_by_species.py`, with per-species precision-recall curves); and
+the species correlation table and examples on held-out dates
+(`plot_species_correlation_table.py`). Remake them after retraining. The notes
+below are the original plans.
+
+**Requiring 100% clear crowns** in place of 90% changes nothing that matters:
+chances of a clear view fall by at most 0.005 in Table 1, and detection rates by
+less than 0.1 percentage points. The main figures stay at 90%.
 
 - **Rotate the monthly image tiles** (Antonio). In the right panel of the
   seasonal cloud cover figure (`planet_cloud_seasonality`, from
