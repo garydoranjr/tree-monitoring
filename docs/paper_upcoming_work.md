@@ -267,3 +267,30 @@ detection also has to match its crown at a mask IoU of 0.5.
   - Suggested form: precision and recall per species with intervals and the
     number of positives, matching the Planet species figure
     (`planet_species_detection`) so the two can be read side by side.
+- **Correlations between the drone and Planet time series** (Antonio). Antonio
+  liked the plots of timing differences (`planet_drone_peaks`), so keep those,
+  and add the correlations:
+  - **Main figure:** the table of correlations by species, as in the interactive
+    page `phenology_corr_interactive.html` (`individual_phenology.py scales-html`),
+    where clicking a cell shows the plots behind it.
+  - **Example figure:** the plots from the page's right-hand side (scatter plot
+    and time series) for a few cells.
+
+  Claude's notes:
+  - **Static versions exist** from `scripts/individual_phenology.py`:
+    `phenology_corr_species_pearson` (the table, from `scales`), and
+    `species_corr_scatter` and `species_corr_examples` (from `examples`). The
+    latest set is in `figs/20261215b_updates` on Earth03 (5-day pairing).
+  - **They are not held out.** They use a detector trained on chips from the
+    whole period, while the correlations in Fig. 14 are held out. Remake the
+    table from the held-out dates (62), or label it clearly. With few dates,
+    the season-only columns may have too little data.
+  - **Leave out the "All crowns" row.** Gary asked for species or individual
+    level only.
+  - **Fewer columns for print.** The page has nine; flowering, leaf loss and
+    either event over all flights may be enough, with the rest in the supplement.
+  - **Pick examples that show the range:** strong leaf loss (*Dipteryx
+    oleifera*), the one good flowering case (*Jacaranda copaia*), and a failure
+    (*Handroanthus guayacan* flowering).
+  - Fig. 14 already shows four species' series and the spread of correlations,
+    so decide which of its panels these would replace.
