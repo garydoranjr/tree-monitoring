@@ -298,9 +298,11 @@ detection also has to match its crown at a mask IoU of 0.5.
   - **Few species qualify** at the report's minimum of 10 positives: 2 for
     flowering and 7 for leaflessness in the held-out June report. The current
     run should have more.
-  - **Check *Cavanillesia platanifolia* flowering.** The June report that
-    includes training crown-dates has none of its 27 flowering crown-dates
-    detected.
+  - **Check *Cavanillesia platanifolia* and *Tachigali panamensis* flowering.**
+    In the October held-out run (commit `659b786`) neither had any call above
+    0.5, though crowns were still ranked fairly well (AUROC 0.87 and 0.76). The
+    June report that includes training crown-dates also has none of the 27
+    *Cavanillesia* flowering crown-dates detected.
   - Suggested form: precision and recall per species with intervals and the
     number of positives, matching the Planet species figure
     (`planet_species_detection`) so the two can be read side by side.
@@ -339,3 +341,29 @@ detection also has to match its crown at a mask IoU of 0.5.
   recall (0.64 over both events) is not the 0.48 of Fig. 10, which is per
   detected outline and needs a mask IoU of 0.5 with the crown. Consider moving
   all 33 qualifying species to a supplementary figure.
+- **Drone classification performance by crown size** (Antonio). Make the drone
+  version of the top right panel of Fig. 11.
+
+  **The analysis exists** (2026-10-13, commit `659b786`):
+  `compare_classifications_to_gt.py --size-bins` writes metrics by crown size
+  and a figure, `gt_vs_ml_by_size`, in
+  `figs/20261013_updates/vicente_phantom_eval/heldout` on Earth03. Phantom
+  flights, held-out labels:
+
+  | Crown area | < 60 m² | 60-110 | 110-200 | >= 200 |
+  |---|---|---|---|---|
+  | Leafless, average precision | 0.43 | 0.51 | 0.68 | 0.83 |
+  | Flowering, average precision | 0.20 | 0.28 | 0.32 | 0.34 |
+
+  AUROC was 0.94-0.98 for leaflessness and about 0.9 for flowering in every bin.
+  The smallest bin has only 15 flowering positives.
+
+  **To do** (Claude's suggestions):
+  - Plot recall, precision and false alarms with the same bins as the Planet
+    panel (36, 50, 100, 200, 400, 800, 1600 m²), so the two can sit side by side.
+  - Rerun after the crown outlines are corrected. A shift of 1-5 m misses much
+    more of a small crown than of a large one, so part of the size effect may
+    come from the outlines, not the classifier.
+  - Report the share of positives per bin: average precision depends on it, and
+    AUROC does not, which may explain why only one of them changes.
+  - Add the Mavic flights.
