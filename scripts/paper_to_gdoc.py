@@ -146,8 +146,9 @@ class Converter:
         self.add('title', self.clean(arg(s, s.index(r'\title{'))[0]))
         authors = [(k, self.clean(re.sub(r'\\(corref|fnref)\{[^}]*\}', '', a))) for k, a in
                    re.findall(r'\\author\[([^\]]*)\]\{((?:[^{}]|\{[^{}]*\})*)\}', s)]
-        # the note on the order is only in the Google Doc, while the order is undecided
-        self.add('body', 'Alphabetically: ' + ', '.join(a for _, a in authors))
+        # the note on the order is only in the Google Doc
+        names = [a for _, a in authors]
+        self.add('body', f"{', '.join(names[:2])}, then alphabetically: {', '.join(names[2:])}")
         orgs = dict(re.findall(r'\\affiliation\[(\w+)\]\{organization=\{([^}]*)\}', s))
         self.add('body', 'Affiliations: ' + '; '.join(
             f"{self.clean(orgs[k])} ({', '.join(a for j, a in authors if j == k)})"
