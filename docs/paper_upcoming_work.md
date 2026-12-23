@@ -26,21 +26,25 @@ oleifera*, then measure how long each flowering event lasts in each individual
 of a species. Use the spread of durations across individuals as the basis for
 likely event durations.
 
+**Depends on** the updated crown outlines, which Gary is working on with
+Vicente (in progress as of 2026-12-22). The current ones are off by 0.7-4.6 m
+on 90 of 106 Phantom flights and by about 1.5 m on Mavic flights
+([data_sources.md](data_sources.md)).
+
+**Time resolution is not a drawback.** Weekly flights have about the same
+resolution as the weekly trap censuses, so switching sources changes little
+there. This holds for the weekly flights (roughly 2023 on); earlier flights
+were roughly monthly.
+
 **Things to settle** (Claude's suggestions, not from the discussion):
 
-- **Flight gaps bound the durations.** Flights were roughly monthly until 2023
-  and roughly weekly after. For each event, record a shortest duration (first
-  to last flowering flight) and a longest one (last flight before to first
-  flight after). Events that fall between two flights are missed, so short
-  events will be under-represented. Start with the weekly flights.
+- **Count durations the same way as the traps**, so the two compare directly,
+  and start with the weekly flights. A flight sees only that day, while a trap
+  collects all week, so displays that fall between flights are missed.
 - **Classifier errors change the durations.** A missed flight splits an event
   in two, and a false alarm creates or lengthens one. Flowering average
   precision was 0.30 on crown-dates at their natural frequency, so check the
   events by eye or against labels before using them.
-- **Outline offsets.** Crown outlines are off by 0.7-4.6 m on 90 of 106 Phantom
-  flights and by about 1.5 m on Mavic flights
-  ([data_sources.md](data_sources.md)). Fix these first, or limit the test to
-  large crowns.
 - **Compare with the traps** for the same species and years, to see how much
   longer the trap durations are.
 - **Then rerun** the observability probabilities with the new durations, and
@@ -53,3 +57,5 @@ likely event durations.
   seasonal cloud cover figure (`planet_cloud_seasonality`, from
   `scripts/plot_study_area_figure.py`), put months along the horizontal axis
   and stack each month's tiles vertically, so it reads as an upright histogram.
+  Clearest tiles go at the bottom and scene counts at the top of each column
+  (confirmed by Gary).
