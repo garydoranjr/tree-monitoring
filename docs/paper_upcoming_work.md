@@ -509,6 +509,22 @@ the drone and drone labels for Planet, so say that in the captions.
 
 ### Changes to single figures
 
+**Fig. 4 wording (`ocm_observability_dipteryx`): on hold, 2026-12-23.** The
+methods, the Fig. 4 caption and the *Jacaranda copaia* supplement caption say
+that windows start on the day of year shown. The code centers them on it. Hold
+off fixing this, because the method may change (Gary). If the current method
+stays:
+
+- Change "starting on" to "centered on" in those three places.
+- State the uncertainty. Crowns share the same clouds, so the 28 crowns x 6 years
+  are worth about 6 independent years: a standard error of about 0.13 for 7-day
+  windows, 0.07 for 14 days and 0.03 for 28 days.
+- In `individual_trap_analysis.py`, move flowering events that last an odd number
+  of weeks about 3 days earlier, since traps collect flowers from the week before
+  each census. This changes species means by at most 0.06.
+
+The calculation itself was recomputed independently and matches.
+
 **Done 2026-12-23** (outputs in `figs/20261223_paper` on Earth03, and in the paper
 draft): rotated monthly tiles; share of leafless episodes seen on one weekly
 flight, by species (Fig. durations c); drone performance by species and crown size
