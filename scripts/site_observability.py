@@ -20,7 +20,7 @@ Joins the three parts of the observability model (docs/observability_model.md):
 
 Subcommands: calibrate (fit at BCI, tested on years left out), validate (against the crown views
 at BCI), sites (against Planet cloud masks at every site),
-cross-validate (fit on all sites but one), frozen (against predictions saved in advance), plot, predict (one event), and curves (every site, every day of year).
+cross-validate (fit on all sites but one), ablate (leave out a weather term), frozen (against predictions saved in advance), plot, predict (one event), and curves (every site, every day of year).
 
     python scripts/site_observability.py calibrate
     python scripts/site_observability.py predict ducke --center 2025-08-15 --days 14 --n 3
@@ -558,6 +558,67 @@ def cross_validate():
         click.echo(f'\nmean over {name} ({u.site.nunique()})\n' + u.groupby(
             ['source', 'model'], sort=False)[
                 ['bias', 'abs_bias', 'month_rmse', 'month_r', 'error_14d']].mean().round(3).to_string())
+
+
+TERMS = {'clearness + cloud': [True, True, True], 'clearness only': [True, True, False],
+         'cloud only': [True, False, True]}
+
+
+def ablate_job(job):
+    """Error at one held-out site with each term of the model left out of the fit."""
+    source, target = job
+    got = pd.read_csv(ROOT / 'validation/clear_fraction.csv')
+    data, months = {}, {}
+    for site in measured_sites(pd.read_csv(ROOT / 'validation/selection.csv'), got):
+        d = got[got.site == site].merge(catalog(site)[['scene', 'local']])
+        data[site] = Climate(site, source), doy_index(d.local), d.block.values
+        months[site] = d.local.dt.month.values
+    others, (climate, i, y) = [v for k, v in data.items() if k != target], data[target]
+    rows = []
+    for name, free in TERMS.items():
+        start = np.array([0., 4., -2.]) * free
+        b = fit_sites(others, start, free)
+        g = pd.DataFrame({'p': climate(b)[i], 'y': y}).groupby(months[target]).mean()
+        rows.append({'source': source, 'site': target, 'terms': name, 'intercept': b[0], 'kt': b[1],
+                     'cloud': b[2], 'abs_bias': abs(climate(b)[i].mean() - y.mean()),
+                     'month_rmse': np.sqrt(((g.p - g.y) ** 2).mean()), 'month_r': g.p.corr(g.y)})
+    return rows
+
+
+@cli.command()
+def ablate():
+    """Does the model need both weather terms? Leave each out and predict held-out data.
+
+    Two tests: sites left out of a fit to the others' historical averages, and years left out of the
+    scene-by-scene fit at BCI.
+    """
+    ready = measured_sites(pd.read_csv(ROOT / 'validation/selection.csv'),
+                           pd.read_csv(ROOT / 'validation/clear_fraction.csv'))
+    jobs = [(source, site) for source in ('nsrdb', 'ceres') for site in ready]
+    with ProcessPoolExecutor(5) as pool:
+        d = pd.DataFrame([r for rows in pool.map(ablate_job, jobs) for r in rows])
+    d.to_csv(ROOT / 'validation/ablation.csv', index=False)
+    click.echo(f'{len(ready)} sites, each left out in turn')
+    click.echo(d.groupby(['source', 'terms'], sort=False)[
+        ['abs_bias', 'month_rmse', 'month_r', 'kt', 'cloud']].mean().round(3).to_string())
+    click.echo('\nmonthly error by site\n' + d.pivot(
+        index='site', columns=['source', 'terms'], values='month_rmse').round(3).to_string())
+    scenes, rows = bci_scenes(), []
+    for source in ('nsrdb', 'ceres'):
+        w = weather('bci', source)
+        x = match(scenes.time, w, source)
+        ok = x.notna().all(axis=1).values
+        d, x = scenes[ok], design(x[ok])
+        year, y = d.local.dt.year.values, d.seen.values
+        for name, use in TERMS.items():
+            z, p = x[:, use], np.zeros(len(d))
+            for t in np.unique(year):
+                p[year == t] = logistic(z[year == t] @ fit(z[year != t], y[year != t]))
+            q = np.clip(p, 1e-6, 1 - 1e-6)
+            rows.append({'source': source, 'terms': name, 'corr_kt_cloud': np.corrcoef(x[:, 1], x[:, 2])[0, 1],
+                         'log_loss': -np.mean(y * np.log(q) + (1 - y) * np.log(1 - q)),
+                         **{k: v for k, v in scores(d, p).items() if k in ('scene_r', 'month_rmse')}})
+    click.echo('\nBCI scenes, each year left out\n' + pd.DataFrame(rows).round(3).to_string(index=False))
 
 
 @cli.command()
