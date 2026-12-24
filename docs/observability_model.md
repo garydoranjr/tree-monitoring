@@ -85,7 +85,9 @@ stay.
 
 To keep the images (113.6 GB, 1,977 files), `fetch_site_planet.py images --dest DIR` downloads them
 from the same orders and makes no masks. It needs only `selection.csv` and `orders.json` from
-`validation/`, so it can run on another machine, and it can be stopped and repeated too.
+`validation/` (copies in `config/observability_site_orders/`), so it can run on another machine,
+and it can be stopped and repeated too. For gattaca2, see
+[handoff_site_images_gattaca2.md](handoff_site_images_gattaca2.md).
 
 ## Limits
 
