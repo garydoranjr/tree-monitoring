@@ -168,6 +168,16 @@ Cruz the ratio is 1.02-1.10. `pass_chance` averages July
 2023 to November 2026, so `predict` and `curves` overstate current viewing chances at those three
 sites; the tests above use the same period for passes and views and are not affected in this way.
 
+The drop is regional. Catalog counts at 39 land points (all PSScene items touching each point; ratio
+of July 2025-June 2026 to the year before) are 0.90-1.21 at all 11 points in the Americas, 1.01-1.25
+in Europe, Turkey, the Middle East and eastern China, and 0.89-1.00 in Thailand, Vietnam and Sumatra,
+but 0.42-0.79 at all 11 in Africa, 0.59 in central Borneo, 0.58 in Papua New Guinea, 0.71 in India and
+0.50 in Kazakhstan. The same satellites are involved: 98-100% of those that imaged Dja, Lope or Danum
+that year also imaged BCI, Ducke or Vera Cruz. Orbits and cloud cannot produce such a pattern, so it
+is probably a choice of where to image. Planet's support page on solar activity says that orbital
+drift can reduce the power for imaging, but we found no Planet statement on regional changes. For a
+tropics-wide map, pass rates must therefore be taken place by place and for a stated period.
+
 **More years.** The catalog keeps cloudy scenes only from about July 2023. Scenes from 2020 to mid-2023
 lack many cloudy ones and would bias the fit toward clear sky.
 
