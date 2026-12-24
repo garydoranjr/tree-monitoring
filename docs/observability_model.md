@@ -102,7 +102,8 @@ it is measured exactly as the other sites are.
     python scripts/fetch_site_planet.py pause
 
 It can be stopped at any point and started again. Images are deleted once masked; only the masks
-stay.
+stay. Images wait for their mask on the internal disk (`~/.cache/observability_site_images`, about 2 GB),
+because passing them through the external hard drive took most of the time.
 
 To keep the images (about 515 GB), `fetch_site_planet.py images --dest DIR` downloads them
 from the same orders and makes no masks. It needs only `selection.csv` and `orders.json` from
