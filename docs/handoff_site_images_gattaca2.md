@@ -1,8 +1,8 @@
 # Handoff: download the Planet images of six forest sites to gattaca2
 
 Status as of 2026-12-24: the list has grown to three water years (2023-10-01 to 2026-09-30) and now
-includes BCI. The first 22 orders (1,977 images) are ready; the 18 new ones (1,386 images) were
-placed on 2026-12-24 and Planet was still preparing them. The command was tested on the Mac
+includes BCI. All 40 orders (3,363 images) are ready to download, and the Mac has masked every
+image. The command was tested on the Mac
 (interrupt, resume, double start). Whether it has run on gattaca2 is not recorded here yet.
 
 **If you already downloaded the first 1,977 images,** pull and run the same command again: it skips

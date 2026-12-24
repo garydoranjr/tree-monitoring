@@ -19,7 +19,7 @@ Joins the three parts of the observability model (docs/observability_model.md):
                 would give, only to show what assuming independent days costs.
 
 Subcommands: calibrate (fit at BCI, tested on years left out), validate (against the crown views
-at BCI), sites (against Planet cloud masks at the other sites),
+at BCI), sites (against Planet cloud masks at every site),
 cross-validate (fit on all sites but one), plot, predict (one event), and curves (every site, every day of year).
 
     python scripts/site_observability.py calibrate
@@ -42,6 +42,7 @@ SITES_YML = REPO / 'config/observability_sites.yml'
 ROOT = Path('/Volumes/Earth03/flower/observability_model')
 CROWN_SERIES = Path('/Volumes/Earth03/flower/crown_series_20261029/crown_pixel_series.npz')
 COMPLETE_FROM = '2023-07-01'  # the catalog keeps cloudy scenes from about here
+TEST_START, TEST_END = '2023-10-01', '2026-10-01'  # Planet test scenes: water years 2024-2026
 MIN_CLEAR = 0.9               # share of crown pixels clear for a crown to count as seen
 MIN_GAP = pd.Timedelta(hours=1)
 RHO = 0.36                    # likeness of two passes on one day, from 40 dates at BCI
@@ -343,17 +344,17 @@ def grid_views(d, days):
 
 @cli.command()
 def sites():
-    """Compare the model with Planet cloud masks at the sites it was not fitted to.
+    """Compare the model with Planet cloud masks at every site, BCI included.
 
     Uses site_clear_fraction.py's table for every site whose scenes are all masked and measured.
-    The model is as fitted at BCI. Tables: scene (weather of the same moment against the clear share
+    The model is as fitted on BCI crowns, so only the other sites test it. Tables: scene (weather of the same moment against the clear share
     of each scene), season (historical average against the clear share by month) and events (chance
     of n views, with the passes of the scenes that were ordered).
     """
     sel = pd.read_csv(ROOT / 'validation/selection.csv')
     got = pd.read_csv(ROOT / 'validation/clear_fraction.csv')
     coef = json.loads((ROOT / 'calibration.json').read_text())
-    days = pd.date_range('2024-01-01', '2025-12-31')
+    days = pd.date_range(TEST_START, TEST_END, inclusive='left')
     month = days.month.values
     rows = {'scene': [], 'season': [], 'events': [], 'months': []}
     rms = lambda a: float(np.sqrt(np.mean(np.square(a))))  # noqa: E731
@@ -372,7 +373,7 @@ def sites():
                 g['mean'], weights=g['size'])) ** 2).sum()) / g['size'].sum())
         views = grid_views(d, days)
         cum = np.concatenate([np.zeros((len(views), 1), int), np.cumsum(views, 1)], 1)
-        chance = pass_chance(site, '2024-01-01', '2026-01-01', d.sort_values('time'))
+        chance = pass_chance(site, TEST_START, TEST_END, d.sort_values('time'))
         for source in ('nsrdb', 'ceres'):
             b = np.array([coef[source]['coef'][k] for k in ('intercept', 'kt', 'cloud')])
             w = weather(site, source)
@@ -393,10 +394,10 @@ def sites():
                  'model': clear[doy_index(d.local)].mean(), 'month_r': y.corr(p),
                  'month_rmse': rms(y - p), 'sampling_error': rms(se),
                  'flat_rmse': rms(y - d.block.mean())}
-            if source == 'ceres':  # how unusual were these two years?
+            if source == 'ceres':  # how unusual were these years?
                 day = clear_by_date(site, source)
-                two = day[day.index.isin(days)]
-                r['years_vs_usual'] = two.mean() - clear[doy_index(two.index)].mean()
+                test = day[day.index.isin(days)]
+                r['years_vs_usual'] = test.mean() - clear[doy_index(test.index)].mean()
             rows['season'].append(r)
             rows['months'].append(pd.DataFrame({
                 'site': site, 'source': source, 'month': y.index, 'n': seen.size().values,
@@ -479,17 +480,14 @@ def leave_one_out(source):
     got = pd.read_csv(ROOT / 'validation/clear_fraction.csv')
     sel = pd.read_csv(ROOT / 'validation/selection.csv')
     data, month, scenes = {}, {}, {}
-    for site in ['bci', *sel.site.unique()]:
-        if site == 'bci':
-            d = bci_scenes().rename(columns={'seen': 'block'})
-        else:
-            d = got[got.site == site].merge(catalog(site)[['scene', 'time', 'local']])
-            if len(d) < (sel.site == site).sum():
-                click.echo(f'{site}: not all scenes measured, left out')
-                continue
+    for site in sel.site.unique():
+        d = got[got.site == site].merge(catalog(site)[['scene', 'time', 'local']])
+        if len(d) < (sel.site == site).sum():
+            click.echo(f'{site}: not all scenes measured, left out')
+            continue
         data[site] = Climate(site, source), doy_index(d.local), d.block.values
         month[site], scenes[site] = d.local.dt.month.values, d
-    days = pd.date_range('2024-01-01', '2025-12-31')
+    days = pd.date_range(TEST_START, TEST_END, inclusive='left')
     rows = []
     for site, (climate, i, y) in data.items():
         others = [v for k, v in data.items() if k != site]
@@ -508,14 +506,13 @@ def leave_one_out(source):
                  'predicted': clear[i].mean(), 'bias': clear[i].mean() - y.mean(),
                  'month_rmse': np.sqrt(((p - g) ** 2).mean()),
                  'month_r': np.nan if name == 'constant' else p.corr(g)}
-            if site != 'bci':
-                v = grid_views(scenes[site], days)
-                cum = np.concatenate([np.zeros((len(v), 1), int), np.cumsum(v, 1)], 1)
-                c = np.arange(7, len(days) - 6)
-                q = om.daily_views(pass_chance(site, '2024-01-01', '2026-01-01',
-                                               scenes[site].sort_values('time')), clear, RHO)
-                r['seen_14d'] = (cum[:, c + 7] - cum[:, c - 7] >= 1).mean()
-                r['predicted_14d'] = om.at_least(q, 14, 1)[doy_index(days[c])].mean()
+            v = grid_views(scenes[site], days)
+            cum = np.concatenate([np.zeros((len(v), 1), int), np.cumsum(v, 1)], 1)
+            c = np.arange(7, len(days) - 6)
+            q = om.daily_views(pass_chance(site, TEST_START, TEST_END,
+                                           scenes[site].sort_values('time')), clear, RHO)
+            r['seen_14d'] = (cum[:, c + 7] - cum[:, c - 7] >= 1).mean()
+            r['predicted_14d'] = om.at_least(q, 14, 1)[doy_index(days[c])].mean()
             if name != 'constant':
                 r |= dict(zip(('intercept', 'kt', 'cloud'), b))
             rows.append(r)
@@ -526,7 +523,7 @@ def leave_one_out(source):
 def cross_validate():
     """Does fitting on several sites help? Predict each site from a model that has not seen it.
 
-    `BCI only` is the model in use. `BCI + shift` keeps its response to weather and fits the
+    `BCI only` is the model in use, fitted on BCI crowns, so it is not tested at BCI. `BCI + shift` keeps its response to weather and fits the
     intercept on the other sites. `all other sites` fits everything on them. `constant` is their mean
     clear share, with no weather at all. Fits use historical averages, as predictions do, because
     NSRDB ends before the test images at three sites.
@@ -565,7 +562,7 @@ def plot(out):
             ax.plot(c.doy, c.clear, color=color, lw=2, label=label)
         m = t[(t.site == site) & (t.source == 'nsrdb')]
         ax.errorbar([mid[i - 1] for i in m.month], m.actual, m.se, fmt='o', color='#0b0b0b', ms=5,
-                    lw=1, label='Planet cloud masks, 2024-2025')
+                    lw=1, label='Planet cloud masks, Oct 2023 - Sep 2026')
         ax.set_title(f'{names[site]} (n = {m.n.sum()})', fontsize=10, loc='left')
         ax.grid(axis='y', color='#e1e0d9', lw=0.6)
         ax.set_axisbelow(True)
