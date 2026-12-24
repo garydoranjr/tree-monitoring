@@ -41,6 +41,11 @@ station, whose box is 75% ocean, and Ngel Nyaki and Yangambi were moved 4 km tow
 results below are for the first six sites;** the images of the other ten (5,656 scenes) are being
 masked.
 
+Predictions for the ten were saved before any of their images arrived, in
+`config/observability_site_orders/predictions_2026-12-24.csv` (chance that a pass is clear by day of
+year, from NSRDB and CERES, with the BCI fit and with a fit to historical averages at all six measured
+sites). They range from 0.12 at Luki to 0.67 at Kirindy (NSRDB, six-site fit).
+
 ## Model
 
 1. **Chance of a clear view in one pass.** Logistic regression on the box's clearness index
