@@ -37,6 +37,7 @@ import os
 import queue
 import shutil
 import signal
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -323,8 +324,14 @@ def process(outdir, limit):
                 queued.discard(key)
                 continue
             try:
-                new = outdir / 'ocm' / f'new_{site}' / out.name  # so that a crash leaves no half mask
-                mask_one(path, new)
+                # masking writes many small pieces, which is slow on an external drive that is also
+                # taking downloads: work on the internal disk and copy the finished mask over
+                with tempfile.TemporaryDirectory(prefix='site_planet_') as tmp:
+                    local = Path(shutil.copy(path, tmp))
+                    made = Path(tmp) / 'ocm' / out.name
+                    mask_one(local, made)
+                    new = out.with_name(out.name + '.new')  # a crash leaves no half mask in place
+                    shutil.copyfile(made, new)
                 if not is_done(new):
                     raise OSError('mask not readable')
                 os.replace(new, out)
