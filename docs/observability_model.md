@@ -156,6 +156,30 @@ cloudy ones and would bias the fit toward clear sky.
 
 `calibration.json` and `predict` still use the BCI fit.
 
+## Coverage for wall-to-wall maps
+
+`scripts/nsrdb_coverage.py` (`fetch` in the base env, `plot` in `flower`) reads the pixel coordinates
+of every NSRDB product. NSRDB covers all land between 30S and 30N, so CERES is not needed there. From
+75S to 75N only Antarctica and a wedge of central Siberia (about 80-103E, 52-60N) need CERES, 4% of
+the land. At 60 sampled places in each product, all late-morning cloud values were usable.
+
+| Finest source | Pixel | Step | Years | Land, 30S-30N | Land, 75S-75N |
+|---|---|---|---|---|---|
+| GOES | 2 km | 10 min | 2018-2025 | 27.3% | 25.1% |
+| Himawari-8 | 2 km | 10 min | 2016-2020 | 23.6% | 22.0% |
+| Meteosat | 4 km | 15 min | 2005-2022 | 47.3% | 31.4% |
+| Meteosat Indian Ocean | 4 km | 15 min | 2017-2019 | 1.8% | 6.0% |
+| Polar orbiters | 2 km | 60 min | 2002-2025 | 0 | 11.3% |
+| CERES | 1 degree | 60 min | 2001 on | 0.0% | 4.1% |
+
+Figures: `figs/20270105_updates/solar_coverage_tropics` and `solar_coverage_75S_75N`. Caption: Finest
+source of cloud and sunlight data for each 0.1 degree cell of land, among NSRDB's GOES (blue),
+Himawari-8 (orange), Meteosat (green), Meteosat Indian Ocean (dark red) and polar-orbiter (purple)
+products and CERES SYN1deg (dark gray, shown only where NSRDB has no pixels). The legend gives the
+typical pixel spacing within the map, the time step and the years on record. Where two products have
+the same pixel size, the one with more years is shown. White circles are the six sites with Planet
+cloud masks. Ocean is left white, although CERES covers it.
+
 ## Limits
 
 - The calibration comes from one site and does not hold fully elsewhere; fitting on several sites
