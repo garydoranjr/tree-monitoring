@@ -2,8 +2,8 @@
 
 How likely is Planet to see an event of a given length and date at least *n* times, at a place
 where we have no Planet images? The model takes geostationary cloud data and Planet's catalog and
-answers for an average year. Status 2026-12-23: built and tested at BCI; first tests
-at three other sites done, Vera Cruz and Lope to follow.
+answers for an average year. Status 2026-12-23: built at BCI and tested there and
+at five other sites, where it is too flat (see the results below).
 
 It is a candidate to replace the table of crown views behind Fig. 4 (`plot_ocm_observability.py`),
 which exists only for BCI.
@@ -22,6 +22,7 @@ which exists only for BCI.
 | `scripts/fetch_site_planet.py` (`flower` env) | orders 2024-2025 scenes of the other five sites, makes their cloud masks and deletes the images | `validation/` |
 | `scripts/site_clear_fraction.py` (`flower` env) | clear share of each masked scene, by the same rule as at BCI | `validation/clear_fraction.csv` |
 | `scripts/site_observability.py sites`, `plot` | compares the model with those shares | `validation/test_*.csv`, `test_season.png` |
+| `scripts/site_observability.py cross-validate` | predicts each site from a fit to the others | `validation/cross_validation.csv` |
 | `scripts/observability_model.py check` | Monte Carlo test of the probabilities | printed |
 
 Sites are 9 x 9 km boxes, the same size everywhere, in `config/observability_sites.yml`: BCI and the
@@ -91,31 +92,57 @@ from the same orders and makes no masks. It needs only `selection.csv` and `orde
 and it can be stopped and repeated too. For gattaca2, see
 [handoff_site_images_gattaca2.md](handoff_site_images_gattaca2.md).
 
-### First results: Ducke, Dja and Danum (interim, 2026-12-23)
+### Results at the five sites (2026-12-23)
 
-The predictions were saved before any of these images were downloaded. Clear share of a pass, from
-OmniCloudMask, against the historical average; the sampling error is what two years of scenes would
-give by chance:
+All 1,977 scenes were delivered and masked. The predictions of the model fitted at BCI were saved
+before any were downloaded. Clear share of a pass against the historical average, and the typical
+error of a month (the sampling error is what two years of scenes would give by chance):
 
-| Site | Actual | NSRDB | CERES | Monthly error, NSRDB | Sampling error | Monthly r, NSRDB |
-|---|---|---|---|---|---|---|
-| Ducke | 0.27 | 0.29 | 0.34 | 0.064 | 0.065 | 0.95 |
-| Dja | 0.13 | 0.19 | 0.23 | 0.077 | 0.059 | 0.89 |
-| Danum | 0.21 | 0.26 | 0.32 | 0.082 | 0.055 | 0.49 |
+| Site | Actual | NSRDB | CERES | Monthly error, NSRDB / CERES | Sampling error |
+|---|---|---|---|---|---|
+| Ducke | 0.27 | 0.29 | 0.34 | 0.064 / 0.089 | 0.065 |
+| Vera Cruz | 0.59 | 0.46 | 0.54 | 0.196 / 0.145 | 0.058 |
+| Dja | 0.13 | 0.19 | 0.23 | 0.077 / 0.109 | 0.059 |
+| Lope | 0.14 | 0.19 | 0.20 | 0.068 / 0.074 | 0.043 |
+| Danum | 0.21 | 0.26 | 0.32 | 0.082 / 0.125 | 0.055 |
 
-- NSRDB works at Ducke. It runs 0.05 high at Dja and Danum, and CERES 0.07-0.11 high at all three.
-- At Danum the seasons are weak, and a constant at the measured mean (error 0.073) does better than
-  the predicted seasonal curve.
-- One clear view in 14 days, actual against NSRDB: Ducke 0.80 and 0.87, Dja 0.52 and 0.69, Danum
-  0.73 and 0.82, using the passes of the ordered scenes only.
-- NSRDB ends in 2022 for Dja and 2020 for Danum, so only at Ducke could it be compared at the moment
-  of each pass (r = 0.82 over 413 scenes).
+The model is too flat: too high where it is cloudy and too low where it is clear. Timing of the
+seasons is right (monthly r 0.86-0.98) except at Danum (0.49), where seasons are weak.
+
+**Leave one site out** (`cross-validate`): each site predicted from a fit to historical averages at
+the other five, BCI included, sites weighted equally. Mean over the five sites other than BCI:
+
+| Weather | Fit | Error of the yearly mean | Monthly error | Error, one view in 14 days |
+|---|---|---|---|---|
+| NSRDB | BCI only | 0.061 | 0.097 | 0.103 |
+| NSRDB | BCI, level refitted | 0.079 | 0.110 | 0.116 |
+| NSRDB | all other sites | 0.054 | 0.092 | 0.084 |
+| CERES | BCI only | 0.078 | 0.109 | 0.146 |
+| CERES | BCI, level refitted | 0.064 | 0.095 | 0.107 |
+| CERES | all other sites | 0.044 | 0.076 | 0.082 |
+| none | mean of other sites | 0.163 | 0.229 | 0.209 |
+
+- CERES improves in monthly error at all five sites. NSRDB improves at two (Vera Cruz, Dja) and is
+  unchanged within 0.003 at the others. The 14-day chance improves at all five with both.
+- Predicting BCI from the other five gives a monthly error of 0.079 (NSRDB) and 0.108 (CERES), so
+  the pooled fit is worse there than BCI's own.
+- With NSRDB, Vera Cruz stays 0.11 low. No other site is as clear, so it is an extrapolation.
+- Six sites are few, and these differences have no useful significance test.
+
+**Where the error comes from** (checked after seeing the results). With the measured monthly clear
+share put in, the model gives the chance of one view in 14 days within 0.03 at every site, so passes
+and independent days are not the problem; the step from weather to clear views is. At the moment of a
+pass, a clearness index of 0.7-0.8 means a clear share of 0.64 at BCI, 0.68 at Ducke and 0.91 at Vera
+Cruz (NSRDB). Why BCI differs is not known. NSRDB overlaps the images only at the GOES sites.
+
+`calibration.json` and `predict` still use the BCI fit.
 
 ## Limits
 
-- The calibration comes from one site. Whether it holds elsewhere is what the next images must show.
+- The calibration comes from one site and does not hold fully elsewhere; fitting on several sites
+  helps somewhat.
 - It runs slightly high for the chance of a single view, by 0.04-0.05 for events of 7 to 28 days.
 - NSRDB is a different product in each region: GOES (2 km, 10 min, 2018-2025), Himawari-8 (2 km,
   10 min, 2016-2020) and Meteosat (4 km, 15 min, 2005-2022). CERES is 1 degree (about 110 km), hourly,
-  2001 on, and gives higher chances of clear sky than NSRDB at every site.
+  2001 on, and with the BCI fit gives higher chances of clear sky than NSRDB at every site.
 - It says whether the crown can be seen, not whether the event would be detected.

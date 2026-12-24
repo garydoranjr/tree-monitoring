@@ -19,12 +19,14 @@ Joins the three parts of the observability model (docs/observability_model.md):
                 would give, only to show what assuming independent days costs.
 
 Subcommands: calibrate (fit at BCI, tested on years left out), validate (against the crown views
-at BCI), sites (against Planet cloud masks at the other sites), predict (one event), and curves (every site, every day of year).
+at BCI), sites (against Planet cloud masks at the other sites),
+cross-validate (fit on all sites but one), plot, predict (one event), and curves (every site, every day of year).
 
     python scripts/site_observability.py calibrate
     python scripts/site_observability.py predict ducke --center 2025-08-15 --days 14 --n 3
 """
 import json
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import click
@@ -416,6 +418,127 @@ def sites():
         t.to_csv(ROOT / f'validation/test_{k}.csv', index=False)
         if k != 'months':
             click.echo(f'\n{k}\n' + t.round(3).to_string(index=False))
+
+
+class Climate:
+    """clear_chance for one site and source as a fast function of the coefficients."""
+
+    def __init__(self, site, source):
+        off = pd.Timedelta(hours=config()['sites'][site]['utc_offset'])
+        w = weather(site, source)
+        local = w.index + off
+        c = catalog(site)
+        c = pd.DatetimeIndex(c[c.time >= COMPLETE_FROM].local)
+        lo, hi = np.quantile(c.hour + c.minute / 60, [0.05, 0.95])
+        h = np.asarray(local.hour + local.minute / 60)
+        ok = (h > lo - (source == 'ceres')) & (h <= hi)
+        self.x, day = design(w[ok]), local[ok].normalize()
+        self.i, days = pd.factorize(day)
+        self.n = np.bincount(self.i)
+        all_days = pd.date_range(day.min(), day.max())
+        self.doy, self.have = doy_index(days), np.bincount(doy_index(days), minlength=om.DAYS)
+        self.total = np.bincount(doy_index(all_days), minlength=om.DAYS)
+        if (self.have == 0).any():
+            raise ValueError(f'{site} {source}: a day of year has no weather')
+
+    def __call__(self, b):
+        # a missing day takes the mean of its day of year, which leaves that mean unchanged
+        day = np.bincount(self.i, logistic(self.x @ b)) / self.n
+        return running_mean(np.bincount(self.doy, day, om.DAYS) / self.have)
+
+
+def fit_sites(data, start, free):
+    """Coefficients that best predict clear shares from historical averages, sites weighted equally.
+
+    data: list of (Climate, day-of-year index of each scene, clear share of each scene). `free` says
+    which coefficients may move from `start`.
+    """
+    free = np.array(free)
+
+    def loss(z):
+        b = start.copy()
+        b[free] = z
+        out = 0
+        for climate, i, y in data:
+            p = np.clip(climate(b)[i], 1e-6, 1 - 1e-6)
+            out -= np.mean(y * np.log(p) + (1 - y) * np.log(1 - p))
+        return out + 1e-5 * ((b - start) ** 2).sum()
+    r = minimize(loss, start[free], method='Nelder-Mead',
+                 options={'xatol': 1e-3, 'fatol': 1e-7, 'maxiter': 2000})
+    if not r.success:
+        raise RuntimeError(r.message)
+    b = start.copy()
+    b[free] = r.x
+    return b
+
+
+def leave_one_out(source):
+    """Rows of the `cross-validate` table for one weather source."""
+    coef = json.loads((ROOT / 'calibration.json').read_text())[source]['coef']
+    start = np.array([coef[k] for k in ('intercept', 'kt', 'cloud')])
+    got = pd.read_csv(ROOT / 'validation/clear_fraction.csv')
+    sel = pd.read_csv(ROOT / 'validation/selection.csv')
+    data, month, scenes = {}, {}, {}
+    for site in ['bci', *sel.site.unique()]:
+        if site == 'bci':
+            d = bci_scenes().rename(columns={'seen': 'block'})
+        else:
+            d = got[got.site == site].merge(catalog(site)[['scene', 'time', 'local']])
+            if len(d) < (sel.site == site).sum():
+                click.echo(f'{site}: not all scenes measured, left out')
+                continue
+        data[site] = Climate(site, source), doy_index(d.local), d.block.values
+        month[site], scenes[site] = d.local.dt.month.values, d
+    days = pd.date_range('2024-01-01', '2025-12-31')
+    rows = []
+    for site, (climate, i, y) in data.items():
+        others = [v for k, v in data.items() if k != site]
+        fits = {'BCI only': start if site != 'bci' else None,
+                'BCI + shift': fit_sites(others, start, [True, False, False])
+                if site != 'bci' else None,
+                'all other sites': fit_sites(others, start, [True] * 3)}
+        level = np.mean([v[2].mean() for v in others])
+        g = pd.Series(y).groupby(month[site]).mean()
+        for name, b in {**fits, 'constant': level}.items():
+            if b is None:
+                continue
+            clear = np.full(om.DAYS, b) if name == 'constant' else climate(b)
+            p = pd.Series(clear[i]).groupby(month[site]).mean()
+            r = {'source': source, 'site': site, 'model': name, 'actual': y.mean(),
+                 'predicted': clear[i].mean(), 'bias': clear[i].mean() - y.mean(),
+                 'month_rmse': np.sqrt(((p - g) ** 2).mean()),
+                 'month_r': np.nan if name == 'constant' else p.corr(g)}
+            if site != 'bci':
+                v = grid_views(scenes[site], days)
+                cum = np.concatenate([np.zeros((len(v), 1), int), np.cumsum(v, 1)], 1)
+                c = np.arange(7, len(days) - 6)
+                q = om.daily_views(pass_chance(site, '2024-01-01', '2026-01-01',
+                                               scenes[site].sort_values('time')), clear, RHO)
+                r['seen_14d'] = (cum[:, c + 7] - cum[:, c - 7] >= 1).mean()
+                r['predicted_14d'] = om.at_least(q, 14, 1)[doy_index(days[c])].mean()
+            if name != 'constant':
+                r |= dict(zip(('intercept', 'kt', 'cloud'), b))
+            rows.append(r)
+    return pd.DataFrame(rows)
+
+
+@cli.command('cross-validate')
+def cross_validate():
+    """Does fitting on several sites help? Predict each site from a model that has not seen it.
+
+    `BCI only` is the model in use. `BCI + shift` keeps its response to weather and fits the
+    intercept on the other sites. `all other sites` fits everything on them. `constant` is their mean
+    clear share, with no weather at all. Fits use historical averages, as predictions do, because
+    NSRDB ends before the test images at three sites.
+    """
+    with ProcessPoolExecutor(2) as pool:
+        d = pd.concat(pool.map(leave_one_out, ('nsrdb', 'ceres')))
+    d.to_csv(ROOT / 'validation/cross_validation.csv', index=False)
+    click.echo(d.round(3).to_string(index=False))
+    away = d[d.site != 'bci']
+    t = away.assign(abs_bias=away.bias.abs(), error_14d=(away.predicted_14d - away.seen_14d).abs())
+    click.echo('\nmean over the sites other than BCI\n' + t.groupby(['source', 'model'], sort=False)[
+        ['bias', 'abs_bias', 'month_rmse', 'month_r', 'error_14d']].mean().round(3).to_string())
 
 
 @cli.command()
