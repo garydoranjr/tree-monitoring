@@ -156,9 +156,15 @@ the crowns scene by scene (r = 0.88) better than the box does (0.72), so most of
 single scene is the larger area. The 138 other scenes that the calibration filled in from
 `cloud_cover` were given 0.055 but measure 0.024, a small error in the opposite direction.
 
-**Fewer passes since July 2025 at Dja, Lope and Danum.** Ordered scenes fell from about 50 to about
-25 a quarter, with no change in their mean cloud cover, so Planet takes fewer images there rather
-than leaving out cloudy ones. BCI, Ducke and Vera Cruz changed little. `pass_chance` averages July
+**Fewer passes since July 2025 at Dja, Lope and Danum.** Counting every catalog scene over the box
+center, previews included and with no filter on quality or cloud, July 2025-June 2026 has 0.48, 0.50
+and 0.57 times as many as the year before, on about half as many days. Preview scenes fell too (0.61-0.62
+times), as did scenes at least 90% cloudy (0.55-0.60) and, by as much or more, scenes under 20% cloudy
+(0.11, 0.33 and 0.61). Leaving out cloudy scenes would have kept the clear ones and lowered the mean
+cloud cover, which instead rose at Dja (0.71 to 0.82) and Lope (0.70 to 0.76) and stayed at 0.56 at
+Danum. So the catalog has fewer images there for a reason other than cloud; Planet has not confirmed
+why. At BCI, Ducke and Vera
+Cruz the ratio is 1.02-1.10. `pass_chance` averages July
 2023 to November 2026, so `predict` and `curves` overstate current viewing chances at those three
 sites; the tests above use the same period for passes and views and are not affected in this way.
 
