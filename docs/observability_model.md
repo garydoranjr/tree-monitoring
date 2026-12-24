@@ -19,7 +19,7 @@ which exists only for BCI.
 | `scripts/site_observability.py validate` | compares with crown views at BCI | `bci_validation.csv` |
 | `scripts/site_observability.py curves` | all sites, every day of year | `site_curves.csv` |
 | `scripts/site_observability.py predict` | one event | printed |
-| `scripts/fetch_site_planet.py` (`flower` env) | orders the scenes of six sites for water years 2024-2026, makes their cloud masks and deletes the images | `validation/` |
+| `scripts/fetch_site_planet.py` (`flower` env) | orders the scenes of every site for water years 2024-2026, makes their cloud masks and deletes the images | `validation/` |
 | `scripts/site_clear_fraction.py` (`flower` env) | clear share of each masked scene, by the same rule as at BCI | `validation/clear_fraction.csv` |
 | `scripts/site_observability.py sites`, `plot` | compares the model with those shares | `validation/test_*.csv`, `test_season.png` |
 | `scripts/site_observability.py cross-validate` | predicts each site from a fit to the others | `validation/cross_validation.csv` |
@@ -29,6 +29,17 @@ Sites are 9 x 9 km boxes, the same size everywhere, in `config/observability_sit
 other Gigante sites (Reserva Ducke and Fazenda Vera Cruz in Brazil, Dja in Cameroon, Danum Valley in
 Malaysia), plus Lope in Gabon. Except for BCI they are areas in or around each reserve, not the
 project's own plots.
+
+Ten more were added on 2026-12-24 to widen the range of cloud climates for the leave-one-site-out
+test. They were picked from 38 research sites by their late-morning CERES cloud and clearness index
+(2018-2025) and location: Kirindy (Madagascar) and Chamela (Mexico), clear dry forests; Huai Kha Khaeng
+(Thailand), Mudumalai (India) and Ngel Nyaki (Nigeria), strong seasons; Luki and Yangambi (DR Congo),
+candidate landscapes of NASA's PANGEA campaign; Yasuni (Ecuador), very cloudy; Wanang (Papua New
+Guinea); and Robson Creek (Australia). Luquillo (Puerto Rico) was left out because its CERES cell is
+mostly ocean. Boxes were checked against ESA WorldCover (2021): Chamela was moved 8 km inland of the
+station, whose box is 75% ocean, and Ngel Nyaki and Yangambi were moved 4 km toward forest. **The
+results below are for the first six sites;** the images of the other ten (5,656 scenes) are being
+masked.
 
 ## Model
 
@@ -75,7 +86,7 @@ project's own plots.
 
 ## Planet images at the other sites
 
-Every scene of three water years (2023-10-01 to 2026-09-30) that covers at least 90% of the site's
+For the first six sites, every scene of three water years (2023-10-01 to 2026-09-30) that covers at least 90% of the site's
 box, cloudy and preview scenes included: 3,363 in all (BCI 591, Ducke 620, Vera Cruz 697, Dja 519,
 Lope 443, Danum 493). All were delivered, masked and measured by 2026-12-24. BCI is included so that
 it is measured exactly as the other sites are.
@@ -88,7 +99,7 @@ it is measured exactly as the other sites are.
 It can be stopped at any point and started again. Images are deleted once masked; only the masks
 stay.
 
-To keep the images (about 195 GB), `fetch_site_planet.py images --dest DIR` downloads them
+To keep the images (about 515 GB), `fetch_site_planet.py images --dest DIR` downloads them
 from the same orders and makes no masks. It needs only `selection.csv` and `orders.json` from
 `validation/` (copies in `config/observability_site_orders/`), so it can run on another machine,
 and it can be stopped and repeated too. For gattaca2, see

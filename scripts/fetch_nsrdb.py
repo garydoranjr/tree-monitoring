@@ -157,11 +157,15 @@ def read_year(job):
 @click.option('--outdir', type=click.Path(file_okay=False, path_type=Path), default=DEFAULT_OUT,
               show_default=True)
 @click.option('--source', 'only', multiple=True, help='goes, msg or himawari8. Default: all.')
+@click.option('--site', 'sites', multiple=True, help='Site key; repeatable. Default: all.')
 @click.option('--workers', default=6, show_default=True)
-def main(outdir, only, workers):
+def main(outdir, only, sites, workers):
     cfg = yaml.safe_load(SITES_YML.read_text())
+    if sites:
+        cfg['sites'] = {s: cfg['sites'][s] for s in sites}
     outdir.mkdir(parents=True, exist_ok=True)
-    for source in only or cfg['nsrdb']:
+    for source in only or [x for x in cfg['nsrdb']
+                           if any(s['nsrdb'] == x for s in cfg['sites'].values())]:
         src, pixels = cfg['nsrdb'][source], find_pixels(cfg, source)
         click.echo(f'{source}: ' + ', '.join(f'{s} {len(p[0])} pixels' for s, p in pixels.items()))
         gids = np.unique(np.concatenate([p[0] for p in pixels.values()]))

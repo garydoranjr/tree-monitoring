@@ -49,8 +49,11 @@ def fetch(lon, lat, year):
               show_default=True)
 @click.option('--start', default=2005, show_default=True)
 @click.option('--end', default=2025, show_default=True, help='Last year, included.')
-def main(outdir, start, end):
+@click.option('--site', 'sites', multiple=True, help='Site key; repeatable. Default: all.')
+def main(outdir, start, end, sites):
     cfg = yaml.safe_load(SITES_YML.read_text())
+    if sites:
+        cfg['sites'] = {s: cfg['sites'][s] for s in sites}
     outdir.mkdir(parents=True, exist_ok=True)
     jobs = [(s, y) for s in cfg['sites'] for y in range(start, end + 1)]
     with ThreadPoolExecutor(5) as ex:

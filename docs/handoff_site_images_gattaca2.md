@@ -1,18 +1,20 @@
-# Handoff: download the Planet images of six forest sites to gattaca2
+# Handoff: download the Planet images of 16 forest sites to gattaca2
 
-Status as of 2026-12-24: the list has grown to three water years (2023-10-01 to 2026-09-30) and now
-includes BCI. All 40 orders (3,363 images) are ready to download, and the Mac has masked every
-image. The command was tested on the Mac
-(interrupt, resume, double start). Whether it has run on gattaca2 is not recorded here yet.
+Status as of 2026-12-24: ten sites were added, so the list is now 16 sites and 9,019 images. The first
+40 orders (3,363 images, six sites) are ready to download. The 61 orders of the new sites
+(5,656 images) were placed on 2026-12-24 and Planet may still be preparing them. The command was
+tested on the Mac (interrupt, resume, double start). Whether it has run on gattaca2 is not recorded
+here yet.
 
-**If you already downloaded the first 1,977 images,** pull and run the same command again: it skips
-those and fetches only the new ones. If it is still running, stop it (Ctrl-C or `scancel`), pull, and
-start it again, because it reads the list only at the start.
+**If you already downloaded some of the images,** pull and run the same command again: it skips those
+and fetches only the rest. If it is still running, stop it (Ctrl-C or `scancel`), pull, and start it
+again, because it reads the list only at the start. To fetch only some sites, add `--site KEY`
+(repeatable) with the names in the table.
 
 ## Goal
 
-Keep a copy of all 3,363 PlanetScope images (about 195 GB) used to test the observability model at
-BCI and five other sites ([observability_model.md](observability_model.md)), in
+Keep a copy of all 9,019 PlanetScope images (about 515 GB) used to test the observability model at
+BCI and 15 other sites ([observability_model.md](observability_model.md)), in
 `/scratch/tree-monitoring/observability_sites/images/<site>/<scene>_4band.tif`. The Mac makes the
 cloud masks and deletes its images, so this is the only copy we keep.
 
@@ -24,6 +26,16 @@ cloud masks and deletes its images, so this is the only copy we keep.
 | dja | 519 | 30 |
 | lope | 443 | 25 |
 | danum | 493 | 29 |
+| kirindy | 540 | 31 |
+| chamela | 605 | 35 |
+| huai_kha_khaeng | 681 | 39 |
+| mudumalai | 588 | 34 |
+| ngel_nyaki | 495 | 28 |
+| luki | 533 | 31 |
+| yangambi | 476 | 27 |
+| yasuni | 625 | 36 |
+| wanang | 466 | 27 |
+| robson_creek | 647 | 37 |
 
 Everything needed is in the repo. The scenes and order ids are in
 `config/observability_site_orders/`. **Do not run `order`** (it could place new orders) **or
@@ -46,7 +58,7 @@ Planet keeps finished orders for a limited time, so start within a few weeks of 
        source ~/miniconda3/etc/profile.d/conda.sh; conda activate flower
        python -c "import shapely, click, numpy, pandas, requests, yaml"
 
-3. **Space.** Check that `/scratch/tree-monitoring` has at least 250 GB free (`df -h`, and any quota).
+3. **Space.** Check that `/scratch/tree-monitoring` has at least 600 GB free (`df -h`, and any quota).
 4. **Where to run.** It needs internet access, little CPU and memory, and no GPU. Not known: whether
    compute nodes reach the internet, and whether hours-long downloads are allowed on the login node.
    Try the five-image test on a compute node first (`-p compute -A tree-monitoring --mem=8G -c 4`,
@@ -74,7 +86,7 @@ Then the same command without `--limit 5` for all of them.
 
 ## Check at the end
 
-The last line should be `all done`. Then the counts should match the table (3,363 in total) and the
+The last line should be `all done`. Then the counts should match the table (9,019 in total) and the
 second command should print nothing:
 
     cd /scratch/tree-monitoring/observability_sites/images

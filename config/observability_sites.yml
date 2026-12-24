@@ -43,3 +43,54 @@ sites:
     center: [117.69, 4.95]           # inside the conservation area boundary in OpenStreetMap
     utc_offset: 8
     nsrdb: himawari8
+  # Added 2026-12-24 to widen the range of cloud climates. Tree cover of each box from ESA WorldCover.
+  kirindy:
+    name: Kirindy Forest, Madagascar
+    center: [44.65, -20.07]          # Kirindy Private Reserve in OpenStreetMap; not Kirindy Mitea
+    utc_offset: 3
+    nsrdb: msg
+  chamela:
+    name: Chamela-Cuixmala, Mexico
+    center: [-104.968, 19.4986]      # 8 km inland of the UNAM station, whose box is mostly ocean
+    utc_offset: -6
+    nsrdb: goes
+  huai_kha_khaeng:
+    name: Huai Kha Khaeng, Thailand
+    center: [99.217, 15.6324]        # ForestGEO plot
+    utc_offset: 7
+    nsrdb: himawari8
+  mudumalai:
+    name: Mudumalai, India
+    center: [76.5338, 11.5989]       # ForestGEO plot
+    utc_offset: 5.5
+    nsrdb: himawari8
+  ngel_nyaki:
+    name: Ngel Nyaki, Nigeria
+    center: [11.02, 7.068]           # 4 km west of the ForestGEO plot, which is at the forest edge
+    utc_offset: 1
+    nsrdb: msg
+  luki:
+    name: Luki Biosphere Reserve, DR Congo
+    center: [13.17, -5.58]           # BirdLife's central point
+    utc_offset: 1
+    nsrdb: msg
+  yangambi:
+    name: Yangambi, DR Congo
+    center: [24.538, 0.8144]         # 4 km east of the CongoFlux tower, for more forest
+    utc_offset: 2
+    nsrdb: msg
+  yasuni:
+    name: Yasuní, Ecuador
+    center: [-76.397, -0.6859]       # ForestGEO plot
+    utc_offset: -5
+    nsrdb: goes
+  wanang:
+    name: Wanang, Papua New Guinea
+    center: [145.267, -5.25]         # ForestGEO plot
+    utc_offset: 10
+    nsrdb: himawari8
+  robson_creek:
+    name: Robson Creek, Australia
+    center: [145.6073, -17.1271]     # TERN site
+    utc_offset: 10
+    nsrdb: himawari8
