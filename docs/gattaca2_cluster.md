@@ -89,6 +89,6 @@ shows 1.4 GB + 0.4 GB here against 1.2 GB + 0.26 GB on the Mac.
 Globus to gattaca2 has had outages.
 `rsync` from the Mac (`gattaca2:/scratch/tree-monitoring/...`) works.
 
-**Planet images of the observability sites** (113.6 GB) can be downloaded straight to the cluster:
+**Planet images of the observability sites** (3,363 images, about 195 GB) can be downloaded straight to the cluster:
 see [handoff_site_images_gattaca2.md](handoff_site_images_gattaca2.md). Not yet run there
-(2026-12-23).
+(2026-12-24).

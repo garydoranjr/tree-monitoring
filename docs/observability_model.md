@@ -75,8 +75,11 @@ project's own plots.
 
 ## Planet images at the other sites
 
-Ordered 2026-12-23: 1,977 scenes from 2024-2025 (Ducke 413, Vera Cruz 473, Dja 386, Lope 322, Danum
-383), every one that covers at least 90% of the site's box, cloudy and preview scenes included.
+Every scene of three water years (2023-10-01 to 2026-09-30) that covers at least 90% of the site's
+box, cloudy and preview scenes included: 3,363 in all (BCI 591, Ducke 620, Vera Cruz 697, Dja 519,
+Lope 443, Danum 493). The first 1,977, from 2024-2025 at the five sites other than BCI, were ordered
+on 2026-12-23 and are behind the results below. The rest were ordered on 2026-12-24. BCI is included
+so that it can be measured exactly as the other sites are.
 
     export KMP_DUPLICATE_LIB_OK=TRUE
     python scripts/fetch_site_planet.py process   # start, or go on after a stop
@@ -86,7 +89,7 @@ Ordered 2026-12-23: 1,977 scenes from 2024-2025 (Ducke 413, Vera Cruz 473, Dja 3
 It can be stopped at any point and started again. Images are deleted once masked; only the masks
 stay.
 
-To keep the images (113.6 GB, 1,977 files), `fetch_site_planet.py images --dest DIR` downloads them
+To keep the images (about 195 GB), `fetch_site_planet.py images --dest DIR` downloads them
 from the same orders and makes no masks. It needs only `selection.csv` and `orders.json` from
 `validation/` (copies in `config/observability_site_orders/`), so it can run on another machine,
 and it can be stopped and repeated too. For gattaca2, see
