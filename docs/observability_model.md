@@ -48,9 +48,9 @@ sites). They range from 0.12 at Luki to 0.67 at Kirindy (NSRDB, six-site fit).
 
 ## Model
 
-1. **Chance of a clear view in one pass.** Logistic regression on the box's clearness index
-   (sunlight at the ground over sunlight at the top of the atmosphere) and share of cloudy pixels at
-   that moment. Applied to every morning on record, then averaged by day of year over all years
+1. **Chance of a clear view in one pass.** Logistic regression on the box's NSRDB clearness index
+   (sunlight at the ground over sunlight at the top of the atmosphere) at that moment, the only
+   predictor since 2026-12-24 (see "Form of the clear-view model"). Applied to every morning on record, then averaged by day of year over all years
    (15-day running mean): only this historical average is used to predict, since the weather of future
    years is unknown. The target is the share of BCI crowns with at least 90% of their pixels clear in
    OmniCloudMask. Catalog scenes we do not hold get the mean of archive scenes with a similar
@@ -68,20 +68,20 @@ sites). They range from 0.12 at Luki to 0.67 at Kirindy (NSRDB, six-site fit).
 
 - **Probabilities:** 161 comparisons with Monte Carlo (100,000 events each) differ by at most 0.004,
   as expected from chance.
-- **Weather to clear views,** each year predicted from the others: monthly means correlate at 0.98
-  with a typical error of 0.02 (NSRDB), or 0.98 and 0.04 (CERES).
+- **Weather to clear views,** each year predicted from the others: monthly means correlate at
+  0.99 with a typical error of 0.03.
 - **Form of the model:** fitted to Planet data alone and tested on years left out, it predicts crown
   views slightly better than the BCI table does (RMSE 0.34 against 0.37 for one view in 7 days).
 - **Whole chain at BCI,** against crown views from July 2023 to December 2025, mean over the year:
 
-| Event | Views | Actual | NSRDB | CERES |
-|---|---|---|---|---|
-| 7 days | 1+ | 0.67 | 0.72 | 0.76 |
-| 7 days | 3+ | 0.18 | 0.17 | 0.18 |
-| 14 days | 1+ | 0.85 | 0.89 | 0.93 |
-| 14 days | 3+ | 0.45 | 0.47 | 0.53 |
-| 28 days | 1+ | 0.94 | 0.98 | 0.99 |
-| 28 days | 3+ | 0.76 | 0.79 | 0.87 |
+| Event | Views | Actual | Model |
+|---|---|---|---|
+| 7 days | 1+ | 0.67 | 0.72 |
+| 7 days | 3+ | 0.18 | 0.17 |
+| 14 days | 1+ | 0.85 | 0.90 |
+| 14 days | 3+ | 0.45 | 0.48 |
+| 28 days | 1+ | 0.94 | 0.98 |
+| 28 days | 3+ | 0.76 | 0.81 |
 
   By day of year the typical difference is 0.05-0.10, partly because the actual values rest on 2.5
   years. This is not independent of the fit, which used the same scenes.
@@ -111,7 +111,31 @@ from the same orders and makes no masks. It needs only `selection.csv` and `orde
 and it can be stopped and repeated too. For gattaca2, see
 [handoff_site_images_gattaca2.md](handoff_site_images_gattaca2.md).
 
+### Form of the clear-view model (interim, nine sites)
+
+Decided 2026-12-24: NSRDB only, clearness index only, at BCI too. Each of nine sites (the first six,
+Kirindy, Chamela and Huai Kha Khaeng) was predicted from a fit to the other eight (`ablate`):
+
+| Weather | Terms | Error of the yearly mean | Monthly error |
+|---|---|---|---|
+| NSRDB | clearness + cloud share | 0.023 | 0.080 |
+| NSRDB | clearness only | 0.022 | 0.077 |
+| NSRDB | cloud share only | 0.040 | 0.091 |
+| CERES | clearness + cloud amount | 0.047 | 0.087 |
+| CERES | clearness only | 0.052 | 0.101 |
+| CERES | cloud amount only | 0.044 | 0.085 |
+
+Curves inside the logistic function were tried in the same way, over the eight sites other than BCI.
+A quadratic, a bend, and the logit of the index changed the monthly error by less than 0.001 (0.077).
+Replacing the clearness index with a clear-sky index (sunlight over what a clear sky would give at
+that sun height, Haurwitz formula) gave 0.076, and lowered Kirindy, where the winter sun is low, from
+0.121 to 0.105. Matching single scenes to their weather at the four sites where NSRDB overlaps the
+images, a curve does help: monthly error 0.076 (straight), 0.071 (quadratic), 0.061 (logit of the
+clear-sky index). None of this is in the model yet; to be repeated with all 16 sites.
+
 ### Results (2026-12-24, three water years)
+
+These tables were made with the earlier model, which also used the cloud share, and with CERES.
 
 Clear share of a pass against the historical average, and the typical error of a month (the sampling
 error is what three years of scenes would give by chance). The model is the one fitted on BCI crowns,
