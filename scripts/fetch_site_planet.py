@@ -10,7 +10,7 @@ OmniCloudMask raster exists, so scenes are handled one by one and take little di
            scenes of a wider --start to --end or another --site are added to the earlier ones.
   process  download each scene, check it against its published checksum, write its mask, and delete
            the image. Waits for orders that are not ready.
-  images   only download the images, and keep them all (about 195 GB). Needs no masking software or
+  images   only download the images, and keep them all (about 515 GB). Needs no masking software or
            GPU, so it also runs on gattaca2 (docs/gattaca2_cluster.md). Safe to stop and repeat.
   status   what is done and what is left.
   pause    ask a running `process` to stop once the scenes in hand are finished.
@@ -117,8 +117,7 @@ out_option = click.option('--outdir', type=click.Path(file_okay=False, path_type
 
 @cli.command()
 @out_option
-@click.option('--site', 'sites', multiple=True,
-              default=('bci', 'ducke', 'vera_cruz', 'dja', 'lope', 'danum'), show_default=True)
+@click.option('--site', 'sites', multiple=True, help='Site key; repeatable. Default: all.')
 @click.option('--start', default='2023-10-01', show_default=True, help='UTC.')
 @click.option('--end', default='2026-10-01', show_default=True, help='First day left out.')
 @click.option('--dry-run', is_flag=True, help='Choose the scenes but order nothing.')
@@ -129,7 +128,7 @@ def order(outdir, sites, start, end, dry_run):
     path = outdir / 'selection.csv'
     old = pd.read_csv(path) if path.exists() else pd.DataFrame(columns=['site', 'scene', 'order'])
     rows = [old]
-    for site in sites:
+    for site in sites or cfg['sites']:
         d = pd.read_csv(ROOT / f'catalog/{site}.csv')
         have = old[old.site == site]
         d = d[(d.acquired >= start) & (d.acquired < end) & d.has_ortho_4b
