@@ -126,12 +126,14 @@ Kirindy, Chamela and Huai Kha Khaeng) was predicted from a fit to the other eigh
 | CERES | cloud amount only | 0.044 | 0.085 |
 
 Curves inside the logistic function were tried in the same way, over the eight sites other than BCI.
-A quadratic, a bend, and the logit of the index changed the monthly error by less than 0.001 (0.077).
-Replacing the clearness index with a clear-sky index (sunlight over what a clear sky would give at
-that sun height, Haurwitz formula) gave 0.076, and lowered Kirindy, where the winter sun is low, from
-0.121 to 0.105. Matching single scenes to their weather at the four sites where NSRDB overlaps the
-images, a curve does help: monthly error 0.076 (straight), 0.071 (quadratic), 0.061 (logit of the
-clear-sky index). None of this is in the model yet; to be repeated with all 16 sites.
+A quadratic or a bend changed the monthly error by less than 0.001 (0.077). Replacing the clearness
+index with a clear-sky index (sunlight over what a clear sky would give at that sun height, Haurwitz
+formula), with no curve, gave 0.076, and lowered Kirindy, where the winter sun is low, from 0.121 to
+0.105. Matching single scenes to their weather at the four sites where NSRDB overlaps the images, the
+monthly error was 0.076 for clearness, 0.071 with a quadratic, and 0.070 for the clear-sky index with
+no curve. A logit of the index was rejected because it needs an arbitrary upper limit for the index.
+The model stays a straight line in the clearness index; the clear-sky index, from NSRDB's own
+clear-sky sunlight, is to be tested with all 16 sites.
 
 ### Results (2026-12-24, three water years)
 
