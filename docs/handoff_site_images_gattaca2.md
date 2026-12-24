@@ -1,14 +1,13 @@
 # Handoff: download the Planet images of six forest sites to gattaca2
 
-Status as of 2026-12-24: the list has grown to three water years (2023-10-01 to 2026-09-30) and now
-includes BCI. The first 22 orders (1,977 images) are ready; the 18 new ones (1,386 images) were
-placed on 2026-12-24 and Planet was still preparing them. The command was tested on the Mac
-(interrupt, resume, double start).
-
-**On gattaca2, the first 1,977 images are done** (2026-12-23): they are in
-`/scratch/tree-monitoring/observability_sites/images/`, all MD5-checked, with no `.part` files left. That
-run took about 20 minutes (~100 images a minute) in a Slurm job on a compute node (cn009). The 1,386
-new images have not been fetched yet.
+Status as of 2026-12-24: **done.** The list covers three water years (2023-10-01 to 2026-09-30) and
+includes BCI. All 40 orders (3,363 images) were ready, the Mac has masked every image, and all 3,363
+images (180 GiB) are on gattaca2 in `/scratch/tree-monitoring/observability_sites/images/`. Every
+image is MD5-checked, the per-site counts match the table below, and no `.part` files are left. The
+first 1,977 were downloaded on 2026-12-23 in about 20 minutes on a compute node (cn009). The other
+1,386 were downloaded on 2026-12-24 by Slurm job 21097326 on cn005, which waited until Planet had
+finished the orders, then took about 12 minutes. The command was also tested on the Mac (interrupt,
+resume, double start). The rest of this file is kept as a record of how it was done.
 
 **If you already downloaded the first 1,977 images,** pull and run the same command again: it skips
 those and fetches only the new ones. If it is still running, stop it (Ctrl-C or `scancel`), pull, and

@@ -19,7 +19,7 @@ which exists only for BCI.
 | `scripts/site_observability.py validate` | compares with crown views at BCI | `bci_validation.csv` |
 | `scripts/site_observability.py curves` | all sites, every day of year | `site_curves.csv` |
 | `scripts/site_observability.py predict` | one event | printed |
-| `scripts/fetch_site_planet.py` (`flower` env) | orders 2024-2025 scenes of the other five sites, makes their cloud masks and deletes the images | `validation/` |
+| `scripts/fetch_site_planet.py` (`flower` env) | orders the scenes of six sites for water years 2024-2026, makes their cloud masks and deletes the images | `validation/` |
 | `scripts/site_clear_fraction.py` (`flower` env) | clear share of each masked scene, by the same rule as at BCI | `validation/clear_fraction.csv` |
 | `scripts/site_observability.py sites`, `plot` | compares the model with those shares | `validation/test_*.csv`, `test_season.png` |
 | `scripts/site_observability.py cross-validate` | predicts each site from a fit to the others | `validation/cross_validation.csv` |
@@ -77,9 +77,8 @@ project's own plots.
 
 Every scene of three water years (2023-10-01 to 2026-09-30) that covers at least 90% of the site's
 box, cloudy and preview scenes included: 3,363 in all (BCI 591, Ducke 620, Vera Cruz 697, Dja 519,
-Lope 443, Danum 493). The first 1,977, from 2024-2025 at the five sites other than BCI, were ordered
-on 2026-12-23 and are behind the results below. The rest were ordered on 2026-12-24. BCI is included
-so that it can be measured exactly as the other sites are.
+Lope 443, Danum 493). All were delivered, masked and measured by 2026-12-24. BCI is included so that
+it is measured exactly as the other sites are.
 
     export KMP_DUPLICATE_LIB_OK=TRUE
     python scripts/fetch_site_planet.py process   # start, or go on after a stop
@@ -95,66 +94,132 @@ from the same orders and makes no masks. It needs only `selection.csv` and `orde
 and it can be stopped and repeated too. For gattaca2, see
 [handoff_site_images_gattaca2.md](handoff_site_images_gattaca2.md).
 
-### Results at the five sites (2026-12-23)
+### Results (2026-12-24, three water years)
 
-All 1,977 scenes were delivered and masked. The predictions of the model fitted at BCI were saved
-before any were downloaded. Clear share of a pass against the historical average, and the typical
-error of a month (the sampling error is what two years of scenes would give by chance):
+Clear share of a pass against the historical average, and the typical error of a month (the sampling
+error is what three years of scenes would give by chance). The model is the one fitted on BCI crowns,
+so BCI is not an independent test. The other sites' predictions were made before any of their images
+were downloaded.
 
 | Site | Actual | NSRDB | CERES | Monthly error, NSRDB / CERES | Sampling error |
 |---|---|---|---|---|---|
-| Ducke | 0.27 | 0.29 | 0.34 | 0.064 / 0.089 | 0.065 |
-| Vera Cruz | 0.59 | 0.46 | 0.54 | 0.196 / 0.145 | 0.058 |
-| Dja | 0.13 | 0.19 | 0.23 | 0.077 / 0.109 | 0.059 |
-| Lope | 0.14 | 0.19 | 0.20 | 0.068 / 0.074 | 0.043 |
-| Danum | 0.21 | 0.26 | 0.32 | 0.082 / 0.125 | 0.055 |
+| BCI | 0.29 | 0.28 | 0.30 | 0.043 / 0.043 | 0.051 |
+| Ducke | 0.27 | 0.29 | 0.34 | 0.073 / 0.096 | 0.052 |
+| Vera Cruz | 0.58 | 0.46 | 0.53 | 0.181 / 0.123 | 0.051 |
+| Dja | 0.12 | 0.19 | 0.23 | 0.082 / 0.118 | 0.045 |
+| Lope | 0.13 | 0.19 | 0.20 | 0.069 / 0.076 | 0.036 |
+| Danum | 0.22 | 0.26 | 0.32 | 0.069 / 0.111 | 0.050 |
 
-The model is too flat: too high where it is cloudy and too low where it is clear. Timing of the
-seasons is right (monthly r 0.86-0.98) except at Danum (0.49), where seasons are weak.
+At BCI the error is no larger than sampling error. Elsewhere the model is too flat: too high where it
+is cloudy and too low where it is clear. Timing of the seasons is right (monthly r 0.80-0.98) except
+at Danum (0.55 NSRDB, 0.41 CERES), where seasons are weak. A third year changed no conclusion drawn
+from the first two (2024-2025, five sites). Figure: `validation/test_season.png`.
 
 **Leave one site out** (`cross-validate`): each site predicted from a fit to historical averages at
-the other five, BCI included, sites weighted equally. Mean over the five sites other than BCI:
+the other five, sites weighted equally, all measured over the 9 km box. Mean over the five sites other
+than BCI:
 
 | Weather | Fit | Error of the yearly mean | Monthly error | Error, one view in 14 days |
 |---|---|---|---|---|
-| NSRDB | BCI only | 0.061 | 0.097 | 0.103 |
-| NSRDB | BCI, level refitted | 0.079 | 0.110 | 0.116 |
-| NSRDB | all other sites | 0.054 | 0.092 | 0.084 |
-| CERES | BCI only | 0.078 | 0.109 | 0.146 |
-| CERES | BCI, level refitted | 0.064 | 0.095 | 0.107 |
-| CERES | all other sites | 0.044 | 0.076 | 0.082 |
-| none | mean of other sites | 0.163 | 0.229 | 0.209 |
+| NSRDB | BCI only | 0.060 | 0.095 | 0.109 |
+| NSRDB | BCI, level refitted | 0.074 | 0.106 | 0.117 |
+| NSRDB | all other sites | 0.051 | 0.090 | 0.081 |
+| CERES | BCI only | 0.079 | 0.105 | 0.155 |
+| CERES | BCI, level refitted | 0.060 | 0.090 | 0.104 |
+| CERES | all other sites | 0.043 | 0.071 | 0.086 |
+| none | mean of other sites | 0.155 | 0.223 | 0.219 |
 
-- CERES improves in monthly error at all five sites. NSRDB improves at two (Vera Cruz, Dja) and is
-  unchanged within 0.003 at the others. The 14-day chance improves at all five with both.
-- Predicting BCI from the other five gives a monthly error of 0.079 (NSRDB) and 0.108 (CERES), so
+- The 14-day chance improves at all five sites with both sources, and the monthly error at all five
+  with CERES. With NSRDB the monthly error clearly improves only at Lope.
+- Predicting BCI from the other five gives a monthly error of 0.071 (NSRDB) and 0.083 (CERES), so
   the pooled fit is worse there than BCI's own.
-- With NSRDB, Vera Cruz stays 0.11 low. No other site is as clear, so it is an extrapolation.
+- With NSRDB, Vera Cruz stays 0.13 low. No other site is as clear, so it is an extrapolation.
+- The pooled NSRDB fits respond about three times as steeply to the clearness index as the BCI fit
+  (coefficient 19-34 against 11). They are fitted to averages rather than single scenes, so they
+  should only be applied to averages, and they are uncertain outside the range of these sites.
 - **Significance** (2,000 resamples of half-month blocks within each month). The BCI fit's error in
   the yearly mean differs from zero at four of five sites with NSRDB (not Ducke) and at all five with
-  CERES, also after allowing for two years not being typical ones. The gain from pooling is not
-  established for new sites: with five sites the smallest possible two-sided sign-flip p is 0.0625,
-  which CERES reaches on all three measures and NSRDB only for the 14-day chance (p = 0.44 and 0.50
-  for the others).
+  CERES. The gain from pooling is not established for new sites: with five sites the smallest possible
+  two-sided sign-flip p is 0.0625, reached for the 14-day chance with both sources and for the monthly
+  error with CERES (p = 0.31 for the other two with NSRDB, 0.125 for the yearly mean with CERES).
 
-**Where the error comes from** (checked after seeing the results). With the measured monthly clear
-share put in, the model gives the chance of one view in 14 days within 0.03 at every site, so passes
-and independent days are not the problem; the step from weather to clear views is. At the moment of a
-pass, a clearness index of 0.7-0.8 means a clear share of 0.64 at BCI, 0.68 at Ducke and 0.91 at Vera
-Cruz (NSRDB), so Vera Cruz is the odd one out, not BCI. NSRDB overlaps the images only at the GOES
-sites.
+**Where the error comes from.** With the measured monthly clear share put in, the model gives the
+chance of one view in 14 days within 0.04 at every site, so passes and independent days are not the
+problem; the step from weather to clear views is. In the 2024-2025 scenes, a clearness index of
+0.7-0.8 meant a clear share of 0.64 at BCI, 0.68 at Ducke and 0.91 at Vera Cruz (NSRDB), so Vera Cruz
+is the odd one out, not BCI. NSRDB overlaps the images only at the GOES sites.
 
-**Does BCI's different processing matter?** Apparently little. Its clear share at a given clearness
-index is the same with or without the scenes filled in from `cloud_cover`, before 2023 and after, and
-with weather from the nearest pixel instead of the box. At Ducke and Vera Cruz the central 0.8 km2
-gives the same as the whole box. Not yet tested: crowns against the box on the same BCI scenes.
+**Does BCI's different processing matter?** Little on average. In the 312 scenes that have both, the
+crowns are clear 0.35 of the time, the 50 ha plot in the new masks 0.37 and the whole 9 km box 0.38
+(standard errors of the differences from the crowns 0.010 and 0.016). The share for the plot follows
+the crowns scene by scene (r = 0.88) better than the box does (0.72), so most of the disagreement in a
+single scene is the larger area. The 138 other scenes that the calibration filled in from
+`cloud_cover` were given 0.055 but measure 0.024, a small error in the opposite direction.
 
-**More years.** The catalog keeps cloudy scenes from about July 2023, so July-December 2023 and
-January-November 2026 can be added without bias: 1,154 scenes at the five sites, and 653 at BCI for
-July 2023 to November 2026. The 2,166 older scenes of the five sites (2020 to mid-2023) lack many
-cloudy ones and would bias the fit toward clear sky.
+**Fewer passes since July 2025 at Dja, Lope and Danum.** Counting every catalog scene over the box
+center, previews included and with no filter on quality or cloud, July 2025-June 2026 has 0.48, 0.50
+and 0.57 times as many as the year before, on about half as many days. Preview scenes fell too (0.61-0.62
+times), as did scenes at least 90% cloudy (0.55-0.60) and, by as much or more, scenes under 20% cloudy
+(0.11, 0.33 and 0.61). Leaving out cloudy scenes would have kept the clear ones and lowered the mean
+cloud cover, which instead rose at Dja (0.71 to 0.82) and Lope (0.70 to 0.76) and stayed at 0.56 at
+Danum. So the catalog has fewer images there for a reason other than cloud; Planet has not confirmed
+why. At BCI, Ducke and Vera
+Cruz the ratio is 1.02-1.10. `pass_chance` averages July
+2023 to November 2026, so `predict` and `curves` overstate current viewing chances at those three
+sites; the tests above use the same period for passes and views and are not affected in this way.
+
+The drop is regional. Catalog counts at 39 land points (all PSScene items touching each point; ratio
+of July 2025-June 2026 to the year before) are 0.90-1.21 at all 11 points in the Americas, 1.01-1.25
+in Europe, Turkey, the Middle East and eastern China, and 0.89-1.00 in Thailand, Vietnam and Sumatra,
+but 0.42-0.79 at all 11 in Africa, 0.59 in central Borneo, 0.58 in Papua New Guinea, 0.71 in India and
+0.50 in Kazakhstan. The same satellites are involved: 98-100% of those that imaged Dja, Lope or Danum
+that year also imaged BCI, Ducke or Vera Cruz. Orbits and cloud cannot produce such a pattern, so it
+is probably a choice of where to image. Planet's support page on solar activity says that orbital
+drift can reduce the power for imaging, but we found no Planet statement on regional changes. For a
+tropics-wide map, pass rates must therefore be taken place by place and for a stated period.
+
+**Does the drop affect the fit?** The fitted quantity is P(clear view | image acquired), from historical
+averages of the weather by season, so the number of images cancels out as long as acquisition does not
+depend on cloud. Checked with CERES (model chance of clear sky on days with an image minus days
+without, within the same month): from July to December 2025 (where our CERES data end) no site differs
+(-0.017 to 0.006, all p >= 0.30). From October 2023 to June 2025, Dja does (0.055, p < 0.01), which
+raises its average by only about 0.01 because 77% of days had an image; the others are -0.005 to
+0.035 (p >= 0.07). Clear shares given the CERES weather of the moment did not change detectably at
+any site either. Two things are not controlled for: the chance of at least n views needs the pass
+rate, which is a separate input, and median pass time moved about 25 minutes later, which matters
+where cloud builds up through the morning.
+
+Open question for Planet support (on hold): did collection priorities change around July 2025 for
+Africa, Borneo and New Guinea, and will coverage return?
+
+**More years.** The catalog keeps cloudy scenes only from about July 2023. Scenes from 2020 to mid-2023
+lack many cloudy ones and would bias the fit toward clear sky.
 
 `calibration.json` and `predict` still use the BCI fit.
+
+## Coverage for wall-to-wall maps
+
+`scripts/nsrdb_coverage.py` (`fetch` in the base env, `plot` in `flower`) reads the pixel coordinates
+of every NSRDB product. NSRDB covers all land between 30S and 30N, so CERES is not needed there. From
+75S to 75N only Antarctica and a wedge of central Siberia (about 80-103E, 52-60N) need CERES, 4% of
+the land. At 60 sampled places in each product, all late-morning cloud values were usable.
+
+| Finest source | Pixel | Step | Years | Land, 30S-30N | Land, 75S-75N |
+|---|---|---|---|---|---|
+| GOES | 2 km | 10 min | 2018-2025 | 27.3% | 25.1% |
+| Himawari-8 | 2 km | 10 min | 2016-2020 | 23.6% | 22.0% |
+| Meteosat | 4 km | 15 min | 2005-2022 | 47.3% | 31.4% |
+| Meteosat Indian Ocean | 4 km | 15 min | 2017-2019 | 1.8% | 6.0% |
+| Polar orbiters | 2 km | 60 min | 2002-2025 | 0 | 11.3% |
+| CERES | 1 degree | 60 min | 2001 on | 0.0% | 4.1% |
+
+Figures: `figs/20270105_updates/solar_coverage_tropics` and `solar_coverage_75S_75N`. Caption: Finest
+source of cloud and sunlight data for each 0.1 degree cell of land, among NSRDB's GOES (blue),
+Himawari-8 (orange), Meteosat (green), Meteosat Indian Ocean (dark red) and polar-orbiter (purple)
+products and CERES SYN1deg (dark gray, shown only where NSRDB has no pixels). The legend gives the
+typical pixel spacing within the map, the time step and the years on record. Where two products have
+the same pixel size, the one with more years is shown. White circles are the six sites with Planet
+cloud masks. Ocean is left white, although CERES covers it.
 
 ## Limits
 

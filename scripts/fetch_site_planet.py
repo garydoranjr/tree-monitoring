@@ -462,7 +462,12 @@ def status(outdir):
     states = [api('GET', f'{ORDERS}/{i}')['state'] for i in orders.values()]
     click.echo('orders: ' + ', '.join(f'{states.count(s)} {s}' for s in sorted(set(states))))
     held = list((outdir / 'images').rglob('*.tif*'))
-    click.echo(f'images on disk: {len(held)} ({sum(f.stat().st_size for f in held) / 1e9:.1f} GB), '
+    def size(f):
+        try:
+            return f.stat().st_size
+        except FileNotFoundError:  # finished while being listed
+            return 0
+    click.echo(f'images on disk: {len(held)} ({sum(map(size, held)) / 1e9:.1f} GB), '
                f'{shutil.disk_usage(outdir).free / 1e9:.0f} GB free')
 
 
