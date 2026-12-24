@@ -150,6 +150,30 @@ version, which corrects only for the height of the sun, helps at Kirindy (0.105 
 reliably elsewhere (better at five of nine, p = 0.64). The model stays a straight line in the
 clearness index.
 
+### Year-to-year variation (tried, not used)
+
+Tested 2026-12-24 with ten sites and left out of the model for now. Each season of each year gets its
+own clear chance, drawn from a Beta distribution around the long-term mean with variance
+rho x mean x (1 - mean); clear views are then counted given that chance.
+
+- **Size:** rho, the correlation between two days of the same season and year, is 0.022 within a month
+  and 0.043 within 14 days from 5-18 years of NSRDB (mean over sites, pooled fit). Three years of
+  Planet masks give 0.035 (standard error 0.010) and 0.058 (0.021), so the two agree.
+- **Monthly errors at the nine sites other than BCI,** each predicted from the others (actual 0.078
+  over all site-months):
+
+| Uncertainty included | Expected error | Months in 80% range | Months in 95% range |
+|---|---|---|---|
+| sampling | 0.043 | 48% | 73% |
+| + year-to-year, and the few NSRDB years | 0.061 | 67% | 87% |
+| + lasting model error (rho 0.013, fitted on the other sites) | 0.077 | 79% | 93% |
+
+  With sites resampled, the 95% figure ranges from 85% to 98%.
+- **One view in 14 days:** the mean error falls from 0.064 to 0.045, but the cloudiest sites stay too
+  high (Luki 0.50 against 0.39 measured, Dja 0.57 against 0.44).
+- **To redo it:** the sampling term must allow for partly clear boxes, whose clear share varies about
+  half as much as a clear-or-cloudy outcome would. The test scripts were not kept in the repository.
+
 ### Results (2026-12-24, three water years)
 
 These tables were made with the earlier model, which also used the cloud share, and with CERES.
