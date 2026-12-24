@@ -83,6 +83,10 @@ Ordered 2026-12-23: 1,977 scenes from 2024-2025 (Ducke 413, Vera Cruz 473, Dja 3
 It can be stopped at any point and started again. Images are deleted once masked; only the masks
 stay.
 
+To keep the images (113.6 GB, 1,977 files), `fetch_site_planet.py images --dest DIR` downloads them
+from the same orders and makes no masks. It needs only `selection.csv` and `orders.json` from
+`validation/`, so it can run on another machine, and it can be stopped and repeated too.
+
 ## Limits
 
 - The calibration comes from one site. Whether it holds elsewhere is what the next images must show.

@@ -9,6 +9,8 @@ OmniCloudMask raster exists, so scenes are handled one by one and take little di
            and "preview" scenes included. Safe to repeat: orders already placed are not repeated.
   process  download each scene, check it against its published checksum, write its mask, and delete
            the image. Waits for orders that are not ready.
+  images   only download the images, and keep them all (about 114 GB). Needs no masking software or
+           GPU, so it also runs on gattaca2 (docs/gattaca2_cluster.md). Safe to stop and repeat.
   status   what is done and what is left.
   pause    ask a running `process` to stop once the scenes in hand are finished.
 
@@ -40,6 +42,7 @@ import signal
 import tempfile
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import click
@@ -358,6 +361,79 @@ def process(outdir, limit):
             w.join(timeout=90)
     click.echo(f'stopped: {n:,} done this run, {len(left):,} left, {len(failed)} masks failed'
                if left or failed else 'all done')
+
+
+@cli.command()
+@out_option
+@click.option('--dest', type=click.Path(file_okay=False, path_type=Path), required=True,
+              help='Images go to DEST/<site>/. Must not be OUTDIR/images, which `process` clears.')
+@click.option('--site', 'sites', multiple=True, help='Default: all.')
+@click.option('--limit', type=int, help='Stop after this many images.')
+def images(outdir, dest, sites, limit):
+    """Download every ordered image to DEST and keep it."""
+    if dest.resolve() == (outdir / 'images').resolve():
+        raise click.ClickException('`process` deletes from this folder; choose another')
+    sel, orders = load(outdir)
+    if sites:
+        sel = sel[sel.site.isin(sites)]
+    dest.mkdir(parents=True, exist_ok=True)
+    lock = open(dest / '.lock', 'w')
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        raise click.ClickException('already running')
+    for s in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(s, lambda *_: stop.set())
+    # a file gets its final name only after its checksum matched, so its presence means done
+    left = {r.scene: (r.order, dest / r.site / f'{r.scene}_4band.tif') for r in sel.itertuples()}
+    left = {k: v for k, v in left.items() if not v[1].exists()}
+    click.echo(f'{len(left):,} of {len(sel):,} images to do')
+    n, wait, absent = 0, 5, set()
+
+    def get(scene, link, md5):
+        try:
+            return scene, not stop.is_set() and download(link, md5, left[scene][1])
+        except (requests.RequestException, OSError) as e:
+            return scene, type(e).__name__
+
+    try:
+        while len(left) > len(absent) and not stop.is_set():
+            before = n
+            for name in sorted({o for k, (o, _) in left.items() if k not in absent}):
+                try:
+                    state, files, sums = delivered(orders[name])  # new links on every pass
+                except (requests.RequestException, ValueError):
+                    continue
+                mine = [k for k, (o, _) in left.items() if o == name]
+                if state in ENDED:
+                    absent.update(k for k in mine if k not in files)
+                mine = [k for k in mine if k in files]
+                if limit:
+                    mine = mine[:limit - n]
+                for k in mine:
+                    left[k][1].parent.mkdir(exist_ok=True)
+                with ThreadPoolExecutor(DOWNLOADERS) as pool:
+                    jobs = [pool.submit(get, k, files[k][1],
+                                        sums.get(files[k][0].rsplit('/', 1)[-1])) for k in mine]
+                    for job in as_completed(jobs):
+                        scene, ok = job.result()
+                        if ok is True:
+                            del left[scene]
+                            n += 1
+                        elif not stop.is_set():
+                            click.echo(f'{scene}: {ok or "damaged"}, will try again')
+                click.echo(f'{time.strftime("%H:%M")} {name}: {n:,} done this run, {len(left):,} left')
+                if stop.is_set() or n == limit:
+                    stop.set()
+                    break
+            wait = 5 if n > before else min(wait * 2, 300)
+            if len(left) > len(absent):
+                stop.wait(wait)
+    except InterruptedError:
+        pass
+    if absent:
+        click.echo(f'{len(absent)} not in the finished orders (expired?): {sorted(absent)[:5]}')
+    click.echo(f'stopped: {len(left):,} left' if left else 'all done')
 
 
 @cli.command()
