@@ -178,6 +178,20 @@ is probably a choice of where to image. Planet's support page on solar activity 
 drift can reduce the power for imaging, but we found no Planet statement on regional changes. For a
 tropics-wide map, pass rates must therefore be taken place by place and for a stated period.
 
+**Does the drop affect the fit?** The fitted quantity is P(clear view | image acquired), from historical
+averages of the weather by season, so the number of images cancels out as long as acquisition does not
+depend on cloud. Checked with CERES (model chance of clear sky on days with an image minus days
+without, within the same month): from July to December 2025 (where our CERES data end) no site differs
+(-0.017 to 0.006, all p >= 0.30). From October 2023 to June 2025, Dja does (0.055, p < 0.01), which
+raises its average by only about 0.01 because 77% of days had an image; the others are -0.005 to
+0.035 (p >= 0.07). Clear shares given the CERES weather of the moment did not change detectably at
+any site either. Two things are not controlled for: the chance of at least n views needs the pass
+rate, which is a separate input, and median pass time moved about 25 minutes later, which matters
+where cloud builds up through the morning.
+
+Open question for Planet support (on hold): did collection priorities change around July 2025 for
+Africa, Borneo and New Guinea, and will coverage return?
+
 **More years.** The catalog keeps cloudy scenes only from about July 2023. Scenes from 2020 to mid-2023
 lack many cloudy ones and would bias the fit toward clear sky.
 
