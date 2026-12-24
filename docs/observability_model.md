@@ -132,8 +132,23 @@ formula), with no curve, gave 0.076, and lowered Kirindy, where the winter sun i
 0.105. Matching single scenes to their weather at the four sites where NSRDB overlaps the images, the
 monthly error was 0.076 for clearness, 0.071 with a quadratic, and 0.070 for the clear-sky index with
 no curve. A logit of the index was rejected because it needs an arbitrary upper limit for the index.
-The model stays a straight line in the clearness index; the clear-sky index, from NSRDB's own
-clear-sky sunlight, is to be tested with all 16 sites.
+
+**Clear-sky index from NSRDB's own clear-sky sunlight: tested and not used.** With ten sites (Luki
+added), over the nine other than BCI:
+
+| Predictor | Error of the yearly mean | Monthly error |
+|---|---|---|
+| clearness index (in use) | 0.023 | 0.075 |
+| clear-sky index, NSRDB | 0.054 | 0.100 |
+| clear-sky index, Haurwitz formula | 0.021 | 0.073 |
+
+NSRDB's version is worse at seven of the nine sites (sign-flip p = 0.04). Whenever NSRDB sees no cloud
+the index is exactly 1, but Planet then finds 0.70 of the box clear at BCI and Ducke, 0.89 at Chamela
+and 0.96 at Vera Cruz. The clearness index still varies in those scenes (clear share 0.72 in the lowest
+quarter, 0.98 in the highest), probably because it also falls with humidity and haze. The Haurwitz
+version, which corrects only for the height of the sun, helps at Kirindy (0.105 against 0.124) but not
+reliably elsewhere (better at five of nine, p = 0.64). The model stays a straight line in the
+clearness index.
 
 ### Results (2026-12-24, three water years)
 
