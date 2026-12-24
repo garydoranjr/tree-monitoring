@@ -169,6 +169,11 @@ predictions are too timid; below 1, too extreme. Single passes are well calibrat
 too low where the sky is clearest (0.85 predicted, 0.91 measured). One view in 14 days is too
 confident: 0.84 predicted, 0.71 measured. Pooling can hide errors of opposite sign at different sites.
 
+BCI alone, fitted on the other eleven sites (`reliability --site bci`, twelve sites): the yearly means
+agree (one pass 0.277 predicted, 0.287 measured; 1+ views in 14 days 0.761 and 0.816; 3+ views 0.305
+and 0.309), but the seasons are too strong (slopes 0.60, 0.61 and 0.63). July and August are too low
+(one pass 0.10 and 0.13 predicted, 0.17 and 0.25 measured) and February too high (0.50 and 0.36).
+
 Figure `validation/reliability.png`: Measured share against predicted chance of a clear view in one
 Planet pass (left), of at least one clear view in 14 days (middle) and of at least three (right), at
 sites left out of the fit. Blue points are means over all sites within predicted-chance bins 0.1 wide,

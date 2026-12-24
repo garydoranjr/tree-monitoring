@@ -598,15 +598,15 @@ def slope(p, y, w):
 
 
 @cli.command()
-@click.option('--out', type=click.Path(path_type=Path), default=ROOT / 'validation/reliability.png',
-              show_default=True)
+@click.option('--site', 'only', help='Show one site, still fitted on all the others. Default: pool all.')
 @click.option('--draws', default=1000, show_default=True)
-def reliability(out, draws):
+def reliability(only, draws):
     """Of everything given a chance of about 30%, was 30% clear? Every site left out of its fit.
 
     Outcomes are clear shares of the box, not yes or no. Their mean is still the chance that a random
     place in the box is clear, so it should equal the prediction. Places in a scene share clouds and
     scenes share weather, so error bars resample whole months of each site, not scenes or blocks.
+    Writes validation/reliability[_SITE].png and .csv.
     """
     import matplotlib
     matplotlib.use('Agg')
@@ -617,10 +617,13 @@ def reliability(out, draws):
         d = got[got.site == site].merge(catalog(site)[['scene', 'time', 'local']])
         data[site], scenes[site] = (Climate(site, 'nsrdb'), doy_index(d.local), d.block.values), d
     with ProcessPoolExecutor(5) as pool:
-        t = pd.concat(pool.map(held_out_predictions, [(s, data, scenes[s]) for s in data]))
-    t.to_csv(ROOT / 'validation/reliability_points.csv', index=False)
+        t = pd.concat(pool.map(held_out_predictions, [(s, data, scenes[s]) for s in data
+                                                       if only in (None, s)]))
+    out = ROOT / f'validation/reliability{f"_{only}" if only else ""}.png'
+    if not only:
+        t.to_csv(ROOT / 'validation/reliability_points.csv', index=False)
     t['bin'] = np.minimum((t.predicted * 10).astype(int), 9)
-    rng, sites, tables = np.random.default_rng(0), list(data), []
+    rng, sites, tables = np.random.default_rng(0), list(t.site.unique()), []
     fig, axes = plt.subplots(1, 3, figsize=(10.5, 4), sharex=True, sharey=True, layout='constrained')
     for ax, what in zip(axes, EVENTS):
         d = t[t.what == what]
@@ -641,7 +644,7 @@ def reliability(out, draws):
             with np.errstate(invalid='ignore', divide='ignore'):
                 boot[k] = (np.bincount(g.bin, w * g.y, 10) - np.bincount(g.bin, w * g.p, 10)) / n
             pick = np.bincount(rng.integers(0, len(sites), len(sites)), minlength=len(sites))
-            v = pick[pd.Categorical(g.site, sites).codes] * g.n.values
+            v = (w if only else pick[pd.Categorical(g.site, sites).codes]) * g.n.values
             slopes.append(slope((g.p / g.n).values, (g.y / g.n).values, v)[1])
         b = d.groupby('bin').agg(n=('actual', 'size'), sites=('site', 'nunique'),
                                  predicted=('predicted', 'mean'), actual=('actual', 'mean'),
@@ -655,15 +658,16 @@ def reliability(out, draws):
         a = slope((g.p / g.n).values, (g.y / g.n).values, g.n.values)[1]
         click.echo(f'\n{what}: mean gap {(b.n * gap.abs()).sum() / b.n.sum():.3f}, predicted '
                    f'{d.predicted.mean():.3f}, actual {d.actual.mean():.3f}, slope {a:.2f} '
-                   f'({np.quantile(slopes, 0.025):.2f}-{np.quantile(slopes, 0.975):.2f}, sites resampled)')
+                   f'({np.quantile(slopes, 0.025):.2f}-{np.quantile(slopes, 0.975):.2f}, {"months" if only else "sites"} resampled)')
         click.echo(b.drop(columns='what').round(3).to_string())
         e = d.groupby(['site', 'bin']).agg(p=('predicted', 'mean'), y=('actual', 'mean'),
                                            n=('actual', 'size'))
         e = e[e.n >= 20]
         ax.plot([0, 1], [0, 1], color='#8a8984', lw=1)
-        ax.plot(e.p, e.y, 'o', ms=4, color='#b9b8b1', mew=0, label='One site')
+        if not only:
+            ax.plot(e.p, e.y, 'o', ms=4, color='#b9b8b1', mew=0, label='One site')
         ax.errorbar(b.predicted, b.actual, [np.maximum(b.actual - b.low, 0), np.maximum(b.high - b.actual, 0)],
-                    fmt='o', ms=8, lw=1.5, color='#257de0', mec='white', label='All sites')
+                    fmt='o', ms=8, lw=1.5, color='#257de0', mec='white', label=config()['sites'][only]['name'].split(',')[0] if only else 'All sites')
         ax.set_title(what[0].upper() + what[1:], fontsize=10, loc='left')
         ax.set(xlim=(0, 1), ylim=(0, 1), aspect='equal', xlabel='Predicted chance')
         ax.spines[['top', 'right']].set_visible(False)
@@ -671,7 +675,7 @@ def reliability(out, draws):
         ax.set_axisbelow(True)
     axes[0].set_ylabel('Measured share')
     axes[0].legend(frameon=False, fontsize=9, loc='upper left')
-    pd.concat(tables).to_csv(ROOT / 'validation/reliability.csv')
+    pd.concat(tables).to_csv(out.with_suffix('.csv'))
     fig.savefig(out, dpi=200)
     click.echo(out)
 
