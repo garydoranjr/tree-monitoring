@@ -1,7 +1,9 @@
 # Handoff: download the Planet images of five forest sites to gattaca2
 
-Status as of 2026-12-23: all 22 orders are finished at Planet and ready to download. The command
-was tested on the Mac (interrupt, resume, double start) but has **not been run on gattaca2**.
+Status as of 2026-12-23: **done.** All 1,977 images (106 GiB = 113.6 GB) are in
+`/scratch/tree-monitoring/observability_sites/images/`, every one MD5-checked, with the per-site counts
+in the table below and no `.part` files left. The run took about 20 minutes (~100 images a minute) in a
+Slurm job on a compute node (cn009). The rest of this file is kept as a record of how it was done.
 
 ## Goal
 

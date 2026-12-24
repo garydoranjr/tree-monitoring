@@ -90,5 +90,9 @@ Globus to gattaca2 has had outages.
 `rsync` from the Mac (`gattaca2:/scratch/tree-monitoring/...`) works.
 
 **Planet images of the observability sites** (113.6 GB) can be downloaded straight to the cluster:
-see [handoff_site_images_gattaca2.md](handoff_site_images_gattaca2.md). Not yet run there
-(2026-12-23).
+see [handoff_site_images_gattaca2.md](handoff_site_images_gattaca2.md). Done on 2026-12-23: all
+1,977 are in `/scratch/tree-monitoring/observability_sites/images/`.
+
+**Compute nodes reach the internet** (tested 2026-12-23 from cn009 in a `compute` job): the Planet
+download ran there at about 100 images (~6 GB) a minute, so long downloads need not run on the login
+node.
