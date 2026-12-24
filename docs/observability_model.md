@@ -127,13 +127,29 @@ the other five, BCI included, sites weighted equally. Mean over the five sites o
 - Predicting BCI from the other five gives a monthly error of 0.079 (NSRDB) and 0.108 (CERES), so
   the pooled fit is worse there than BCI's own.
 - With NSRDB, Vera Cruz stays 0.11 low. No other site is as clear, so it is an extrapolation.
-- Six sites are few, and these differences have no useful significance test.
+- **Significance** (2,000 resamples of half-month blocks within each month). The BCI fit's error in
+  the yearly mean differs from zero at four of five sites with NSRDB (not Ducke) and at all five with
+  CERES, also after allowing for two years not being typical ones. The gain from pooling is not
+  established for new sites: with five sites the smallest possible two-sided sign-flip p is 0.0625,
+  which CERES reaches on all three measures and NSRDB only for the 14-day chance (p = 0.44 and 0.50
+  for the others).
 
 **Where the error comes from** (checked after seeing the results). With the measured monthly clear
 share put in, the model gives the chance of one view in 14 days within 0.03 at every site, so passes
 and independent days are not the problem; the step from weather to clear views is. At the moment of a
 pass, a clearness index of 0.7-0.8 means a clear share of 0.64 at BCI, 0.68 at Ducke and 0.91 at Vera
-Cruz (NSRDB). Why BCI differs is not known. NSRDB overlaps the images only at the GOES sites.
+Cruz (NSRDB), so Vera Cruz is the odd one out, not BCI. NSRDB overlaps the images only at the GOES
+sites.
+
+**Does BCI's different processing matter?** Apparently little. Its clear share at a given clearness
+index is the same with or without the scenes filled in from `cloud_cover`, before 2023 and after, and
+with weather from the nearest pixel instead of the box. At Ducke and Vera Cruz the central 0.8 km2
+gives the same as the whole box. Not yet tested: crowns against the box on the same BCI scenes.
+
+**More years.** The catalog keeps cloudy scenes from about July 2023, so July-December 2023 and
+January-November 2026 can be added without bias: 1,154 scenes at the five sites, and 653 at BCI for
+July 2023 to November 2026. The 2,166 older scenes of the five sites (2020 to mid-2023) lack many
+cloudy ones and would bias the fit toward clear sky.
 
 `calibration.json` and `predict` still use the BCI fit.
 
