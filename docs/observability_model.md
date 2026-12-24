@@ -150,6 +150,33 @@ version, which corrects only for the height of the sun, helps at Kirindy (0.105 
 reliably elsewhere (better at five of nine, p = 0.64). The model stays a straight line in the
 clearness index.
 
+### Calibration (interim, eleven sites)
+
+`site_observability.py reliability` pools everything given a similar chance and compares it with how
+often it happened, with each site predicted from a fit to the others (three water years). The outcome
+is a clear share of the box, not yes or no. Its mean is still the chance that a random place in the box
+is clear, so it should equal the prediction however the clear part is spread among scenes. Places in
+one scene share clouds and scenes share weather, so error bars resample whole months of each site.
+
+| Chance of | Predicted, mean | Measured, mean | Mean gap over bins | Slope (ideal 1) |
+|---|---|---|---|---|
+| a clear view in one pass | 0.360 | 0.355 | 0.021 | 1.12 (0.98-1.25) |
+| 1+ views in 14 days | 0.769 | 0.721 | 0.054 | 0.79 (0.65-0.96) |
+| 3+ views in 14 days | 0.385 | 0.365 | 0.033 | 0.88 (0.78-1.01) |
+
+The slope is that of measured on predicted log odds, with 95% ranges from resampling sites: above 1,
+predictions are too timid; below 1, too extreme. Single passes are well calibrated, apart from being
+too low where the sky is clearest (0.85 predicted, 0.91 measured). One view in 14 days is too
+confident: 0.84 predicted, 0.71 measured. Pooling can hide errors of opposite sign at different sites.
+
+Figure `validation/reliability.png`: Measured share against predicted chance of a clear view in one
+Planet pass (left), of at least one clear view in 14 days (middle) and of at least three (right), at
+sites left out of the fit. Blue points are means over all sites within predicted-chance bins 0.1 wide,
+with 95% ranges from resampling months within sites; gray points are the same means for single sites
+(at least 20 scenes or dates); the gray line marks perfect calibration. Measured shares are the
+fraction of a 9 km box that was clear, or that had the views, in Planet cloud masks from October 2023
+to September 2026; predictions use NSRDB averages by day of year.
+
 ### Year-to-year variation (tried, not used)
 
 Tested 2026-12-24 with ten sites and left out of the model for now. Each season of each year gets its

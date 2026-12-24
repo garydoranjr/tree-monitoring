@@ -19,7 +19,8 @@ Joins the three parts of the observability model (docs/observability_model.md):
 
 Subcommands: calibrate (fit at BCI, tested on years left out), validate (against the crown views
 at BCI), sites (against Planet cloud masks at every site),
-cross-validate (fit on all sites but one), ablate (leave out a weather term), frozen (against predictions saved in advance), plot, predict (one event), and curves (every site, every day of year).
+cross-validate (fit on all sites but one), ablate (leave out a weather term),
+reliability (are things given a chance of 30% seen 30% of the time?), frozen (against predictions saved in advance), plot, predict (one event), and curves (every site, every day of year).
 
     python scripts/site_observability.py calibrate
     python scripts/site_observability.py predict ducke --center 2025-08-15 --days 14 --n 3
@@ -557,6 +558,122 @@ def cross_validate():
         click.echo(f'\nmean over {name} ({u.site.nunique()})\n' + u.groupby(
             ['source', 'model'], sort=False)[
                 ['bias', 'abs_bias', 'month_rmse', 'month_r', 'error_14d']].mean().round(3).to_string())
+
+
+EVENTS = {'clear in one pass': None, '1+ views in 14 days': 1, '3+ views in 14 days': 3}
+
+
+def held_out_predictions(job):
+    """Predicted chance and measured clear share for one site, from a fit to the others.
+
+    One row per scene (`clear in one pass`) and per center date of a 14-day event. `actual` is the
+    share of the box's blocks that were clear, or that had the views.
+    """
+    site, data, scenes = job
+    climate, i, y = data[site]
+    clear = climate(fit_sites([v for k, v in data.items() if k != site], load_coef('nsrdb'),
+                              [True] * (1 + len(PREDICTORS))))
+    rows = [pd.DataFrame({'what': 'clear in one pass', 'date': scenes.local.dt.normalize().values,
+                          'predicted': clear[i], 'actual': y})]
+    days = pd.date_range(TEST_START, TEST_END, inclusive='left')
+    views = grid_views(scenes, days)
+    cum = np.concatenate([np.zeros((len(views), 1), int), np.cumsum(views, 1)], 1)
+    c = np.arange(7, len(days) - 6)
+    q = om.daily_views(pass_chance(site, TEST_START, TEST_END, scenes.sort_values('time')), clear, RHO)
+    for what, n in EVENTS.items():
+        if n:
+            rows.append(pd.DataFrame({
+                'what': what, 'date': days[c], 'predicted': om.at_least(q, 14, n)[doy_index(days[c])],
+                'actual': (cum[:, c + 7] - cum[:, c - 7] >= n).mean(0)}))
+    return pd.concat(rows).assign(site=site)
+
+
+def slope(p, y, w):
+    """Intercept and slope of the outcome's log odds on the predicted log odds (ideal 0 and 1)."""
+    p = np.clip(p, 1e-3, 1 - 1e-3)
+    x = np.column_stack([np.ones(len(p)), np.log(p / (1 - p))])
+    return minimize(lambda b: ((w * (np.logaddexp(0, x @ b) - y * (x @ b))).sum(),
+                               x.T @ (w * (logistic(x @ b) - y))), [0., 1.], jac=True,
+                    method='BFGS').x
+
+
+@cli.command()
+@click.option('--out', type=click.Path(path_type=Path), default=ROOT / 'validation/reliability.png',
+              show_default=True)
+@click.option('--draws', default=1000, show_default=True)
+def reliability(out, draws):
+    """Of everything given a chance of about 30%, was 30% clear? Every site left out of its fit.
+
+    Outcomes are clear shares of the box, not yes or no. Their mean is still the chance that a random
+    place in the box is clear, so it should equal the prediction. Places in a scene share clouds and
+    scenes share weather, so error bars resample whole months of each site, not scenes or blocks.
+    """
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    got = pd.read_csv(ROOT / 'validation/clear_fraction.csv')
+    data, scenes = {}, {}
+    for site in measured_sites(pd.read_csv(ROOT / 'validation/selection.csv'), got):
+        d = got[got.site == site].merge(catalog(site)[['scene', 'time', 'local']])
+        data[site], scenes[site] = (Climate(site, 'nsrdb'), doy_index(d.local), d.block.values), d
+    with ProcessPoolExecutor(5) as pool:
+        t = pd.concat(pool.map(held_out_predictions, [(s, data, scenes[s]) for s in data]))
+    t.to_csv(ROOT / 'validation/reliability_points.csv', index=False)
+    t['bin'] = np.minimum((t.predicted * 10).astype(int), 9)
+    rng, sites, tables = np.random.default_rng(0), list(data), []
+    fig, axes = plt.subplots(1, 3, figsize=(10.5, 4), sharex=True, sharey=True, layout='constrained')
+    for ax, what in zip(axes, EVENTS):
+        d = t[t.what == what]
+        month = d.date.dt.strftime('%Y%m')
+        # sums per site, month and bin, so that a resample is only a weighting of rows
+        g = d.groupby(['site', month.rename('month'), 'bin']).agg(
+            n=('actual', 'size'), p=('predicted', 'sum'), y=('actual', 'sum')).reset_index()
+        unit, units = pd.factorize(g.site + g.month)
+        home = pd.Series(units).str[:-6].values
+        boot, slopes = np.full((draws, 10), np.nan), []
+        for k in range(draws):
+            w = np.zeros(len(units))
+            for s in sites:
+                j = np.flatnonzero(home == s)
+                w[j] = np.bincount(rng.integers(0, len(j), len(j)), minlength=len(j))
+            w = w[unit]
+            n = np.bincount(g.bin, w * g.n, 10)
+            with np.errstate(invalid='ignore', divide='ignore'):
+                boot[k] = (np.bincount(g.bin, w * g.y, 10) - np.bincount(g.bin, w * g.p, 10)) / n
+            pick = np.bincount(rng.integers(0, len(sites), len(sites)), minlength=len(sites))
+            v = pick[pd.Categorical(g.site, sites).codes] * g.n.values
+            slopes.append(slope((g.p / g.n).values, (g.y / g.n).values, v)[1])
+        b = d.groupby('bin').agg(n=('actual', 'size'), sites=('site', 'nunique'),
+                                 predicted=('predicted', 'mean'), actual=('actual', 'mean'),
+                                 mostly_clear=('actual', lambda v: (v > 0.9).mean()),
+                                 mostly_not=('actual', lambda v: (v < 0.1).mean()))
+        gap = b.actual - b.predicted
+        lo, hi = np.nanquantile(boot[:, b.index], [0.025, 0.975], axis=0)
+        b['low'], b['high'] = b.predicted + lo, b.predicted + hi
+        b.insert(0, 'what', what)
+        tables.append(b)
+        a = slope((g.p / g.n).values, (g.y / g.n).values, g.n.values)[1]
+        click.echo(f'\n{what}: mean gap {(b.n * gap.abs()).sum() / b.n.sum():.3f}, predicted '
+                   f'{d.predicted.mean():.3f}, actual {d.actual.mean():.3f}, slope {a:.2f} '
+                   f'({np.quantile(slopes, 0.025):.2f}-{np.quantile(slopes, 0.975):.2f}, sites resampled)')
+        click.echo(b.drop(columns='what').round(3).to_string())
+        e = d.groupby(['site', 'bin']).agg(p=('predicted', 'mean'), y=('actual', 'mean'),
+                                           n=('actual', 'size'))
+        e = e[e.n >= 20]
+        ax.plot([0, 1], [0, 1], color='#8a8984', lw=1)
+        ax.plot(e.p, e.y, 'o', ms=4, color='#b9b8b1', mew=0, label='One site')
+        ax.errorbar(b.predicted, b.actual, [np.maximum(b.actual - b.low, 0), np.maximum(b.high - b.actual, 0)],
+                    fmt='o', ms=8, lw=1.5, color='#257de0', mec='white', label='All sites')
+        ax.set_title(what[0].upper() + what[1:], fontsize=10, loc='left')
+        ax.set(xlim=(0, 1), ylim=(0, 1), aspect='equal', xlabel='Predicted chance')
+        ax.spines[['top', 'right']].set_visible(False)
+        ax.grid(color='#e1e0d9', lw=0.6)
+        ax.set_axisbelow(True)
+    axes[0].set_ylabel('Measured share')
+    axes[0].legend(frameon=False, fontsize=9, loc='upper left')
+    pd.concat(tables).to_csv(ROOT / 'validation/reliability.csv')
+    fig.savefig(out, dpi=200)
+    click.echo(out)
 
 
 TERMS = {'clearness + cloud': [True, True, True], 'clearness only': [True, True, False],
