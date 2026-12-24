@@ -19,6 +19,7 @@ which exists only for BCI.
 | `scripts/site_observability.py validate` | compares with crown views at BCI | `bci_validation.csv` |
 | `scripts/site_observability.py curves` | all sites, every day of year | `site_curves.csv` |
 | `scripts/site_observability.py predict` | one event | printed |
+| `scripts/fetch_site_planet.py` (`flower` env) | orders 2024-2025 scenes of the other five sites, makes their cloud masks and deletes the images | `validation/` |
 | `scripts/observability_model.py check` | Monte Carlo test of the probabilities | printed |
 
 Sites are 9 x 9 km boxes, the same size everywhere, in `config/observability_sites.yml`: BCI and the
@@ -68,6 +69,19 @@ project's own plots.
 - **Independent days:** real weather comes in spells. Placing events on real past dates instead
   (`nsrdb_sequence` in `bci_validation.csv`; a check, not used to predict) lowers the chance of one
   view by up to 0.02 at BCI and 0.03 at the other sites.
+
+## Planet images at the other sites
+
+Ordered 2026-12-23: 1,977 scenes from 2024-2025 (Ducke 413, Vera Cruz 473, Dja 386, Lope 322, Danum
+383), every one that covers at least 90% of the site's box, cloudy and preview scenes included.
+
+    export KMP_DUPLICATE_LIB_OK=TRUE
+    python scripts/fetch_site_planet.py process   # start, or go on after a stop
+    python scripts/fetch_site_planet.py status
+    python scripts/fetch_site_planet.py pause
+
+It can be stopped at any point and started again. Images are deleted once masked; only the masks
+stay.
 
 ## Limits
 
