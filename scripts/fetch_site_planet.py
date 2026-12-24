@@ -6,10 +6,11 @@ OmniCloudMask raster exists, so scenes are handled one by one and take little di
 
   order    choose the scenes and submit the orders. Every catalog scene (planet_catalog.py) of
            --start to --end that covers at least 90% of a site's box and has a 4-band product, cloudy
-           and "preview" scenes included. Safe to repeat: orders already placed are not repeated.
+           and "preview" scenes included. Safe to repeat: orders already placed are not repeated, and
+           scenes of a wider --start to --end or another --site are added to the earlier ones.
   process  download each scene, check it against its published checksum, write its mask, and delete
            the image. Waits for orders that are not ready.
-  images   only download the images, and keep them all (about 114 GB). Needs no masking software or
+  images   only download the images, and keep them all (about 195 GB). Needs no masking software or
            GPU, so it also runs on gattaca2 (docs/gattaca2_cluster.md). Safe to stop and repeat.
   status   what is done and what is left.
   pause    ask a running `process` to stop once the scenes in hand are finished.
@@ -117,31 +118,36 @@ out_option = click.option('--outdir', type=click.Path(file_okay=False, path_type
 @cli.command()
 @out_option
 @click.option('--site', 'sites', multiple=True,
-              default=('ducke', 'vera_cruz', 'dja', 'lope', 'danum'), show_default=True)
-@click.option('--start', default='2024-01-01', show_default=True, help='UTC.')
-@click.option('--end', default='2026-01-01', show_default=True, help='First day left out.')
+              default=('bci', 'ducke', 'vera_cruz', 'dja', 'lope', 'danum'), show_default=True)
+@click.option('--start', default='2023-10-01', show_default=True, help='UTC.')
+@click.option('--end', default='2026-10-01', show_default=True, help='First day left out.')
 @click.option('--dry-run', is_flag=True, help='Choose the scenes but order nothing.')
 def order(outdir, sites, start, end, dry_run):
     """Choose the scenes and submit the orders."""
     cfg = yaml.safe_load(SITES_YML.read_text())
     outdir.mkdir(parents=True, exist_ok=True)
     path = outdir / 'selection.csv'
-    if path.exists():
-        sel = pd.read_csv(path)
-        click.echo('using the scenes chosen before (selection.csv)')
-    else:
-        rows = []
-        for site in sites:
-            d = pd.read_csv(ROOT / f'catalog/{site}.csv')
-            d = d[(d.acquired >= start) & (d.acquired < end) & d.has_ortho_4b
-                  & (d.box_share >= MIN_BOX_SHARE)].sort_values('acquired').reset_index(drop=True)
-            rows.append(pd.DataFrame({
-                'site': site, 'scene': d.scene, 'acquired': d.acquired,
-                'publishing_stage': d.publishing_stage, 'cloud_cover': d.cloud_cover,
-                'order': [f'observability_{site}_{i // ORDER_SIZE + 1:02d}' for i in d.index]}))
-        sel = pd.concat(rows)
+    old = pd.read_csv(path) if path.exists() else pd.DataFrame(columns=['site', 'scene', 'order'])
+    rows = [old]
+    for site in sites:
+        d = pd.read_csv(ROOT / f'catalog/{site}.csv')
+        have = old[old.site == site]
+        d = d[(d.acquired >= start) & (d.acquired < end) & d.has_ortho_4b
+              & (d.box_share >= MIN_BOX_SHARE) & ~d.scene.isin(have.scene)
+              ].sort_values('acquired').reset_index(drop=True)
+        first = have.order.str.rsplit('_', n=1).str[-1].astype(int).max() + 1 if len(have) else 1
+        rows.append(pd.DataFrame({
+            'site': site, 'scene': d.scene, 'acquired': d.acquired,
+            'publishing_stage': d.publishing_stage, 'cloud_cover': d.cloud_cover,
+            'order': [f'observability_{site}_{first + i // ORDER_SIZE:02d}' for i in d.index]}))
+    new = sum(map(len, rows[1:]))
+    click.echo(f'{len(old):,} scenes chosen before, {new:,} new')
+    if new:
+        sel = pd.concat([x for x in rows if len(x)], ignore_index=True)
         if not dry_run:
             write_atomic(path, sel.to_csv(index=False))
+    else:
+        sel = old
     click.echo(sel.groupby('site', sort=False).agg(
         scenes=('scene', 'size'), orders=('order', 'nunique')).to_string())
     if dry_run:

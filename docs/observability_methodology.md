@@ -28,7 +28,8 @@ upstream provenance is not documented:
 - `scripts/plot_planet_image_fraction_monthly.py` — its input CSV (with
   a `date` column) is not produced by any documented script.
 - `scripts/planet_catalog.py`, `scripts/fetch_nsrdb.py`,
-  `scripts/fetch_ceres.py`, `scripts/observability_model.py` and
+  `scripts/fetch_ceres.py`, `scripts/fetch_site_planet.py`,
+  `scripts/site_clear_fraction.py`, `scripts/observability_model.py` and
   `scripts/site_observability.py` — observability at any site from
   geostationary cloud data, with sites in
   `config/observability_sites.yml`. They download from online services, so

@@ -19,12 +19,14 @@ Joins the three parts of the observability model (docs/observability_model.md):
                 would give, only to show what assuming independent days costs.
 
 Subcommands: calibrate (fit at BCI, tested on years left out), validate (against the crown views
-at BCI), predict (one event), and curves (every site, every day of year).
+at BCI), sites (against Planet cloud masks at the other sites),
+cross-validate (fit on all sites but one), plot, predict (one event), and curves (every site, every day of year).
 
     python scripts/site_observability.py calibrate
     python scripts/site_observability.py predict ducke --center 2025-08-15 --days 14 --n 3
 """
 import json
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import click
@@ -241,9 +243,9 @@ def passes_per_day(times):
     return pd.Series(out, dtype=int)
 
 
-def pass_chance(site, start=COMPLETE_FROM, end='2026-12-01'):
+def pass_chance(site, start=COMPLETE_FROM, end='2026-12-01', c=None):
     """P(K = 0..KMAX passes) for each day of year, with a yearly and half-yearly cycle."""
-    c = catalog(site)
+    c = catalog(site) if c is None else c
     days = pd.date_range(start, pd.Timestamp(end) - pd.Timedelta(days=1))
     k = passes_per_day(c.local).reindex(days, fill_value=0)
     x = lambda d: np.column_stack([np.ones(len(d))] + [  # noqa: E731
@@ -322,6 +324,263 @@ def validate():
     d = pd.DataFrame(rows)
     d.to_csv(ROOT / 'bci_validation.csv', index=False)
     click.echo(d.round(2).to_string(index=False))
+
+
+def grid_views(d, days):
+    """Clear views at least an hour apart, per grid block and day, from clear_fraction.csv rows."""
+    unpack = lambda x: np.unpackbits(np.frombuffer(bytes.fromhex(x), np.uint8))  # noqa: E731
+    seen = np.array([unpack(x) for x in d.grid_seen], bool)
+    minute = (d.local - days[0]).dt.total_seconds().values / 60
+    out, last = np.zeros((seen.shape[1], len(days)), np.int16), np.full(seen.shape[1], -np.inf)
+    for i in np.argsort(minute, kind='stable'):
+        k = int(minute[i] // 1440)
+        if 0 <= k < len(days):
+            new = seen[i] & (minute[i] - last >= MIN_GAP.total_seconds() / 60)
+            out[new, k] += 1
+            last[new] = minute[i]
+    return out
+
+
+@cli.command()
+def sites():
+    """Compare the model with Planet cloud masks at the sites it was not fitted to.
+
+    Uses site_clear_fraction.py's table for every site whose scenes are all masked and measured.
+    The model is as fitted at BCI. Tables: scene (weather of the same moment against the clear share
+    of each scene), season (historical average against the clear share by month) and events (chance
+    of n views, with the passes of the scenes that were ordered).
+    """
+    sel = pd.read_csv(ROOT / 'validation/selection.csv')
+    got = pd.read_csv(ROOT / 'validation/clear_fraction.csv')
+    coef = json.loads((ROOT / 'calibration.json').read_text())
+    days = pd.date_range('2024-01-01', '2025-12-31')
+    month = days.month.values
+    rows = {'scene': [], 'season': [], 'events': [], 'months': []}
+    rms = lambda a: float(np.sqrt(np.mean(np.square(a))))  # noqa: E731
+    for site in sel.site.unique():
+        d = got[got.site == site].merge(catalog(site)[['scene', 'time', 'local', 'cloud_cover']])
+        if len(d) < (sel.site == site).sum():
+            click.echo(f'{site}: {len(d)} of {(sel.site == site).sum()} scenes measured, left out')
+            continue
+        m = d.local.dt.month
+        seen = d.block.groupby(m)
+        # sampling error of a monthly mean; scenes of one week share their weather, so by week
+        week = d.groupby([m.rename('m'), d.local.dt.strftime('%G%V').rename('w')]).block.agg(
+            ['mean', 'size'])
+        se = week.groupby('m').apply(
+            lambda g: np.sqrt((g['size'] ** 2 * (g['mean'] - np.average(
+                g['mean'], weights=g['size'])) ** 2).sum()) / g['size'].sum())
+        views = grid_views(d, days)
+        cum = np.concatenate([np.zeros((len(views), 1), int), np.cumsum(views, 1)], 1)
+        chance = pass_chance(site, '2024-01-01', '2026-01-01', d.sort_values('time'))
+        for source in ('nsrdb', 'ceres'):
+            b = np.array([coef[source]['coef'][k] for k in ('intercept', 'kt', 'cloud')])
+            w = weather(site, source)
+            x = match(d.time, w, source)
+            ok = x.notna().all(axis=1).values
+            if ok.mean() > 0.5:
+                p = logistic(design(x[ok]) @ b)
+                y = d.block[ok].values
+                g = pd.DataFrame({'y': y, 'p': p}).groupby(m[ok].values).mean()
+                rows['scene'].append({
+                    'site': site, 'source': source, 'n': int(ok.sum()), 'actual': y.mean(),
+                    'model': p.mean(), 'scene_r': np.corrcoef(y, p)[0, 1],
+                    'month_r': g.y.corr(g.p), 'month_rmse': rms(g.y - g.p)})
+            clear = clear_chance(site, source)
+            p = pd.Series(clear[doy_index(d.local)])
+            y, p = seen.mean(), p.groupby(m.values).mean()
+            r = {'site': site, 'source': source, 'actual': d.block.mean(),
+                 'model': clear[doy_index(d.local)].mean(), 'month_r': y.corr(p),
+                 'month_rmse': rms(y - p), 'sampling_error': rms(se),
+                 'flat_rmse': rms(y - d.block.mean())}
+            if source == 'ceres':  # how unusual were these two years?
+                day = clear_by_date(site, source)
+                two = day[day.index.isin(days)]
+                r['years_vs_usual'] = two.mean() - clear[doy_index(two.index)].mean()
+            rows['season'].append(r)
+            rows['months'].append(pd.DataFrame({
+                'site': site, 'source': source, 'month': y.index, 'n': seen.size().values,
+                'actual': y.values, 'se': se.values, 'model': p.values}))
+            q = om.daily_views(chance, clear, RHO)
+            for width in (7, 14, 28):
+                c = np.arange(width // 2, len(days) - (width - width // 2) + 1)
+                v = cum[:, c + width - width // 2] - cum[:, c - width // 2]
+                for n in (1, 3):
+                    a, e = (v >= n).mean(0), om.at_least(q, width, n)[doy_index(days[c])]
+                    a, e = (pd.Series(z).groupby(month[c]).mean() for z in (a, e))
+                    rows['events'].append({'site': site, 'source': source, 'days': width, 'n': n,
+                                           'actual': a.mean(), 'model': e.mean(),
+                                           'month_rmse': rms(a - e)})
+    if not rows['season']:
+        return
+    for k, t in rows.items():
+        t = pd.concat(t) if k == 'months' else pd.DataFrame(t)
+        t.to_csv(ROOT / f'validation/test_{k}.csv', index=False)
+        if k != 'months':
+            click.echo(f'\n{k}\n' + t.round(3).to_string(index=False))
+
+
+class Climate:
+    """clear_chance for one site and source as a fast function of the coefficients."""
+
+    def __init__(self, site, source):
+        off = pd.Timedelta(hours=config()['sites'][site]['utc_offset'])
+        w = weather(site, source)
+        local = w.index + off
+        c = catalog(site)
+        c = pd.DatetimeIndex(c[c.time >= COMPLETE_FROM].local)
+        lo, hi = np.quantile(c.hour + c.minute / 60, [0.05, 0.95])
+        h = np.asarray(local.hour + local.minute / 60)
+        ok = (h > lo - (source == 'ceres')) & (h <= hi)
+        self.x, day = design(w[ok]), local[ok].normalize()
+        self.i, days = pd.factorize(day)
+        self.n = np.bincount(self.i)
+        all_days = pd.date_range(day.min(), day.max())
+        self.doy, self.have = doy_index(days), np.bincount(doy_index(days), minlength=om.DAYS)
+        self.total = np.bincount(doy_index(all_days), minlength=om.DAYS)
+        if (self.have == 0).any():
+            raise ValueError(f'{site} {source}: a day of year has no weather')
+
+    def __call__(self, b):
+        # a missing day takes the mean of its day of year, which leaves that mean unchanged
+        day = np.bincount(self.i, logistic(self.x @ b)) / self.n
+        return running_mean(np.bincount(self.doy, day, om.DAYS) / self.have)
+
+
+def fit_sites(data, start, free):
+    """Coefficients that best predict clear shares from historical averages, sites weighted equally.
+
+    data: list of (Climate, day-of-year index of each scene, clear share of each scene). `free` says
+    which coefficients may move from `start`.
+    """
+    free = np.array(free)
+
+    def loss(z):
+        b = start.copy()
+        b[free] = z
+        out = 0
+        for climate, i, y in data:
+            p = np.clip(climate(b)[i], 1e-6, 1 - 1e-6)
+            out -= np.mean(y * np.log(p) + (1 - y) * np.log(1 - p))
+        return out + 1e-5 * ((b - start) ** 2).sum()
+    r = minimize(loss, start[free], method='Nelder-Mead',
+                 options={'xatol': 1e-3, 'fatol': 1e-7, 'maxiter': 2000})
+    if not r.success:
+        raise RuntimeError(r.message)
+    b = start.copy()
+    b[free] = r.x
+    return b
+
+
+def leave_one_out(source):
+    """Rows of the `cross-validate` table for one weather source."""
+    coef = json.loads((ROOT / 'calibration.json').read_text())[source]['coef']
+    start = np.array([coef[k] for k in ('intercept', 'kt', 'cloud')])
+    got = pd.read_csv(ROOT / 'validation/clear_fraction.csv')
+    sel = pd.read_csv(ROOT / 'validation/selection.csv')
+    data, month, scenes = {}, {}, {}
+    for site in ['bci', *sel.site.unique()]:
+        if site == 'bci':
+            d = bci_scenes().rename(columns={'seen': 'block'})
+        else:
+            d = got[got.site == site].merge(catalog(site)[['scene', 'time', 'local']])
+            if len(d) < (sel.site == site).sum():
+                click.echo(f'{site}: not all scenes measured, left out')
+                continue
+        data[site] = Climate(site, source), doy_index(d.local), d.block.values
+        month[site], scenes[site] = d.local.dt.month.values, d
+    days = pd.date_range('2024-01-01', '2025-12-31')
+    rows = []
+    for site, (climate, i, y) in data.items():
+        others = [v for k, v in data.items() if k != site]
+        fits = {'BCI only': start if site != 'bci' else None,
+                'BCI + shift': fit_sites(others, start, [True, False, False])
+                if site != 'bci' else None,
+                'all other sites': fit_sites(others, start, [True] * 3)}
+        level = np.mean([v[2].mean() for v in others])
+        g = pd.Series(y).groupby(month[site]).mean()
+        for name, b in {**fits, 'constant': level}.items():
+            if b is None:
+                continue
+            clear = np.full(om.DAYS, b) if name == 'constant' else climate(b)
+            p = pd.Series(clear[i]).groupby(month[site]).mean()
+            r = {'source': source, 'site': site, 'model': name, 'actual': y.mean(),
+                 'predicted': clear[i].mean(), 'bias': clear[i].mean() - y.mean(),
+                 'month_rmse': np.sqrt(((p - g) ** 2).mean()),
+                 'month_r': np.nan if name == 'constant' else p.corr(g)}
+            if site != 'bci':
+                v = grid_views(scenes[site], days)
+                cum = np.concatenate([np.zeros((len(v), 1), int), np.cumsum(v, 1)], 1)
+                c = np.arange(7, len(days) - 6)
+                q = om.daily_views(pass_chance(site, '2024-01-01', '2026-01-01',
+                                               scenes[site].sort_values('time')), clear, RHO)
+                r['seen_14d'] = (cum[:, c + 7] - cum[:, c - 7] >= 1).mean()
+                r['predicted_14d'] = om.at_least(q, 14, 1)[doy_index(days[c])].mean()
+            if name != 'constant':
+                r |= dict(zip(('intercept', 'kt', 'cloud'), b))
+            rows.append(r)
+    return pd.DataFrame(rows)
+
+
+@cli.command('cross-validate')
+def cross_validate():
+    """Does fitting on several sites help? Predict each site from a model that has not seen it.
+
+    `BCI only` is the model in use. `BCI + shift` keeps its response to weather and fits the
+    intercept on the other sites. `all other sites` fits everything on them. `constant` is their mean
+    clear share, with no weather at all. Fits use historical averages, as predictions do, because
+    NSRDB ends before the test images at three sites.
+    """
+    with ProcessPoolExecutor(2) as pool:
+        d = pd.concat(pool.map(leave_one_out, ('nsrdb', 'ceres')))
+    d.to_csv(ROOT / 'validation/cross_validation.csv', index=False)
+    click.echo(d.round(3).to_string(index=False))
+    away = d[d.site != 'bci']
+    t = away.assign(abs_bias=away.bias.abs(), error_14d=(away.predicted_14d - away.seen_14d).abs())
+    click.echo('\nmean over the sites other than BCI\n' + t.groupby(['source', 'model'], sort=False)[
+        ['bias', 'abs_bias', 'month_rmse', 'month_r', 'error_14d']].mean().round(3).to_string())
+
+
+@cli.command()
+@click.option('--out', type=click.Path(path_type=Path), default=ROOT / 'validation/test_season.png',
+              show_default=True)
+def plot(out):
+    """Clear share by month, measured and predicted, at every site tested by `sites`."""
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    t = pd.read_csv(ROOT / 'validation/test_months.csv')
+    curve = pd.read_csv(ROOT / 'site_curves.csv')
+    names = {k: v.get('name', k) for k, v in config()['sites'].items()}
+    ids = list(t.site.unique())
+    ncol = min(3, len(ids))
+    nrow = -(-len(ids) // ncol)
+    fig, axes = plt.subplots(nrow, ncol, figsize=(3.4 * ncol, 2.6 * nrow + 0.6), sharex=True,
+                             sharey=True, squeeze=False, layout='constrained')
+    mid = [pd.Timestamp(2023, m, 15).dayofyear for m in range(1, 13)]
+    for ax, site in zip(axes.flat, ids):
+        for source, color, label in (('nsrdb', '#257de0', 'Predicted, NSRDB'),
+                                     ('ceres', '#f47230', 'Predicted, CERES')):
+            c = curve[(curve.site == site) & (curve.source == source)]
+            ax.plot(c.doy, c.clear, color=color, lw=2, label=label)
+        m = t[(t.site == site) & (t.source == 'nsrdb')]
+        ax.errorbar([mid[i - 1] for i in m.month], m.actual, m.se, fmt='o', color='#0b0b0b', ms=5,
+                    lw=1, label='Planet cloud masks, 2024-2025')
+        ax.set_title(f'{names[site]} (n = {m.n.sum()})', fontsize=10, loc='left')
+        ax.grid(axis='y', color='#e1e0d9', lw=0.6)
+        ax.set_axisbelow(True)
+        ax.spines[['top', 'right']].set_visible(False)
+        ax.set(ylim=(0, 1), xlim=(1, 365), xticks=mid[::2],
+               xticklabels=['Jan', 'Mar', 'May', 'Jul', 'Sep', 'Nov'])
+        ax.tick_params(labelbottom=True, labelsize=8)
+    for ax in axes.flat[len(ids):]:
+        ax.set_visible(False)
+    for ax in axes[:, 0]:
+        ax.set_ylabel('Chance a pass is clear')
+    fig.legend(*axes[0, 0].get_legend_handles_labels(), loc='outside upper center', ncols=3,
+               frameon=False, fontsize=9)
+    fig.savefig(out, dpi=200)
+    click.echo(out)
 
 
 @cli.command()

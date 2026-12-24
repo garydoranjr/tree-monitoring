@@ -2,8 +2,8 @@
 
 How likely is Planet to see an event of a given length and date at least *n* times, at a place
 where we have no Planet images? The model takes geostationary cloud data and Planet's catalog and
-answers for an average year. Status 2026-12-23: built and tested at BCI; **not yet tested against
-Planet images anywhere else**.
+answers for an average year. Status 2026-12-23: built at BCI and tested there and
+at five other sites, where it is too flat (see the results below).
 
 It is a candidate to replace the table of crown views behind Fig. 4 (`plot_ocm_observability.py`),
 which exists only for BCI.
@@ -20,6 +20,9 @@ which exists only for BCI.
 | `scripts/site_observability.py curves` | all sites, every day of year | `site_curves.csv` |
 | `scripts/site_observability.py predict` | one event | printed |
 | `scripts/fetch_site_planet.py` (`flower` env) | orders 2024-2025 scenes of the other five sites, makes their cloud masks and deletes the images | `validation/` |
+| `scripts/site_clear_fraction.py` (`flower` env) | clear share of each masked scene, by the same rule as at BCI | `validation/clear_fraction.csv` |
+| `scripts/site_observability.py sites`, `plot` | compares the model with those shares | `validation/test_*.csv`, `test_season.png` |
+| `scripts/site_observability.py cross-validate` | predicts each site from a fit to the others | `validation/cross_validation.csv` |
 | `scripts/observability_model.py check` | Monte Carlo test of the probabilities | printed |
 
 Sites are 9 x 9 km boxes, the same size everywhere, in `config/observability_sites.yml`: BCI and the
@@ -72,8 +75,11 @@ project's own plots.
 
 ## Planet images at the other sites
 
-Ordered 2026-12-23: 1,977 scenes from 2024-2025 (Ducke 413, Vera Cruz 473, Dja 386, Lope 322, Danum
-383), every one that covers at least 90% of the site's box, cloudy and preview scenes included.
+Every scene of three water years (2023-10-01 to 2026-09-30) that covers at least 90% of the site's
+box, cloudy and preview scenes included: 3,363 in all (BCI 591, Ducke 620, Vera Cruz 697, Dja 519,
+Lope 443, Danum 493). The first 1,977, from 2024-2025 at the five sites other than BCI, were ordered
+on 2026-12-23 and are behind the results below. The rest were ordered on 2026-12-24. BCI is included
+so that it can be measured exactly as the other sites are.
 
     export KMP_DUPLICATE_LIB_OK=TRUE
     python scripts/fetch_site_planet.py process   # start, or go on after a stop
@@ -83,17 +89,79 @@ Ordered 2026-12-23: 1,977 scenes from 2024-2025 (Ducke 413, Vera Cruz 473, Dja 3
 It can be stopped at any point and started again. Images are deleted once masked; only the masks
 stay.
 
-To keep the images (113.6 GB, 1,977 files), `fetch_site_planet.py images --dest DIR` downloads them
+To keep the images (about 195 GB), `fetch_site_planet.py images --dest DIR` downloads them
 from the same orders and makes no masks. It needs only `selection.csv` and `orders.json` from
 `validation/` (copies in `config/observability_site_orders/`), so it can run on another machine,
 and it can be stopped and repeated too. For gattaca2, see
 [handoff_site_images_gattaca2.md](handoff_site_images_gattaca2.md).
 
+### Results at the five sites (2026-12-23)
+
+All 1,977 scenes were delivered and masked. The predictions of the model fitted at BCI were saved
+before any were downloaded. Clear share of a pass against the historical average, and the typical
+error of a month (the sampling error is what two years of scenes would give by chance):
+
+| Site | Actual | NSRDB | CERES | Monthly error, NSRDB / CERES | Sampling error |
+|---|---|---|---|---|---|
+| Ducke | 0.27 | 0.29 | 0.34 | 0.064 / 0.089 | 0.065 |
+| Vera Cruz | 0.59 | 0.46 | 0.54 | 0.196 / 0.145 | 0.058 |
+| Dja | 0.13 | 0.19 | 0.23 | 0.077 / 0.109 | 0.059 |
+| Lope | 0.14 | 0.19 | 0.20 | 0.068 / 0.074 | 0.043 |
+| Danum | 0.21 | 0.26 | 0.32 | 0.082 / 0.125 | 0.055 |
+
+The model is too flat: too high where it is cloudy and too low where it is clear. Timing of the
+seasons is right (monthly r 0.86-0.98) except at Danum (0.49), where seasons are weak.
+
+**Leave one site out** (`cross-validate`): each site predicted from a fit to historical averages at
+the other five, BCI included, sites weighted equally. Mean over the five sites other than BCI:
+
+| Weather | Fit | Error of the yearly mean | Monthly error | Error, one view in 14 days |
+|---|---|---|---|---|
+| NSRDB | BCI only | 0.061 | 0.097 | 0.103 |
+| NSRDB | BCI, level refitted | 0.079 | 0.110 | 0.116 |
+| NSRDB | all other sites | 0.054 | 0.092 | 0.084 |
+| CERES | BCI only | 0.078 | 0.109 | 0.146 |
+| CERES | BCI, level refitted | 0.064 | 0.095 | 0.107 |
+| CERES | all other sites | 0.044 | 0.076 | 0.082 |
+| none | mean of other sites | 0.163 | 0.229 | 0.209 |
+
+- CERES improves in monthly error at all five sites. NSRDB improves at two (Vera Cruz, Dja) and is
+  unchanged within 0.003 at the others. The 14-day chance improves at all five with both.
+- Predicting BCI from the other five gives a monthly error of 0.079 (NSRDB) and 0.108 (CERES), so
+  the pooled fit is worse there than BCI's own.
+- With NSRDB, Vera Cruz stays 0.11 low. No other site is as clear, so it is an extrapolation.
+- **Significance** (2,000 resamples of half-month blocks within each month). The BCI fit's error in
+  the yearly mean differs from zero at four of five sites with NSRDB (not Ducke) and at all five with
+  CERES, also after allowing for two years not being typical ones. The gain from pooling is not
+  established for new sites: with five sites the smallest possible two-sided sign-flip p is 0.0625,
+  which CERES reaches on all three measures and NSRDB only for the 14-day chance (p = 0.44 and 0.50
+  for the others).
+
+**Where the error comes from** (checked after seeing the results). With the measured monthly clear
+share put in, the model gives the chance of one view in 14 days within 0.03 at every site, so passes
+and independent days are not the problem; the step from weather to clear views is. At the moment of a
+pass, a clearness index of 0.7-0.8 means a clear share of 0.64 at BCI, 0.68 at Ducke and 0.91 at Vera
+Cruz (NSRDB), so Vera Cruz is the odd one out, not BCI. NSRDB overlaps the images only at the GOES
+sites.
+
+**Does BCI's different processing matter?** Apparently little. Its clear share at a given clearness
+index is the same with or without the scenes filled in from `cloud_cover`, before 2023 and after, and
+with weather from the nearest pixel instead of the box. At Ducke and Vera Cruz the central 0.8 km2
+gives the same as the whole box. Not yet tested: crowns against the box on the same BCI scenes.
+
+**More years.** The catalog keeps cloudy scenes from about July 2023, so July-December 2023 and
+January-November 2026 can be added without bias: 1,154 scenes at the five sites, and 653 at BCI for
+July 2023 to November 2026. The 2,166 older scenes of the five sites (2020 to mid-2023) lack many
+cloudy ones and would bias the fit toward clear sky.
+
+`calibration.json` and `predict` still use the BCI fit.
+
 ## Limits
 
-- The calibration comes from one site. Whether it holds elsewhere is what the next images must show.
+- The calibration comes from one site and does not hold fully elsewhere; fitting on several sites
+  helps somewhat.
 - It runs slightly high for the chance of a single view, by 0.04-0.05 for events of 7 to 28 days.
 - NSRDB is a different product in each region: GOES (2 km, 10 min, 2018-2025), Himawari-8 (2 km,
   10 min, 2016-2020) and Meteosat (4 km, 15 min, 2005-2022). CERES is 1 degree (about 110 km), hourly,
-  2001 on, and gives higher chances of clear sky than NSRDB at every site.
+  2001 on, and with the BCI fit gives higher chances of clear sky than NSRDB at every site.
 - It says whether the crown can be seen, not whether the event would be detected.
