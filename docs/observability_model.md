@@ -47,6 +47,18 @@ Predictions for the ten were saved before any of their images arrived, in
 year, from NSRDB and CERES, with the BCI fit and with a fit to historical averages at all six measured
 sites). They range from 0.12 at Luki to 0.67 at Kirindy (NSRDB, six-site fit).
 
+**Six more sites, ordered 2026-12-24 (3,661 scenes, not yet masked; no results below include them).**
+Luquillo (Puerto Rico), Daintree (Australia), Palanan (Philippines), Linhares (Brazil), Korup
+(Cameroon) and Xishuangbanna (China). The first four are there mainly to find out why Robson Creek is
+predicted too clear: Daintree is in the same region, and the others are coastal, trade-wind or mountain
+forests. NSRDB covers Luquillo and Linhares through 2025, so cloudier test years can be told apart from
+a fault of the place. Three boxes were moved 4-5 km toward forest (Daintree, Palanan, Linhares); tree
+cover is now 0.87-1.00 (ESA WorldCover, 2021). Luquillo had been left out because of its CERES cell,
+which no longer matters. Their predictions were saved before any image was downloaded, in
+`config/observability_site_orders/predictions_2026-12-24_six_more.csv` (NSRDB clearness only; mean over
+the year with the 16-site fit): Korup 0.11, Palanan 0.24, Xishuangbanna 0.32, Daintree 0.34, Linhares
+0.40, Luquillo 0.42.
+
 ## Model
 
 1. **Chance of a clear view in one pass.** Logistic regression on the box's NSRDB clearness index
@@ -283,6 +295,14 @@ chance of one view in 14 days within 0.04 at each of the first six sites, so pas
 problem; the step from weather to clear views is. In the 2024-2025 scenes, a clearness index of
 0.7-0.8 meant a clear share of 0.64 at BCI, 0.68 at Ducke and 0.91 at Vera Cruz (NSRDB), so Vera Cruz
 is the odd one out, not BCI. NSRDB overlaps the images only at the GOES sites.
+
+**Are the masks right?** Checked by eye on 2026-12-24 for 30 scenes, mostly ones where OmniCloudMask and
+Planet's `cloud_cover` disagree. At Robson Creek (16 scenes) the masks follow the visible cloud and haze,
+and Planet's estimate misses haze. One real error: two fully overcast, solid-white scenes (Yangambi and
+Ngel Nyaki) were labeled entirely clear. Of 2,592 scenes with `cloud_cover` of at least 0.9, three came
+out more than 0.2 clear; setting them to cloudy would change a site mean by at most 0.003. Not corrected.
+Thin cloud counts as not clear; it covers 0.03 of the area at Robson Creek and 0.14 at Yangambi. The masks
+look slightly generous between small clouds, which has not been measured.
 
 **Crowns or pixels?** A crown counts as seen if all of its pixels are clear (90% until 2026-12-24;
 the 3 x 3 blocks used at every site always needed all nine). Over 1,861 archive scenes and 2,278
