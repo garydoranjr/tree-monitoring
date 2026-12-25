@@ -1,8 +1,12 @@
 # Handoff: download the Planet images of 22 forest sites to gattaca2
 
-Status as of 2026-12-24: six more sites were added (the last six in the table), so the list is now 22
-sites and 12,680 images. All 140 orders are ready to download. The command was tested on the Mac
-(interrupt, resume, double start). Whether it has run on gattaca2 is not recorded here yet.
+Status as of 2026-12-24: **done.** The list is 22 sites and 12,680 images (140 orders), and all
+12,680 images (678 GiB) are on gattaca2 in `/scratch/tree-monitoring/observability_sites/images/`.
+Every image is MD5-checked, the per-site counts match the table below, and no `.part` files are left.
+They were fetched by four runs on compute nodes: 1,977 on 2026-12-23 (cn009), then on 2026-12-24
+1,386 (Slurm job 21097326, cn005), 5,656 (job 21109253, cn001) and the last 3,661 (job 21113872,
+cn035, 33 minutes, ~110 images a minute). The command was also tested on the Mac (interrupt, resume,
+double start). The rest of this file is kept as a record of how it was done.
 
 **If you already downloaded some of the images,** pull and run the same command again: it skips those
 and fetches only the rest. If it is still running, stop it (Ctrl-C or `scancel`), pull, and start it
@@ -63,11 +67,9 @@ Planet keeps finished orders for a limited time, so start within a few weeks of 
        python -c "import shapely, click, numpy, pandas, requests, yaml"
 
 3. **Space.** Check that `/scratch/tree-monitoring` has at least 800 GB free (`df -h`, and any quota).
-4. **Where to run.** It needs internet access, little CPU and memory, and no GPU. Not known: whether
-   compute nodes reach the internet, and whether hours-long downloads are allowed on the login node.
-   Try the five-image test on a compute node first (`-p compute -A tree-monitoring --mem=8G -c 4`,
-   with a `--time`). If it cannot connect, ask the user before running for hours on the login node.
-   Record the answer in [gattaca2_cluster.md](gattaca2_cluster.md).
+4. **Where to run.** It needs internet access, little CPU and memory, and no GPU. Compute nodes
+   reach the internet (2026-12-23), so run it in a Slurm job on a compute node
+   (`-p compute -A tree-monitoring --mem=8G -c 4`, with a `--time`) rather than the login node.
 
 ## Run
 
