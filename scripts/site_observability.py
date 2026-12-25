@@ -47,7 +47,7 @@ TEST_START, TEST_END = '2023-10-01', '2026-10-01'  # Planet test scenes: water y
 FIRST = ('ducke', 'vera_cruz', 'dja', 'lope', 'danum')  # sites tested before more were added
 SOURCES = ('nsrdb',)
 PREDICTORS = ('kt',)          # clearness index
-MIN_CLEAR = 0.9               # share of crown pixels clear for a crown to count as seen
+MIN_CLEAR = 1.0               # share of crown pixels clear for a crown to count as seen
 MIN_GAP = pd.Timedelta(hours=1)
 RHO = 0.36                    # likeness of two passes on one day, from 40 dates at BCI
 KMAX = 3

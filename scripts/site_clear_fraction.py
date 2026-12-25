@@ -4,7 +4,7 @@
 Reads the OmniCloudMask rasters written by fetch_site_planet.py and writes clear_fraction.csv, which
 `site_observability.py sites` compares with the weather-based model. Clear means what it did when the
 model was calibrated on BCI crowns (build_crown_pixel_series.py): class 0 and more than one pixel from
-any cloud or shadow, and a crown is seen if at least 90% of its pixels are clear. Blocks of 3 x 3
+any cloud or shadow, and a crown is seen if all of its pixels are clear. Blocks of 3 x 3
 pixels (9 m) stand in for crowns, whose median there is 6 pixels.
 
 Columns: site, scene, valid (share of the box with data), pixel (share of valid pixels that are
@@ -44,7 +44,7 @@ def measure(job):
     h, w = (n // BLOCK * BLOCK for n in a.shape)
     blocks = lambda x: (x[:h, :w].reshape(h // BLOCK, BLOCK, w // BLOCK, BLOCK)  # noqa: E731
                         .sum(axis=(1, 3)))
-    whole, seen = blocks(ok) == BLOCK ** 2, blocks(clear) >= 0.9 * BLOCK ** 2
+    whole, seen = blocks(ok) == BLOCK ** 2, blocks(clear) == BLOCK ** 2
     n = np.bincount(a.ravel(), minlength=256)
     valid = max(n[:4].sum(), 1)
     i, j = (((np.arange(GRID) + 0.5) / GRID * m).astype(int) for m in whole.shape)

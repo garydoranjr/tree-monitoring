@@ -52,7 +52,7 @@ sites). They range from 0.12 at Luki to 0.67 at Kirindy (NSRDB, six-site fit).
    (sunlight at the ground over sunlight at the top of the atmosphere) at that moment, the only
    predictor since 2026-12-24 (see "Form of the clear-view model"). Applied to every morning on record, then averaged by day of year over all years
    (15-day running mean): only this historical average is used to predict, since the weather of future
-   years is unknown. The target is the share of BCI crowns with at least 90% of their pixels clear in
+   years is unknown. The target is the share of BCI crowns with all of their pixels clear in
    OmniCloudMask. Catalog scenes we do not hold get the mean of archive scenes with a similar
    `cloud_cover`, since dropping them would bias the fit toward clear sky.
 2. **Passes per day.** Chance of at least one pass by day of year (yearly and half-yearly cycle) from

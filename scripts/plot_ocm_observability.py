@@ -161,7 +161,7 @@ common = [
                  show_default=True),
     click.option('--decid-events', type=click.Path(exists=True, path_type=Path),
                  default=DEFAULT_OUT / 'materials/decid_summary.csv', show_default=True),
-    click.option('--min-clear', default=0.9, show_default=True,
+    click.option('--min-clear', default=1.0, show_default=True,
                  help='Share of crown pixels OCM-clear for the crown to count as visible.'),
     click.option('--dpi', default=300, show_default=True),
 ]
