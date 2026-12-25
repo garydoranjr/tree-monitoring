@@ -8,6 +8,10 @@ They were fetched by four runs on compute nodes: 1,977 on 2026-12-23 (cn009), th
 cn035, 33 minutes, ~110 images a minute). The command was also tested on the Mac (interrupt, resume,
 double start). The rest of this file is kept as a record of how it was done.
 
+**Masks.** The images are masked on a gattaca2 GPU node with `sbatch scripts/slurm/mask_site_planet.sh
+--site KEY` (`fetch_site_planet.py mask`, CUDA, fp32 as on the Mac), into
+`/scratch/tree-monitoring/observability_sites/ocm/<site>/<scene>_ocm.tif`. The images are kept.
+
 **If you already downloaded some of the images,** pull and run the same command again: it skips those
 and fetches only the rest. If it is still running, stop it (Ctrl-C or `scancel`), pull, and start it
 again, because it reads the list only at the start. To fetch only some sites, add `--site KEY`

@@ -12,6 +12,8 @@ OmniCloudMask raster exists, so scenes are handled one by one and take little di
            the image. Waits for orders that are not ready.
   images   only download the images, and keep them all (about 720 GB). Needs no masking software or
            GPU, so it also runs on gattaca2 (docs/gattaca2_cluster.md). Safe to stop and repeat.
+  mask     mask images that `images` downloaded, keeping them; for a GPU node on gattaca2. Safe to
+           stop and repeat.
   status   what is done and what is left.
   pause    ask a running `process` to stop once the scenes in hand are finished.
 
@@ -446,6 +448,67 @@ def images(outdir, dest, sites, limit):
     if absent:
         click.echo(f'{len(absent)} not in the finished orders (expired?): {sorted(absent)[:5]}')
     click.echo(f'stopped: {len(left):,} left' if left else 'all done')
+
+
+@cli.command()
+@out_option
+@click.option('--images', 'src', type=click.Path(file_okay=False, path_type=Path), required=True,
+              help='Folder of DEST/<site>/<scene>_4band.tif, as written by `images`.')
+@click.option('--masks', type=click.Path(file_okay=False, path_type=Path), required=True,
+              help='Masks go to MASKS/ocm/<site>/<scene>_ocm.tif.')
+@click.option('--site', 'sites', multiple=True, help='Default: all.')
+@click.option('--device', type=click.Choice(['auto', 'cuda', 'mps', 'cpu']), default='auto',
+              show_default=True)
+@click.option('--dtype', type=click.Choice(['fp32', 'bf16']), default='fp32', show_default=True,
+              help='fp32, as on the Mac (MPS), so the masks are comparable.')
+@click.option('--limit', type=int, help='Stop after this many images.')
+def mask(outdir, src, masks, sites, device, dtype, limit):
+    """Mask downloaded images without deleting them."""
+    from cloud_mask_planet import mask_one
+    sel, _ = load(outdir)
+    if sites:
+        sel = sel[sel.site.isin(sites)]
+    masks.mkdir(parents=True, exist_ok=True)
+    lock = open(masks / '.lock', 'w')
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        raise click.ClickException('already running')
+    for s in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(s, lambda *_: stop.set())
+    todo = [(r.site, r.scene) for r in sel.itertuples()
+            if not is_done(mask_path(masks, r.site, r.scene))]
+    have = [(site, scene) for site, scene in todo
+            if (src / site / f'{scene}_4band.tif').exists()]
+    click.echo(f'{len(todo):,} of {len(sel):,} masks to do, {len(todo) - len(have):,} of them '
+               'without an image yet')
+    n, failed, t0 = 0, 0, time.time()
+    for site, scene in have[:limit]:
+        if stop.is_set():
+            break
+        out = mask_path(masks, site, scene)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            # masking writes many small pieces: work on the node's own disk, then copy over
+            with tempfile.TemporaryDirectory(prefix='site_planet_') as tmp:
+                made = Path(tmp) / 'ocm' / out.name
+                mask_one(src / site / f'{scene}_4band.tif', made, device=device, dtype=dtype)
+                new = out.with_name(out.name + '.new')  # a crash leaves no half mask in place
+                shutil.copyfile(made, new)
+            if not is_done(new):
+                raise OSError('mask not readable')
+            os.replace(new, out)
+        except Exception as e:  # go on; a rerun tries again
+            failed += 1
+            click.echo(f'{scene}: mask failed: {e!r}')
+            continue
+        n += 1
+        if n % 25 == 0:
+            rate = n / (time.time() - t0) * 3600
+            click.echo(f'{time.strftime("%H:%M")} {n:,} done this run, {len(have) - n - failed:,} '
+                       f'left, {rate:.0f} per hour')
+    left = len(todo) - n
+    click.echo(f'stopped: {n:,} done this run, {left:,} left, {failed} failed' if left else 'all done')
 
 
 @cli.command()
