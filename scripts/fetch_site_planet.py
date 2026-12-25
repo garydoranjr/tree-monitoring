@@ -10,7 +10,7 @@ OmniCloudMask raster exists, so scenes are handled one by one and take little di
            scenes of a wider --start to --end or another --site are added to the earlier ones.
   process  download each scene, check it against its published checksum, write its mask, and delete
            the image. Waits for orders that are not ready.
-  images   only download the images, and keep them all (about 515 GB). Needs no masking software or
+  images   only download the images, and keep them all (about 720 GB). Needs no masking software or
            GPU, so it also runs on gattaca2 (docs/gattaca2_cluster.md). Safe to stop and repeat.
   status   what is done and what is left.
   pause    ask a running `process` to stop once the scenes in hand are finished.

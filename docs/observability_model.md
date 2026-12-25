@@ -117,7 +117,7 @@ It can be stopped at any point and started again. Images are deleted once masked
 stay. Images wait for their mask on the internal disk (`~/.cache/observability_site_images`, about 2 GB),
 because passing them through the external hard drive took most of the time.
 
-To keep the images (about 515 GB), `fetch_site_planet.py images --dest DIR` downloads them
+To keep the images (about 720 GB), `fetch_site_planet.py images --dest DIR` downloads them
 from the same orders and makes no masks. It needs only `selection.csv` and `orders.json` from
 `validation/` (copies in `config/observability_site_orders/`), so it can run on another machine,
 and it can be stopped and repeated too. For gattaca2, see
