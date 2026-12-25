@@ -2,8 +2,8 @@
 
 How likely is Planet to see an event of a given length and date at least *n* times, at a place
 where we have no Planet images? The model takes geostationary cloud data and Planet's catalog and
-answers for an average year. Status 2026-12-23: built at BCI and tested there and
-at five other sites, where it is too flat (see the results below).
+answers for an average year. Status 2026-12-24: tested at
+BCI and 15 other sites, each predicted from a fit to the others (see the results below).
 
 It is a candidate to replace the table of crown views behind Fig. 4 (`plot_ocm_observability.py`),
 which exists only for BCI.
@@ -23,6 +23,8 @@ which exists only for BCI.
 | `scripts/site_clear_fraction.py` (`flower` env) | clear share of each masked scene, by the same rule as at BCI | `validation/clear_fraction.csv` |
 | `scripts/site_observability.py sites`, `plot` | compares the model with those shares | `validation/test_*.csv`, `test_season.png` |
 | `scripts/site_observability.py cross-validate` | predicts each site from a fit to the others | `validation/cross_validation.csv` |
+| `scripts/site_observability.py ablate` | leaves out a weather term | `validation/ablation.csv` |
+| `scripts/site_observability.py reliability` | calibration of the held-out predictions | `validation/reliability*.png`, `.csv` |
 | `scripts/observability_model.py check` | Monte Carlo test of the probabilities | printed |
 
 Sites are 9 x 9 km boxes, the same size everywhere, in `config/observability_sites.yml`: BCI and the
@@ -37,9 +39,8 @@ test. They were picked from 38 research sites by their late-morning CERES cloud 
 candidate landscapes of NASA's PANGEA campaign; Yasuni (Ecuador), very cloudy; Wanang (Papua New
 Guinea); and Robson Creek (Australia). Luquillo (Puerto Rico) was left out because its CERES cell is
 mostly ocean. Boxes were checked against ESA WorldCover (2021): Chamela was moved 8 km inland of the
-station, whose box is 75% ocean, and Ngel Nyaki and Yangambi were moved 4 km toward forest. **The
-results below are for the first six sites;** the images of the other ten (5,656 scenes) are being
-masked.
+station, whose box is 75% ocean, and Ngel Nyaki and Yangambi were moved 4 km toward forest. All
+16 sites were masked and measured by 2026-12-24.
 
 Predictions for the ten were saved before any of their images arrived, in
 `config/observability_site_orders/predictions_2026-12-24.csv` (chance that a pass is clear by day of
@@ -91,10 +92,9 @@ sites). They range from 0.12 at Luki to 0.67 at Kirindy (NSRDB, six-site fit).
 
 ## Planet images at the other sites
 
-For the first six sites, every scene of three water years (2023-10-01 to 2026-09-30) that covers at least 90% of the site's
-box, cloudy and preview scenes included: 3,363 in all (BCI 591, Ducke 620, Vera Cruz 697, Dja 519,
-Lope 443, Danum 493). All were delivered, masked and measured by 2026-12-24. BCI is included so that
-it is measured exactly as the other sites are.
+Every scene of three water years (2023-10-01 to 2026-09-30) that covers at least 90% of a site's box,
+cloudy and preview scenes included: 9,019 in all, 443 to 697 per site. BCI is included so that it is
+measured exactly as the other sites are.
 
     export KMP_DUPLICATE_LIB_OK=TRUE
     python scripts/fetch_site_planet.py process   # start, or go on after a stop
@@ -111,21 +111,24 @@ from the same orders and makes no masks. It needs only `selection.csv` and `orde
 and it can be stopped and repeated too. For gattaca2, see
 [handoff_site_images_gattaca2.md](handoff_site_images_gattaca2.md).
 
-### Form of the clear-view model (interim, nine sites)
+### Form of the clear-view model
 
-Decided 2026-12-24: NSRDB only, clearness index only, at BCI too. Each of nine sites (the first six,
-Kirindy, Chamela and Huai Kha Khaeng) was predicted from a fit to the other eight (`ablate`):
+Decided 2026-12-24: NSRDB only, clearness index only, at BCI too. Each site was predicted from a fit to
+the other 15 (`ablate`); means over the 15 sites other than BCI:
 
-| Weather | Terms | Error of the yearly mean | Monthly error |
+| Weather | Terms | Error of the site mean | Monthly error |
 |---|---|---|---|
-| NSRDB | clearness + cloud share | 0.023 | 0.080 |
-| NSRDB | clearness only | 0.022 | 0.077 |
-| NSRDB | cloud share only | 0.040 | 0.091 |
-| CERES | clearness + cloud amount | 0.047 | 0.087 |
-| CERES | clearness only | 0.052 | 0.101 |
-| CERES | cloud amount only | 0.044 | 0.085 |
+| NSRDB | clearness + cloud share | 0.045 | 0.087 |
+| NSRDB | **clearness only (in use)** | 0.040 | 0.085 |
+| NSRDB | cloud share only | 0.051 | 0.090 |
+| CERES | clearness + cloud amount | 0.039 | 0.080 |
+| CERES | clearness only | 0.038 | 0.091 |
+| CERES | cloud amount only | 0.038 | 0.079 |
 
-Curves inside the logistic function were tried in the same way, over the eight sites other than BCI.
+With NSRDB the monthly differences from clearness only are not significant (sign-flip p = 0.46 and
+0.65). The tests of other forms below were interim, with nine or ten sites, and were not repeated.
+
+Curves inside the logistic function were tried in the same way, over the first eight sites other than BCI.
 A quadratic or a bend changed the monthly error by less than 0.001 (0.077). Replacing the clearness
 index with a clear-sky index (sunlight over what a clear sky would give at that sun height, Haurwitz
 formula), with no curve, gave 0.076, and lowered Kirindy, where the winter sun is low, from 0.121 to
@@ -162,7 +165,7 @@ monthly error from 0.062 to 0.067; no other site's prediction moved by more than
 results on this page used the shorter hours. Passes are also getting later (BCI median 9:59 in late
 2023, 11:19 in 2026), which one window per site does not follow.
 
-### Calibration (interim, eleven sites)
+### Calibration
 
 `site_observability.py reliability` pools everything given a similar chance and compares it with how
 often it happened, with each site predicted from a fit to the others (three water years). The outcome
@@ -172,19 +175,18 @@ one scene share clouds and scenes share weather, so error bars resample whole mo
 
 | Chance of | Predicted, mean | Measured, mean | Mean gap over bins | Slope (ideal 1) |
 |---|---|---|---|---|
-| a clear view in one pass | 0.360 | 0.355 | 0.021 | 1.12 (0.98-1.25) |
-| 1+ views in 14 days | 0.769 | 0.721 | 0.054 | 0.79 (0.65-0.96) |
-| 3+ views in 14 days | 0.385 | 0.365 | 0.033 | 0.88 (0.78-1.01) |
+| a clear view in one pass | 0.337 | 0.325 | 0.030 | 1.11 (0.94-1.24) |
+| 1+ views in 14 days | 0.770 | 0.717 | 0.057 | 0.75 (0.59-0.91) |
+| 3+ views in 14 days | 0.348 | 0.319 | 0.041 | 0.87 (0.77-1.01) |
 
 The slope is that of measured on predicted log odds, with 95% ranges from resampling sites: above 1,
 predictions are too timid; below 1, too extreme. Single passes are well calibrated, apart from being
-too low where the sky is clearest (0.85 predicted, 0.91 measured). One view in 14 days is too
-confident: 0.84 predicted, 0.71 measured. Pooling can hide errors of opposite sign at different sites.
+too low where the sky is clearest (0.84 predicted, 0.91 measured). One view in 14 days is too
+confident: 0.85 predicted, 0.76 measured. Pooling can hide errors of opposite sign at different sites.
 
-BCI alone, fitted on the other eleven sites (`reliability --site bci`, twelve sites): the yearly means
-agree (one pass 0.277 predicted, 0.287 measured; 1+ views in 14 days 0.761 and 0.816; 3+ views 0.305
-and 0.309), but the seasons are too strong (slopes 0.60, 0.61 and 0.63). July and August are too low
-(one pass 0.10 and 0.13 predicted, 0.17 and 0.25 measured) and February too high (0.50 and 0.36).
+BCI alone, fitted on the other 15 sites (`reliability --site bci`): the means are close (one pass 0.265
+predicted, 0.287 measured; 1+ views in 14 days 0.751 and 0.816; 3+ views 0.287 and 0.309), but the
+seasons are too strong (slopes 0.61, 0.63 and 0.64): February 0.48 predicted, 0.36 measured; July 0.09 predicted, 0.17 measured; August 0.12 predicted, 0.25 measured.
 
 Figure `validation/reliability.png`: Measured share against predicted chance of a clear view in one
 Planet pass (left), of at least one clear view in 14 days (middle) and of at least three (right), at
@@ -218,59 +220,66 @@ rho x mean x (1 - mean); clear views are then counted given that chance.
 - **To redo it:** the sampling term must allow for partly clear boxes, whose clear share varies about
   half as much as a clear-or-cloudy outcome would. The test scripts were not kept in the repository.
 
-### Results (2026-12-24, three water years)
+### Results (16 sites, three water years)
 
-These tables were made with the earlier model, which also used the cloud share, and with CERES.
+**Leave one site out** (`cross-validate`): each site predicted from a fit to historical NSRDB averages
+at the other 15, sites weighted equally. Clear share of a pass, typical error of a month, sampling
+error of a month (what three years of scenes give by chance), correlation over months, and chance of
+one view in 14 days (measured / predicted):
 
-Clear share of a pass against the historical average, and the typical error of a month (the sampling
-error is what three years of scenes would give by chance). The model is the one fitted on BCI crowns,
-so BCI is not an independent test. The other sites' predictions were made before any of their images
-were downloaded.
+| Site | Measured | Predicted | Predicted, BCI fit | Monthly error | Sampling error | Monthly r | One view in 14 days |
+|---|---|---|---|---|---|---|---|
+| Luki | 0.08 | 0.12 | 0.15 | 0.050 | 0.026 | 0.80 | 0.39 / 0.51 |
+| Dja | 0.12 | 0.16 | 0.18 | 0.070 | 0.045 | 0.74 | 0.44 / 0.59 |
+| Lope | 0.13 | 0.15 | 0.18 | 0.045 | 0.036 | 0.76 | 0.46 / 0.52 |
+| Yasuni | 0.14 | 0.17 | 0.18 | 0.047 | 0.041 | 0.92 | 0.59 / 0.68 |
+| Danum | 0.22 | 0.23 | 0.27 | 0.071 | 0.050 | 0.50 | 0.69 / 0.73 |
+| Yangambi | 0.24 | 0.23 | 0.26 | 0.069 | 0.053 | 0.02 | 0.73 / 0.73 |
+| Wanang | 0.25 | 0.31 | 0.32 | 0.101 | 0.062 | 0.76 | 0.72 / 0.79 |
+| Robson Creek | 0.27 | 0.45 | 0.40 | 0.190 | 0.067 | 0.85 | 0.76 / 0.95 |
+| Ducke | 0.27 | 0.29 | 0.29 | 0.065 | 0.052 | 0.93 | 0.79 / 0.85 |
+| BCI | 0.29 | 0.26 | 0.28 | 0.063 | 0.051 | 0.91 | 0.82 / 0.75 |
+| Huai Kha Khaeng | 0.37 | 0.35 | 0.34 | 0.094 | 0.047 | 0.95 | 0.71 / 0.78 |
+| Ngel Nyaki | 0.41 | 0.37 | 0.37 | 0.084 | 0.056 | 0.98 | 0.72 / 0.77 |
+| Mudumalai | 0.43 | 0.40 | 0.39 | 0.090 | 0.058 | 0.95 | 0.78 / 0.74 |
+| Vera Cruz | 0.58 | 0.52 | 0.47 | 0.104 | 0.051 | 0.98 | 0.96 / 0.97 |
+| Chamela | 0.59 | 0.61 | 0.54 | 0.057 | 0.057 | 0.97 | 0.96 / 0.97 |
+| Kirindy | 0.67 | 0.64 | 0.56 | 0.136 | 0.061 | 0.92 | 0.94 / 0.98 |
 
-| Site | Actual | NSRDB | CERES | Monthly error, NSRDB / CERES | Sampling error |
-|---|---|---|---|---|---|
-| BCI | 0.29 | 0.28 | 0.30 | 0.043 / 0.043 | 0.051 |
-| Ducke | 0.27 | 0.29 | 0.34 | 0.073 / 0.096 | 0.052 |
-| Vera Cruz | 0.58 | 0.46 | 0.53 | 0.181 / 0.123 | 0.051 |
-| Dja | 0.12 | 0.19 | 0.23 | 0.082 / 0.118 | 0.045 |
-| Lope | 0.13 | 0.19 | 0.20 | 0.069 / 0.076 | 0.036 |
-| Danum | 0.22 | 0.26 | 0.32 | 0.069 / 0.111 | 0.050 |
+Mean over the 15 sites other than BCI. The error of the site mean is the size of the gap between
+measured and predicted averages over all scenes of a site, so seasonal errors can cancel in it:
 
-At BCI the error is no larger than sampling error. Elsewhere the model is too flat: too high where it
-is cloudy and too low where it is clear. Timing of the seasons is right (monthly r 0.80-0.98) except
-at Danum (0.55 NSRDB, 0.41 CERES), where seasons are weak. A third year changed no conclusion drawn
-from the first two (2024-2025, five sites). Figure: `validation/test_season.png`.
+| Fit | Error of the site mean | Monthly error | Error, one view in 14 days |
+|---|---|---|---|
+| BCI only | 0.059 | 0.103 | 0.097 |
+| BCI, level refitted | 0.064 | 0.106 | 0.101 |
+| **all other sites** | 0.040 | 0.085 | 0.066 |
+| none (mean of other sites) | 0.162 | 0.240 | 0.197 |
 
-**Leave one site out** (`cross-validate`): each site predicted from a fit to historical averages at
-the other five, sites weighted equally, all measured over the 9 km box. Mean over the five sites other
-than BCI:
+- **Fitting on many sites beats fitting on BCI alone:** better at 14 of 15 sites for the site mean
+  (sign-flip p = 0.013), 12 for the monthly error (p = 0.03) and 11 for one view in 14 days (p = 0.002).
+- **Robson Creek is the one clear failure:** 0.27 measured, 0.45 predicted. Without it the means are
+  0.030, 0.078 and 0.057. Our masks are not unusual there compared with Planet's `cloud_cover`. CERES
+  shows more cloud in the test years than in 2016-2020, the years NSRDB covers (0.58 against 0.53),
+  which could explain about half; the rest is unexplained. The next largest bias is at Wanang (+0.06),
+  also in the Australia-New Guinea region. It is not a matter of hemisphere: the other southern sites
+  have no common bias.
+- **Seasons are too flat at the clearest sites** (Kirindy and Vera Cruz stay near 0.8 when 0.9 or more
+  of passes are clear), and one view in 14 days is overpredicted at the cloudiest (Luki, Dja, Yasuni).
+- The fitted weight of the clearness index stays between 31 and 38 whichever site is left out. It is
+  fitted to averages, not single scenes, so it should only be applied to averages.
+- Results for the first six sites with the earlier model (cloud share as well, and CERES) are in the
+  git history of this page (commit 9483e8a).
 
-| Weather | Fit | Error of the yearly mean | Monthly error | Error, one view in 14 days |
-|---|---|---|---|---|
-| NSRDB | BCI only | 0.060 | 0.095 | 0.109 |
-| NSRDB | BCI, level refitted | 0.074 | 0.106 | 0.117 |
-| NSRDB | all other sites | 0.051 | 0.090 | 0.081 |
-| CERES | BCI only | 0.079 | 0.105 | 0.155 |
-| CERES | BCI, level refitted | 0.060 | 0.090 | 0.104 |
-| CERES | all other sites | 0.043 | 0.071 | 0.086 |
-| none | mean of other sites | 0.155 | 0.223 | 0.219 |
-
-- The 14-day chance improves at all five sites with both sources, and the monthly error at all five
-  with CERES. With NSRDB the monthly error clearly improves only at Lope.
-- Predicting BCI from the other five gives a monthly error of 0.071 (NSRDB) and 0.083 (CERES), so
-  the pooled fit is worse there than BCI's own.
-- With NSRDB, Vera Cruz stays 0.13 low. No other site is as clear, so it is an extrapolation.
-- The pooled NSRDB fits respond about three times as steeply to the clearness index as the BCI fit
-  (coefficient 19-34 against 11). They are fitted to averages rather than single scenes, so they
-  should only be applied to averages, and they are uncertain outside the range of these sites.
-- **Significance** (2,000 resamples of half-month blocks within each month). The BCI fit's error in
-  the yearly mean differs from zero at four of five sites with NSRDB (not Ducke) and at all five with
-  CERES. The gain from pooling is not established for new sites: with five sites the smallest possible
-  two-sided sign-flip p is 0.0625, reached for the 14-day chance with both sources and for the monthly
-  error with CERES (p = 0.31 for the other two with NSRDB, 0.125 for the yearly mean with CERES).
+Figure `validation/test_season.png`: Chance that a Planet pass over a 9 km box is clear at each of the
+16 sites, as measured (black, monthly mean share of 9 m blocks clear in Planet cloud masks, with
+standard errors) and as predicted by day of year from NSRDB with the model fitted at all other sites
+(dark blue) and at BCI alone (light blue). Predictions are averages over the NSRDB years (2018-2025 in
+the Americas, 2005-2022 in Africa, 2016-2020 in Asia and Australia), smoothed with a 15-day running
+mean; masks cover October 2023 to September 2026, and n is the number of scenes.
 
 **Where the error comes from.** With the measured monthly clear share put in, the model gives the
-chance of one view in 14 days within 0.04 at every site, so passes and independent days are not the
+chance of one view in 14 days within 0.04 at each of the first six sites, so passes and independent days are not the
 problem; the step from weather to clear views is. In the 2024-2025 scenes, a clearness index of
 0.7-0.8 meant a clear share of 0.64 at BCI, 0.68 at Ducke and 0.91 at Vera Cruz (NSRDB), so Vera Cruz
 is the odd one out, not BCI. NSRDB overlaps the images only at the GOES sites.

@@ -219,7 +219,8 @@ def usual_steps(site, source, local):
     c = pd.DatetimeIndex(c[c.time >= COMPLETE_FROM].local)
     lo, hi = np.quantile(c.hour + c.minute / 60, [0.05, 0.95])
     h = np.asarray(local.hour + local.minute / 60)
-    if h.min() > lo or h.max() < hi - 0.25:  # a step covers up to 15 minutes
+    step = 1 if source == 'ceres' else 0.25  # hours a step covers, at most
+    if h.min() > lo or h.max() < hi - step:
         raise ValueError(f'{site} {source}: weather from {h.min():.2f} to {h.max():.2f} h misses '
                          f'passes, which come from {lo:.2f} to {hi:.2f} h')
     return (h > lo - (source == 'ceres')) & (h <= hi)
@@ -782,16 +783,21 @@ def plot(out):
     import matplotlib.pyplot as plt
     t = pd.read_csv(ROOT / 'validation/test_months.csv')
     curve = pd.read_csv(ROOT / 'site_curves.csv')
+    held = pd.read_csv(ROOT / 'validation/cross_validation.csv')
+    held = held[held.model == 'all other sites'].set_index('site')
     names = {k: v.get('name', k) for k, v in config()['sites'].items()}
     ids = list(t.site.unique())
-    ncol = min(3, len(ids))
+    ncol = min(3 if len(ids) < 10 else 4, len(ids))
     nrow = -(-len(ids) // ncol)
     fig, axes = plt.subplots(nrow, ncol, figsize=(3.4 * ncol, 2.6 * nrow + 0.6), sharex=True,
                              sharey=True, squeeze=False, layout='constrained')
     mid = [pd.Timestamp(2023, m, 15).dayofyear for m in range(1, 13)]
     for ax, site in zip(axes.flat, ids):
         c = curve[(curve.site == site) & (curve.source == 'nsrdb')]
-        ax.plot(c.doy, c.clear, color='#257de0', lw=2, label='Predicted, fitted at BCI')
+        ax.plot(c.doy, c.clear, color='#8fbdf0', lw=1.5, label='Predicted, fitted at BCI')
+        b = held.loc[site, ['intercept', *PREDICTORS]].values.astype(float)
+        ax.plot(np.arange(1, om.DAYS + 1), Climate(site, 'nsrdb')(b), color='#257de0', lw=2,
+                label='Predicted, fitted at all other sites')
         m = t[(t.site == site) & (t.source == 'nsrdb')]
         ax.errorbar([mid[i - 1] for i in m.month], m.actual, m.se, fmt='o', color='#0b0b0b', ms=5,
                     lw=1, label='Planet cloud masks, Oct 2023 - Sep 2026')
@@ -806,7 +812,7 @@ def plot(out):
         ax.set_visible(False)
     for ax in axes[:, 0]:
         ax.set_ylabel('Chance a pass is clear')
-    fig.legend(*axes[0, 0].get_legend_handles_labels(), loc='outside upper center', ncols=3,
+    fig.legend(*axes[0, 0].get_legend_handles_labels(), loc='outside upper center', ncols=2,
                frameon=False, fontsize=9)
     fig.savefig(out, dpi=200)
     click.echo(out)

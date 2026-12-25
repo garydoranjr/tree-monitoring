@@ -1,8 +1,8 @@
 # Handoff: download the Planet images of 16 forest sites to gattaca2
 
 Status as of 2026-12-24: ten sites were added, so the list is now 16 sites and 9,019 images. The first
-40 orders (3,363 images, six sites) are ready to download. The 61 orders of the new sites
-(5,656 images) were placed on 2026-12-24 and Planet may still be preparing them. The command was
+40 orders (3,363 images, six sites) are ready to download. So are the 61 orders of the new sites
+(5,656 images), placed on 2026-12-24. The command was
 tested on the Mac (interrupt, resume, double start). Whether it has run on gattaca2 is not recorded
 here yet.
 
