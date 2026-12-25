@@ -169,13 +169,28 @@ clearness index.
 
 Planet passes at 10:18-10:45 solar time (site medians, July 2023 on), but between 9:54 (Vera Cruz) and
 11:47 (Chamela) by the clock, because sites sit differently in their time zones. Each site uses the
-weather at its own middle 90% of pass times. Until 2026-12-24 the NSRDB files stopped at 11:30, which
+weather at its own middle 90% of pass times (in tests, those of each test year; see below). Until 2026-12-24 the NSRDB files stopped at 11:30, which
 missed 72% of Chamela's passes, 12% at Huai Kha Khaeng, 8% at Mudumalai and 5% or less elsewhere. They
 now run to 12:30, and the code stops if the weather does not cover the pass times. With twelve sites
 this changed little: Chamela's predicted clear share went from 0.622 to 0.632 (0.594 measured) and its
 monthly error from 0.062 to 0.067; no other site's prediction moved by more than 0.003. Earlier
-results on this page used the shorter hours. Passes are also getting later (BCI median 9:59 in late
-2023, 11:19 in 2026), which one window per site does not follow.
+results on this page used the shorter hours. 
+
+**Pass times of each test year (since 2026-12-24).** Passes are getting later: at every site the median
+moved 37-65 minutes between water years 2024 and 2026 (BCI 10:18, 11:05 and 11:18). All tests and fits
+to several sites therefore give each scene the long-term average weather at the pass times of its own
+water year. The weather itself is still the average over all NSRDB years, never that year's. With 16
+sites this made no real difference (15 sites other than BCI, each predicted from the others):
+
+| Weather window | Error of the site mean | Monthly error | Error, one view in 14 days |
+|---|---|---|---|
+| one per site, all passes since July 2023 | 0.0398 | 0.0850 | 0.0661 |
+| one per site and water year | 0.0402 | 0.0850 | 0.0670 |
+
+None of the differences is significant (sign-flip p of 0.49 or more). `predict` and `curves`, which are not tied to a
+year, still use all passes since July 2023. The result tables below were made with one window per site;
+with yearly windows no site's predicted mean moves by more than 0.006. The predictions saved before the
+images arrived also used one window and are left as they were.
 
 ### Calibration
 
