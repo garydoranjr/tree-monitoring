@@ -275,6 +275,14 @@ problem; the step from weather to clear views is. In the 2024-2025 scenes, a cle
 0.7-0.8 meant a clear share of 0.64 at BCI, 0.68 at Ducke and 0.91 at Vera Cruz (NSRDB), so Vera Cruz
 is the odd one out, not BCI. NSRDB overlaps the images only at the GOES sites.
 
+**Crowns or pixels?** A crown counts as seen if all of its pixels are clear (90% until 2026-12-24;
+the 3 x 3 blocks used at every site always needed all nine). Over 1,861 archive scenes and 2,278
+crowns, the mean share of crowns seen is 0.381, against 0.382 with the 90% rule and 0.386 for the share
+of clear pixels in the same crowns. The gap to pixels grows with size but stays small: 0.373 against
+0.386 for crowns of 300-500 m2, and 0.364 against 0.382 above 500 m2 (65 crowns, up to 1,866 m2). Cloud
+edges are already widened by one pixel. Square patches in 296 BCI scenes give 0.274 for one pixel,
+0.271 at 9 m, 0.262 at 30 m, 0.234 at 100 m and 0.084 at 1 km, so size matters for plots, not crowns.
+
 **Does BCI's different processing matter?** Little on average. In the 312 scenes that have both, the
 crowns are clear 0.35 of the time, the 50 ha plot in the new masks 0.37 and the whole 9 km box 0.38
 (standard errors of the differences from the crowns 0.010 and 0.016). The share for the plot follows
