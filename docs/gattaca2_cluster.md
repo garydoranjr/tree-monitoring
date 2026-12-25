@@ -93,7 +93,9 @@ Globus to gattaca2 has had outages.
 see [handoff_site_images_gattaca2.md](handoff_site_images_gattaca2.md). All 12,680 (678 GiB) are
 in `/scratch/tree-monitoring/observability_sites/images/` (2026-12-24). Their OmniCloudMask masks go to
 `/scratch/tree-monitoring/observability_sites/ocm/<site>/` with `sbatch
-scripts/slurm/mask_site_planet.sh [--site KEY]`, which keeps the images.
+scripts/slurm/mask_site_planet.sh [--site KEY]`, which keeps the images. All 12,680 masks (156 GiB)
+were done on 2026-12-25: one job per site ran at about 950 images an hour on one A100, and the
+2-GPU limit ran two sites at a time.
 
 **Compute nodes reach the internet** (tested 2026-12-23 from cn009 in a `compute` job): the Planet
 download ran there at about 100 images (~6 GB) a minute, so long downloads need not run on the login

@@ -11,6 +11,10 @@ double start). The rest of this file is kept as a record of how it was done.
 **Masks.** The images are masked on a gattaca2 GPU node with `sbatch scripts/slurm/mask_site_planet.sh
 --site KEY` (`fetch_site_planet.py mask`, CUDA, fp32 as on the Mac), into
 `/scratch/tree-monitoring/observability_sites/ocm/<site>/<scene>_ocm.tif`. The images are kept.
+All 12,680 masks (156 GiB) were made on 2026-12-24 and 2026-12-25 by one Slurm job per site, two at
+a time (jobs 21115193 and 21115263-21115283, 29-45 min each, about 7 h in all). Every site has one
+mask per image, none failed, and a sample of 60 masks all open with five bands and class values
+0-3, tagged `DEVICE=cuda`, `DTYPE=fp32`.
 
 **If you already downloaded some of the images,** pull and run the same command again: it skips those
 and fetches only the rest. If it is still running, stop it (Ctrl-C or `scancel`), pull, and start it
