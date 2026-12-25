@@ -468,12 +468,14 @@ def mask(outdir, src, masks, sites, device, dtype, limit):
     sel, _ = load(outdir)
     if sites:
         sel = sel[sel.site.isin(sites)]
-    masks.mkdir(parents=True, exist_ok=True)
-    lock = open(masks / '.lock', 'w')
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        raise click.ClickException('already running')
+    locks = []  # one per site, so jobs for different sites can run side by side
+    for site in sel.site.unique():
+        (masks / 'ocm' / site).mkdir(parents=True, exist_ok=True)
+        locks.append(open(masks / 'ocm' / site / '.lock', 'w'))
+        try:
+            fcntl.flock(locks[-1], fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise click.ClickException(f'already running for {site}')
     for s in (signal.SIGINT, signal.SIGTERM):
         signal.signal(s, lambda *_: stop.set())
     todo = [(r.site, r.scene) for r in sel.itertuples()
