@@ -94,3 +94,33 @@ sites:
     center: [145.6073, -17.1271]     # TERN site
     utc_offset: 10
     nsrdb: himawari8
+  luquillo:
+    name: Luquillo, Puerto Rico
+    center: [-65.816, 18.3262]  # ForestGEO plot
+    utc_offset: -4
+    nsrdb: goes
+  daintree:
+    name: Daintree, Australia
+    center: [145.412, -16.103]  # 4 km west of Cape Tribulation, whose box is a third ocean
+    utc_offset: 10
+    nsrdb: himawari8
+  palanan:
+    name: Palanan, Philippines
+    center: [122.350, 17.0402]  # 4 km west of the ForestGEO plot, for more forest
+    utc_offset: 8
+    nsrdb: himawari8
+  linhares:
+    name: Linhares, Brazil
+    center: [-40.032, -19.114]  # 5 km northeast of the point first screened in the Vale reserve, for more forest
+    utc_offset: -3
+    nsrdb: goes
+  korup:
+    name: Korup National Park, Cameroon
+    center: [8.8547, 5.0739]  # ForestGEO plot
+    utc_offset: 1
+    nsrdb: msg
+  xishuangbanna:
+    name: Xishuangbanna, China
+    center: [101.574, 21.6117]  # ForestGEO plot
+    utc_offset: 7                    # solar; the clock is at 8
+    nsrdb: himawari8

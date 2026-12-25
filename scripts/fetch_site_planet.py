@@ -10,7 +10,7 @@ OmniCloudMask raster exists, so scenes are handled one by one and take little di
            scenes of a wider --start to --end or another --site are added to the earlier ones.
   process  download each scene, check it against its published checksum, write its mask, and delete
            the image. Waits for orders that are not ready.
-  images   only download the images, and keep them all (about 515 GB). Needs no masking software or
+  images   only download the images, and keep them all (about 720 GB). Needs no masking software or
            GPU, so it also runs on gattaca2 (docs/gattaca2_cluster.md). Safe to stop and repeat.
   status   what is done and what is left.
   pause    ask a running `process` to stop once the scenes in hand are finished.
@@ -23,9 +23,12 @@ written and read back. Planet keeps finished orders for a limited time, so do no
 Files in OUTDIR:
   selection.csv        site, scene and order name of every scene chosen
   orders.json          order name -> Planet order id
-  images/<site>/       images in hand; the only place this script deletes from
   ocm/<site>/<scene>_ocm.tif   masks, as written by cloud_mask_planet.py
   unavailable.csv      scenes Planet did not deliver
+
+Images in hand wait in --staging, on the internal disk: an external hard drive that takes the
+downloads and gives them back for masking is several times slower than the masking itself. It is the
+only place `process` deletes from.
 
 Needs PL_API_KEY and the `flower` conda environment:
 
@@ -62,6 +65,8 @@ MIN_BOX_SHARE = 0.9
 IN_HAND = 24          # images waiting for a mask, at most
 DOWNLOADERS = 4
 MIN_FREE_GB = 250     # stop rather than fill the drive
+MIN_FREE_STAGING_GB = 15
+STAGING = Path.home() / '.cache/observability_site_images'
 ENDED = ('success', 'partial', 'failed', 'cancelled')
 stop = threading.Event()
 
@@ -218,14 +223,14 @@ def download(link, md5, path):
     return True
 
 
-def downloader(todo, ready, outdir, room):
+def downloader(todo, ready, staging, room):
     """Worker: take scenes from `todo`, put local images on `ready`."""
     while not stop.is_set():
         try:
             site, scene, link, md5, tries = todo.get(timeout=1)
         except queue.Empty:
             continue
-        path = outdir / 'images' / site / f'{scene}_4band.tif'
+        path = staging / site / f'{scene}_4band.tif'
         while not stop.is_set() and not room.acquire(timeout=1):
             pass
         if stop.is_set():
@@ -249,8 +254,10 @@ def downloader(todo, ready, outdir, room):
 
 @cli.command()
 @out_option
+@click.option('--staging', type=click.Path(file_okay=False, path_type=Path), default=STAGING,
+              show_default=True, help='Where images wait for their mask; needs about 2 GB.')
 @click.option('--limit', type=int, default=None, help='Stop after this many scenes.')
-def process(outdir, limit):
+def process(outdir, staging, limit):
     """Download, mask and delete, scene by scene, until all are done."""
     from cloud_mask_planet import mask_one
     sel, orders = load(outdir)
@@ -271,13 +278,13 @@ def process(outdir, limit):
             left.pop((r.site, r.scene), None)
     click.echo(f'{len(left):,} of {len(sel):,} scenes to do')
     for site in sel.site.unique():
-        (outdir / 'images' / site).mkdir(parents=True, exist_ok=True)
+        (staging / site).mkdir(parents=True, exist_ok=True)
         (outdir / 'ocm' / site).mkdir(parents=True, exist_ok=True)
-        for f in (outdir / 'images' / site).glob('*_4band.tif'):  # masked, but not yet deleted
+        for f in (staging / site).glob('*_4band.tif'):  # masked, but not yet deleted
             if is_done(mask_path(outdir, site, f.name[:-len('_4band.tif')])):
                 f.unlink()
     todo, ready, room = queue.Queue(), queue.Queue(), threading.Semaphore(IN_HAND)
-    workers = [threading.Thread(target=downloader, args=(todo, ready, outdir, room), daemon=True)
+    workers = [threading.Thread(target=downloader, args=(todo, ready, staging, room), daemon=True)
                for _ in range(DOWNLOADERS)]
     for w in workers:
         w.start()
@@ -316,8 +323,9 @@ def process(outdir, limit):
                 stop.set()
                 break
             free = shutil.disk_usage(outdir).free / 1e9
-            if free < MIN_FREE_GB:
-                click.echo(f'only {free:.0f} GB free: stopping')
+            inside = shutil.disk_usage(staging).free / 1e9
+            if free < MIN_FREE_GB or inside < MIN_FREE_STAGING_GB:
+                click.echo(f'only {free:.0f} GB free, {inside:.0f} GB for images: stopping')
                 stop.set()
                 break
             if len(queued) < len(left) and time.time() - looked > 60:
@@ -332,12 +340,11 @@ def process(outdir, limit):
                 queued.discard(key)
                 continue
             try:
-                # masking writes many small pieces, which is slow on an external drive that is also
-                # taking downloads: work on the internal disk and copy the finished mask over
+                # masking writes many small pieces, which is slow on an external drive: work on the
+                # internal disk and copy the finished mask over
                 with tempfile.TemporaryDirectory(prefix='site_planet_') as tmp:
-                    local = Path(shutil.copy(path, tmp))
                     made = Path(tmp) / 'ocm' / out.name
-                    mask_one(local, made)
+                    mask_one(path, made)
                     new = out.with_name(out.name + '.new')  # a crash leaves no half mask in place
                     shutil.copyfile(made, new)
                 if not is_done(new):
@@ -371,12 +378,12 @@ def process(outdir, limit):
 @cli.command()
 @out_option
 @click.option('--dest', type=click.Path(file_okay=False, path_type=Path), required=True,
-              help='Images go to DEST/<site>/. Must not be OUTDIR/images, which `process` clears.')
+              help='Images go to DEST/<site>/. Must not be the folder that `process` clears.')
 @click.option('--site', 'sites', multiple=True, help='Default: all.')
 @click.option('--limit', type=int, help='Stop after this many images.')
 def images(outdir, dest, sites, limit):
     """Download every ordered image to DEST and keep it."""
-    if dest.resolve() == (outdir / 'images').resolve():
+    if dest.resolve() == STAGING.resolve():
         raise click.ClickException('`process` deletes from this folder; choose another')
     sel, orders = load(outdir)
     if sites:
@@ -460,7 +467,7 @@ def status(outdir):
     click.echo(f'{len(pd.read_csv(p)) if p.exists() else 0} not delivered')
     states = [api('GET', f'{ORDERS}/{i}')['state'] for i in orders.values()]
     click.echo('orders: ' + ', '.join(f'{states.count(s)} {s}' for s in sorted(set(states))))
-    held = list((outdir / 'images').rglob('*.tif*'))
+    held = list(STAGING.rglob('*.tif*'))
     def size(f):
         try:
             return f.stat().st_size

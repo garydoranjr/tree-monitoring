@@ -8,14 +8,16 @@ ranges for a site's pixels and hours. The GOES files (Americas) cover 2018-2025,
 uses. The years need not match Planet's, since the model uses averages over years.
 
 For each site OUTDIR/<site>.npz gets, for every pixel whose center is in the site's box and every
-time step from 08:30 to 11:30 local standard time:
+time step from 08:30 to 12:30 local standard time:
   time        UTC, start of the step as given by NSRDB
   gid, lon, lat   pixels, nearest to the box center first
   cloud_type  time x pixel, NSRDB code (0 clear, 1 probably clear, 2 and up cloud or fog,
               negative or 15 missing)
   ghi         time x pixel, W/m2 on a horizontal surface
+  clearsky_ghi    only with --add: the same if there were no cloud, from NSRDB's clear-sky model
 
     python scripts/fetch_nsrdb.py --workers 6
+    python scripts/fetch_nsrdb.py --add clearsky_ghi    # one more variable for existing files
 """
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
@@ -30,8 +32,8 @@ SITES_YML = REPO / 'config/observability_sites.yml'
 DEFAULT_OUT = Path('/Volumes/Earth03/flower/observability_model/nsrdb')
 BUCKET = 'https://nrel-pds-nsrdb.s3.amazonaws.com/'
 KM_PER_DEG = 111.32
-HOURS = (8.5, 11.5)
-VARIABLES = {'cloud_type': 'clouds', 'ghi': 'irradiance'}
+HOURS = (8.5, 12.5)  # holds the middle 90% of Planet passes at every site (Chamela to 12:20)
+VARIABLES = {'cloud_type': 'clouds', 'ghi': 'irradiance', 'clearsky_ghi': 'clearsky'}
 
 
 class LoggedFile:
@@ -158,37 +160,52 @@ def read_year(job):
               show_default=True)
 @click.option('--source', 'only', multiple=True, help='goes, msg or himawari8. Default: all.')
 @click.option('--site', 'sites', multiple=True, help='Site key; repeatable. Default: all.')
+@click.option('--add', type=click.Choice(list(VARIABLES)),
+              help='Fetch only this variable, for the pixels and times of the existing site files.')
 @click.option('--workers', default=6, show_default=True)
-def main(outdir, only, sites, workers):
+def main(outdir, only, sites, add, workers):
     cfg = yaml.safe_load(SITES_YML.read_text())
     if sites:
         cfg['sites'] = {s: cfg['sites'][s] for s in sites}
     outdir.mkdir(parents=True, exist_ok=True)
     for source in only or [x for x in cfg['nsrdb']
                            if any(s['nsrdb'] == x for s in cfg['sites'].values())]:
-        src, pixels = cfg['nsrdb'][source], find_pixels(cfg, source)
+        src = cfg['nsrdb'][source]
+        old = {}
+        if add:
+            old = {k: dict(np.load(outdir / f'{k}.npz')) for k, s in cfg['sites'].items()
+                   if s['nsrdb'] == source}
+            pixels = {k: (z['gid'], z['lon'], z['lat']) for k, z in old.items()}
+        else:
+            pixels = find_pixels(cfg, source)
+        variables = [add] if add else ['cloud_type', 'ghi']  # clearsky_ghi is not used
         click.echo(f'{source}: ' + ', '.join(f'{s} {len(p[0])} pixels' for s, p in pixels.items()))
         gids = np.unique(np.concatenate([p[0] for p in pixels.values()]))
         offs = {cfg['sites'][s]['utc_offset'] for s in pixels}
         hours = [((HOURS[0] - o) % 24, (HOURS[0] - o) % 24 + HOURS[1] - HOURS[0]) for o in offs]
         years = range(src['years'][0], src['years'][1] + 1)
         jobs = [(f"{BUCKET}{src['prefix']}{f}_{y}.h5", v, gids, hours)
-                for v, f in VARIABLES.items() for y in years]
-        got = {v: [] for v in VARIABLES}
+                for v, f in VARIABLES.items() if v in variables for y in years]
+        got = {v: [] for v in variables}
         with ProcessPoolExecutor(workers) as ex:
             for job, r in zip(jobs, ex.map(read_year, jobs)):
                 got[job[1]].append(r)
                 click.echo(f'{Path(job[0]).name} {job[1]}: {len(r[0]):,} steps')
         for site, (gid, lon, lat) in pixels.items():
-            time = pd.DatetimeIndex(np.concatenate([t for t, _ in got['cloud_type']]))
-            if not time.equals(pd.DatetimeIndex(np.concatenate([t for t, _ in got['ghi']]))):
-                raise click.ClickException('cloud and sunlight files have different times')
+            times = [pd.DatetimeIndex(np.concatenate([t for t, _ in g])) for g in got.values()]
+            time = times[0]
+            if not all(time.equals(t) for t in times):
+                raise click.ClickException('the variables have different times')
             local = time + pd.Timedelta(hours=cfg['sites'][site]['utc_offset'])
             h = local.hour + local.minute / 60
             ok, j = (h >= HOURS[0]) & (h <= HOURS[1]), np.searchsorted(gids, gid)
-            np.savez_compressed(outdir / f'{site}.npz', time=time[ok].values, gid=gid, lon=lon,
-                                lat=lat, **{v: np.concatenate([x for _, x in g])[ok][:, j]
-                                            for v, g in got.items()})
+            new = {v: np.concatenate([x for _, x in g])[ok][:, j] for v, g in got.items()}
+            if add and not np.array_equal(old[site]['time'], time[ok].values):
+                raise click.ClickException(f'{site}: times differ from the existing file')
+            part = outdir / f'{site}.part.npz'
+            np.savez_compressed(part, **{**old.get(site, {}), 'time': time[ok].values, 'gid': gid,
+                                         'lon': lon, 'lat': lat, **new})
+            part.replace(outdir / f'{site}.npz')
             click.echo(f'{site}: {len(gid)} pixels, {ok.sum():,} steps')
 
 

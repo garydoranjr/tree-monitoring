@@ -554,7 +554,8 @@ below are the original plans.
 
 **Requiring 100% clear crowns** in place of 90% changes nothing that matters:
 chances of a clear view fall by at most 0.005 in Table 1, and detection rates by
-less than 0.1 percentage points. The main figures stay at 90%.
+less than 0.1 percentage points. Decided 2026-12-24: use 100%. The scripts now default to it, but the
+paper's text and figures still say and use 90%, and need remaking together.
 
 - **Rotate the monthly image tiles** (Antonio). In the right panel of the
   seasonal cloud cover figure (`planet_cloud_seasonality`, from

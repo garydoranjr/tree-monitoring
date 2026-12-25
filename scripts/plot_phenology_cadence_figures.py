@@ -107,7 +107,7 @@ def single_week_share(events_csv, min_events, min_crowns):
     return g[(g.n >= min_events) & (g.crowns >= min_crowns)].sort_values('one', ascending=False)
 
 
-def capture_curves(lengths, n_crowns=400, seed=0, min_clear=0.9):
+def capture_curves(lengths, n_crowns=400, seed=0, min_clear=1.0):
     """P(an event of L days holds >= 1 observation) over the mavic record."""
     t0, t1 = map(pd.Timestamp, MAVIC_SPAN)
     days = pd.date_range(t0, t1)
@@ -163,7 +163,7 @@ def leafless_episodes(threshold=0.5):
               default=DEFAULT_OUT / 'materials/sp_flower_counts_annual_stats.csv',
               show_default=True, help='individual_trap_analysis.py output for flowers.')
 @click.option('--n-species', default=10, show_default=True)
-@click.option('--min-clear', default=0.9, show_default=True,
+@click.option('--min-clear', default=1.0, show_default=True,
               help='Share of crown pixels clear for a crown to count as observed.')
 def durations(outdir, trap_events, n_species, min_clear):
     """Trap flowering durations, capture probability and leaf-loss durations."""

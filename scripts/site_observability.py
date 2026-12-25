@@ -4,11 +4,10 @@
 Joins the three parts of the observability model (docs/observability_model.md):
 
   clear views   A logistic model, fitted at BCI, gives the chance p that a crown is clear in a
-                Planet pass from the weather over the site's 9 km box at that moment. Predictors
-                from NSRDB (fetch_nsrdb.py): the clearness index (sunlight at the ground over
-                sunlight at the top of the atmosphere) and the share of pixels without cloud. From
-                CERES (fetch_ceres.py), where NSRDB has no data: the clearness index and cloud
-                amount. Applied to every morning on record and averaged by day of year over all
+                Planet pass from the weather over the site's 9 km box at that moment. The one
+                predictor is the clearness index from NSRDB (fetch_nsrdb.py): sunlight at the ground
+                over sunlight at the top of the atmosphere. `ablate` also tests the share of cloudy
+                pixels, and CERES (fetch_ceres.py); neither helped at new sites. Applied to every morning on record and averaged by day of year over all
                 years (15-day running mean), it needs no Planet image of the site.
   passes        How many usable Planet passes a day has, from the full catalog
                 (planet_catalog.py) since July 2023, when cloudy scenes stopped being left out.
@@ -20,7 +19,8 @@ Joins the three parts of the observability model (docs/observability_model.md):
 
 Subcommands: calibrate (fit at BCI, tested on years left out), validate (against the crown views
 at BCI), sites (against Planet cloud masks at every site),
-cross-validate (fit on all sites but one), plot, predict (one event), and curves (every site, every day of year).
+cross-validate (fit on all sites but one), ablate (leave out a weather term),
+reliability (are things given a chance of 30% seen 30% of the time?), frozen (against predictions saved in advance), plot, predict (one event), and curves (every site, every day of year).
 
     python scripts/site_observability.py calibrate
     python scripts/site_observability.py predict ducke --center 2025-08-15 --days 14 --n 3
@@ -41,9 +41,13 @@ REPO = Path(__file__).resolve().parent.parent
 SITES_YML = REPO / 'config/observability_sites.yml'
 ROOT = Path('/Volumes/Earth03/flower/observability_model')
 CROWN_SERIES = Path('/Volumes/Earth03/flower/crown_series_20261029/crown_pixel_series.npz')
+FROZEN = REPO / 'config/observability_site_orders/predictions_2026-12-24.csv'
 COMPLETE_FROM = '2023-07-01'  # the catalog keeps cloudy scenes from about here
 TEST_START, TEST_END = '2023-10-01', '2026-10-01'  # Planet test scenes: water years 2024-2026
-MIN_CLEAR = 0.9               # share of crown pixels clear for a crown to count as seen
+FIRST = ('ducke', 'vera_cruz', 'dja', 'lope', 'danum')  # sites tested before more were added
+SOURCES = ('nsrdb',)
+PREDICTORS = ('kt',)          # clearness index
+MIN_CLEAR = 1.0               # share of crown pixels clear for a crown to count as seen
 MIN_GAP = pd.Timedelta(hours=1)
 RHO = 0.36                    # likeness of two passes on one day, from 40 dates at BCI
 KMAX = 3
@@ -94,8 +98,13 @@ def weather(site, source):
     return d.dropna()
 
 
-def design(w):
-    return np.column_stack([np.ones(len(w)), w.kt, w.cloud])
+def design(w, predictors=PREDICTORS):
+    return np.column_stack([np.ones(len(w)), *(w[k] for k in predictors)])
+
+
+def load_coef(source):
+    c = json.loads((ROOT / 'calibration.json').read_text())[source]['coef']
+    return np.array([c[k] for k in ('intercept', *PREDICTORS)])
 
 
 def logistic(x):
@@ -173,7 +182,7 @@ def calibrate():
     """Fit P(crown clear | weather) at BCI; test on each year left out."""
     out = {}
     scenes = bci_scenes()
-    for source in ('nsrdb', 'ceres'):
+    for source in SOURCES:
         w = weather('bci', source)
         x = match(scenes.time, w, source)
         ok = x.notna().all(axis=1).values
@@ -183,7 +192,7 @@ def calibrate():
             t = year == y
             p[t] = logistic(x[t] @ fit(x[~t], d.seen.values[~t]))
         b = fit(x, d.seen.values)
-        out[source] = {'coef': dict(zip(('intercept', 'kt', 'cloud'), b.tolist())),
+        out[source] = {'coef': dict(zip(('intercept', *PREDICTORS), b.tolist())),
                        'held_out': scores(d, p)}
         click.echo(f'{source}: {np.round(b, 2)} ' + ', '.join(
             f'{k} {v:.3g}' for k, v in out[source]['held_out'].items()))
@@ -204,21 +213,27 @@ def by_doy(values, days):
     return pd.Series(np.asarray(values)).groupby(i).mean().reindex(range(om.DAYS)).values
 
 
+def usual_steps(site, source, local):
+    """Which time steps (local time) are at the site's usual pass times, the middle 90%."""
+    c = catalog(site)
+    c = pd.DatetimeIndex(c[c.time >= COMPLETE_FROM].local)
+    lo, hi = np.quantile(c.hour + c.minute / 60, [0.05, 0.95])
+    h = np.asarray(local.hour + local.minute / 60)
+    step = 1 if source == 'ceres' else 0.25  # hours a step covers, at most
+    if h.min() > lo or h.max() < hi - step:
+        raise ValueError(f'{site} {source}: weather from {h.min():.2f} to {h.max():.2f} h misses '
+                         f'passes, which come from {lo:.2f} to {hi:.2f} h')
+    return (h > lo - (source == 'ceres')) & (h <= hi)
+
+
 def clear_by_date(site, source, coef=None):
     """P(crown clear in a pass) on every date on record, at the site's usual pass times."""
     if coef is None:
-        coef = json.loads((ROOT / 'calibration.json').read_text())[source]['coef']
-        coef = [coef[k] for k in ('intercept', 'kt', 'cloud')]
+        coef = load_coef(source)
     off = pd.Timedelta(hours=config()['sites'][site]['utc_offset'])
     w = weather(site, source)
     local = w.index + off
-    c = catalog(site)
-    c = c[c.time >= COMPLETE_FROM]
-    hour = lambda t: t.hour + t.minute / 60  # noqa: E731
-    lo, hi = np.quantile(hour(pd.DatetimeIndex(c.local)), [0.05, 0.95])
-    h = np.asarray(hour(local))
-    step = 1 if source == 'ceres' else 0
-    ok = (h > lo - step) & (h <= hi)
+    ok = usual_steps(site, source, local)
     p = logistic(design(w[ok]) @ np.asarray(coef))
     day = pd.Series(p).groupby(local[ok].normalize()).mean()
     day = day.reindex(pd.date_range(day.index.min(), day.index.max()))
@@ -308,7 +323,7 @@ def validate():
     v, days = crown_views()
     cum = np.concatenate([np.zeros((len(v), 1), int), np.cumsum(v, 1)], 1)
     first = days.get_loc(pd.Timestamp(COMPLETE_FROM))
-    model = {s: daily('bci', s) for s in ('nsrdb', 'ceres')}
+    model = {s: daily('bci', s) for s in SOURCES}
     rows = []
     for w in (3, 7, 14, 28, 56):
         c = np.arange(first + w // 2, len(days) - (w - w // 2) + 1)
@@ -353,7 +368,6 @@ def sites():
     """
     sel = pd.read_csv(ROOT / 'validation/selection.csv')
     got = pd.read_csv(ROOT / 'validation/clear_fraction.csv')
-    coef = json.loads((ROOT / 'calibration.json').read_text())
     days = pd.date_range(TEST_START, TEST_END, inclusive='left')
     month = days.month.values
     rows = {'scene': [], 'season': [], 'events': [], 'months': []}
@@ -374,8 +388,8 @@ def sites():
         views = grid_views(d, days)
         cum = np.concatenate([np.zeros((len(views), 1), int), np.cumsum(views, 1)], 1)
         chance = pass_chance(site, TEST_START, TEST_END, d.sort_values('time'))
-        for source in ('nsrdb', 'ceres'):
-            b = np.array([coef[source]['coef'][k] for k in ('intercept', 'kt', 'cloud')])
+        for source in SOURCES:
+            b = load_coef(source)
             w = weather(site, source)
             x = match(d.time, w, source)
             ok = x.notna().all(axis=1).values
@@ -394,10 +408,6 @@ def sites():
                  'model': clear[doy_index(d.local)].mean(), 'month_r': y.corr(p),
                  'month_rmse': rms(y - p), 'sampling_error': rms(se),
                  'flat_rmse': rms(y - d.block.mean())}
-            if source == 'ceres':  # how unusual were these years?
-                day = clear_by_date(site, source)
-                test = day[day.index.isin(days)]
-                r['years_vs_usual'] = test.mean() - clear[doy_index(test.index)].mean()
             rows['season'].append(r)
             rows['months'].append(pd.DataFrame({
                 'site': site, 'source': source, 'month': y.index, 'n': seen.size().values,
@@ -424,16 +434,12 @@ def sites():
 class Climate:
     """clear_chance for one site and source as a fast function of the coefficients."""
 
-    def __init__(self, site, source):
+    def __init__(self, site, source, predictors=PREDICTORS):
         off = pd.Timedelta(hours=config()['sites'][site]['utc_offset'])
         w = weather(site, source)
         local = w.index + off
-        c = catalog(site)
-        c = pd.DatetimeIndex(c[c.time >= COMPLETE_FROM].local)
-        lo, hi = np.quantile(c.hour + c.minute / 60, [0.05, 0.95])
-        h = np.asarray(local.hour + local.minute / 60)
-        ok = (h > lo - (source == 'ceres')) & (h <= hi)
-        self.x, day = design(w[ok]), local[ok].normalize()
+        ok = usual_steps(site, source, local)
+        self.x, day = design(w[ok], predictors), local[ok].normalize()
         self.i, days = pd.factorize(day)
         self.n = np.bincount(self.i)
         all_days = pd.date_range(day.min(), day.max())
@@ -444,8 +450,17 @@ class Climate:
 
     def __call__(self, b):
         # a missing day takes the mean of its day of year, which leaves that mean unchanged
-        day = np.bincount(self.i, logistic(self.x @ b)) / self.n
+        return self.average(logistic(self.x @ b))
+
+    def average(self, p):
+        """Mean by day of year, smoothed, of a value for every time step."""
+        day = np.bincount(self.i, p) / self.n
         return running_mean(np.bincount(self.doy, day, om.DAYS) / self.have)
+
+    def with_gradient(self, b):
+        p = logistic(self.x @ b)
+        slope = p * (1 - p)
+        return self.average(p), np.stack([self.average(slope * x) for x in self.x.T])
 
 
 def fit_sites(data, start, free):
@@ -459,42 +474,46 @@ def fit_sites(data, start, free):
     def loss(z):
         b = start.copy()
         b[free] = z
-        out = 0
+        out, grad = 1e-5 * ((b - start) ** 2).sum(), 2e-5 * (b - start)
         for climate, i, y in data:
-            p = np.clip(climate(b)[i], 1e-6, 1 - 1e-6)
+            p, dp = climate.with_gradient(b)
+            p = np.clip(p[i], 1e-6, 1 - 1e-6)
             out -= np.mean(y * np.log(p) + (1 - y) * np.log(1 - p))
-        return out + 1e-5 * ((b - start) ** 2).sum()
-    r = minimize(loss, start[free], method='Nelder-Mead',
-                 options={'xatol': 1e-3, 'fatol': 1e-7, 'maxiter': 2000})
-    if not r.success:
+            grad -= (dp[:, i] * (y / p - (1 - y) / (1 - p))).mean(1)
+        return out, grad[free]
+    r = minimize(loss, start[free], jac=True, method='BFGS', options={'gtol': 1e-5})
+    if not r.success and np.abs(r.jac).max() > 1e-3:
         raise RuntimeError(r.message)
     b = start.copy()
     b[free] = r.x
     return b
 
 
-def leave_one_out(source):
-    """Rows of the `cross-validate` table for one weather source."""
-    coef = json.loads((ROOT / 'calibration.json').read_text())[source]['coef']
-    start = np.array([coef[k] for k in ('intercept', 'kt', 'cloud')])
+def measured_sites(sel, got):
+    """Sites whose scenes are all masked and measured."""
+    n = got.groupby('site').size()
+    return [s for s, k in sel.groupby('site', sort=False).size().items() if n.get(s, 0) >= k]
+
+
+def leave_one_out(job):
+    """Rows of the `cross-validate` table for one weather source and held-out site."""
+    source, target = job
+    start = load_coef(source)
     got = pd.read_csv(ROOT / 'validation/clear_fraction.csv')
     sel = pd.read_csv(ROOT / 'validation/selection.csv')
     data, month, scenes = {}, {}, {}
-    for site in sel.site.unique():
+    for site in measured_sites(sel, got):
         d = got[got.site == site].merge(catalog(site)[['scene', 'time', 'local']])
-        if len(d) < (sel.site == site).sum():
-            click.echo(f'{site}: not all scenes measured, left out')
-            continue
         data[site] = Climate(site, source), doy_index(d.local), d.block.values
         month[site], scenes[site] = d.local.dt.month.values, d
     days = pd.date_range(TEST_START, TEST_END, inclusive='left')
     rows = []
-    for site, (climate, i, y) in data.items():
+    for site, (climate, i, y) in [(target, data[target])]:
         others = [v for k, v in data.items() if k != site]
         fits = {'BCI only': start if site != 'bci' else None,
-                'BCI + shift': fit_sites(others, start, [True, False, False])
+                'BCI + shift': fit_sites(others, start, [True] + [False] * len(PREDICTORS))
                 if site != 'bci' else None,
-                'all other sites': fit_sites(others, start, [True] * 3)}
+                'all other sites': fit_sites(others, start, [True] * len(start))}
         level = np.mean([v[2].mean() for v in others])
         g = pd.Series(y).groupby(month[site]).mean()
         for name, b in {**fits, 'constant': level}.items():
@@ -514,7 +533,7 @@ def leave_one_out(source):
             r['seen_14d'] = (cum[:, c + 7] - cum[:, c - 7] >= 1).mean()
             r['predicted_14d'] = om.at_least(q, 14, 1)[doy_index(days[c])].mean()
             if name != 'constant':
-                r |= dict(zip(('intercept', 'kt', 'cloud'), b))
+                r |= dict(zip(('intercept', *PREDICTORS), b))
             rows.append(r)
     return pd.DataFrame(rows)
 
@@ -528,14 +547,230 @@ def cross_validate():
     clear share, with no weather at all. Fits use historical averages, as predictions do, because
     NSRDB ends before the test images at three sites.
     """
-    with ProcessPoolExecutor(2) as pool:
-        d = pd.concat(pool.map(leave_one_out, ('nsrdb', 'ceres')))
+    ready = measured_sites(pd.read_csv(ROOT / 'validation/selection.csv'),
+                           pd.read_csv(ROOT / 'validation/clear_fraction.csv'))
+    click.echo(f'{len(ready)} sites: ' + ', '.join(ready))
+    jobs = [(source, site) for source in SOURCES for site in ready]
+    with ProcessPoolExecutor(5) as pool:
+        d = pd.concat(pool.map(leave_one_out, jobs))
     d.to_csv(ROOT / 'validation/cross_validation.csv', index=False)
     click.echo(d.round(3).to_string(index=False))
     away = d[d.site != 'bci']
     t = away.assign(abs_bias=away.bias.abs(), error_14d=(away.predicted_14d - away.seen_14d).abs())
-    click.echo('\nmean over the sites other than BCI\n' + t.groupby(['source', 'model'], sort=False)[
-        ['bias', 'abs_bias', 'month_rmse', 'month_r', 'error_14d']].mean().round(3).to_string())
+    for name, u in (('all sites other than BCI', t), ('the first five', t[t.site.isin(FIRST)])):
+        click.echo(f'\nmean over {name} ({u.site.nunique()})\n' + u.groupby(
+            ['source', 'model'], sort=False)[
+                ['bias', 'abs_bias', 'month_rmse', 'month_r', 'error_14d']].mean().round(3).to_string())
+
+
+EVENTS = {'clear in one pass': None, '1+ views in 14 days': 1, '3+ views in 14 days': 3}
+
+
+def held_out_predictions(job):
+    """Predicted chance and measured clear share for one site, from a fit to the others.
+
+    One row per scene (`clear in one pass`) and per center date of a 14-day event. `actual` is the
+    share of the box's blocks that were clear, or that had the views.
+    """
+    site, data, scenes = job
+    climate, i, y = data[site]
+    clear = climate(fit_sites([v for k, v in data.items() if k != site], load_coef('nsrdb'),
+                              [True] * (1 + len(PREDICTORS))))
+    rows = [pd.DataFrame({'what': 'clear in one pass', 'date': scenes.local.dt.normalize().values,
+                          'predicted': clear[i], 'actual': y})]
+    days = pd.date_range(TEST_START, TEST_END, inclusive='left')
+    views = grid_views(scenes, days)
+    cum = np.concatenate([np.zeros((len(views), 1), int), np.cumsum(views, 1)], 1)
+    c = np.arange(7, len(days) - 6)
+    q = om.daily_views(pass_chance(site, TEST_START, TEST_END, scenes.sort_values('time')), clear, RHO)
+    for what, n in EVENTS.items():
+        if n:
+            rows.append(pd.DataFrame({
+                'what': what, 'date': days[c], 'predicted': om.at_least(q, 14, n)[doy_index(days[c])],
+                'actual': (cum[:, c + 7] - cum[:, c - 7] >= n).mean(0)}))
+    return pd.concat(rows).assign(site=site)
+
+
+def slope(p, y, w):
+    """Intercept and slope of the outcome's log odds on the predicted log odds (ideal 0 and 1)."""
+    p = np.clip(p, 1e-3, 1 - 1e-3)
+    x = np.column_stack([np.ones(len(p)), np.log(p / (1 - p))])
+    return minimize(lambda b: ((w * (np.logaddexp(0, x @ b) - y * (x @ b))).sum(),
+                               x.T @ (w * (logistic(x @ b) - y))), [0., 1.], jac=True,
+                    method='BFGS').x
+
+
+@cli.command()
+@click.option('--site', 'only', help='Show one site, still fitted on all the others. Default: pool all.')
+@click.option('--draws', default=1000, show_default=True)
+def reliability(only, draws):
+    """Of everything given a chance of about 30%, was 30% clear? Every site left out of its fit.
+
+    Outcomes are clear shares of the box, not yes or no. Their mean is still the chance that a random
+    place in the box is clear, so it should equal the prediction. Places in a scene share clouds and
+    scenes share weather, so error bars resample whole months of each site, not scenes or blocks.
+    Writes validation/reliability[_SITE].png and .csv.
+    """
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    got = pd.read_csv(ROOT / 'validation/clear_fraction.csv')
+    data, scenes = {}, {}
+    for site in measured_sites(pd.read_csv(ROOT / 'validation/selection.csv'), got):
+        d = got[got.site == site].merge(catalog(site)[['scene', 'time', 'local']])
+        data[site], scenes[site] = (Climate(site, 'nsrdb'), doy_index(d.local), d.block.values), d
+    with ProcessPoolExecutor(5) as pool:
+        t = pd.concat(pool.map(held_out_predictions, [(s, data, scenes[s]) for s in data
+                                                       if only in (None, s)]))
+    out = ROOT / f'validation/reliability{f"_{only}" if only else ""}.png'
+    if not only:
+        t.to_csv(ROOT / 'validation/reliability_points.csv', index=False)
+    t['bin'] = np.minimum((t.predicted * 10).astype(int), 9)
+    rng, sites, tables = np.random.default_rng(0), list(t.site.unique()), []
+    fig, axes = plt.subplots(1, 3, figsize=(10.5, 4), sharex=True, sharey=True, layout='constrained')
+    for ax, what in zip(axes, EVENTS):
+        d = t[t.what == what]
+        month = d.date.dt.strftime('%Y%m')
+        # sums per site, month and bin, so that a resample is only a weighting of rows
+        g = d.groupby(['site', month.rename('month'), 'bin']).agg(
+            n=('actual', 'size'), p=('predicted', 'sum'), y=('actual', 'sum')).reset_index()
+        unit, units = pd.factorize(g.site + g.month)
+        home = pd.Series(units).str[:-6].values
+        boot, slopes = np.full((draws, 10), np.nan), []
+        for k in range(draws):
+            w = np.zeros(len(units))
+            for s in sites:
+                j = np.flatnonzero(home == s)
+                w[j] = np.bincount(rng.integers(0, len(j), len(j)), minlength=len(j))
+            w = w[unit]
+            n = np.bincount(g.bin, w * g.n, 10)
+            with np.errstate(invalid='ignore', divide='ignore'):
+                boot[k] = (np.bincount(g.bin, w * g.y, 10) - np.bincount(g.bin, w * g.p, 10)) / n
+            pick = np.bincount(rng.integers(0, len(sites), len(sites)), minlength=len(sites))
+            v = (w if only else pick[pd.Categorical(g.site, sites).codes]) * g.n.values
+            slopes.append(slope((g.p / g.n).values, (g.y / g.n).values, v)[1])
+        b = d.groupby('bin').agg(n=('actual', 'size'), sites=('site', 'nunique'),
+                                 predicted=('predicted', 'mean'), actual=('actual', 'mean'),
+                                 mostly_clear=('actual', lambda v: (v > 0.9).mean()),
+                                 mostly_not=('actual', lambda v: (v < 0.1).mean()))
+        gap = b.actual - b.predicted
+        lo, hi = np.nanquantile(boot[:, b.index], [0.025, 0.975], axis=0)
+        b['low'], b['high'] = b.predicted + lo, b.predicted + hi
+        b.insert(0, 'what', what)
+        tables.append(b)
+        a = slope((g.p / g.n).values, (g.y / g.n).values, g.n.values)[1]
+        click.echo(f'\n{what}: mean gap {(b.n * gap.abs()).sum() / b.n.sum():.3f}, predicted '
+                   f'{d.predicted.mean():.3f}, actual {d.actual.mean():.3f}, slope {a:.2f} '
+                   f'({np.quantile(slopes, 0.025):.2f}-{np.quantile(slopes, 0.975):.2f}, {"months" if only else "sites"} resampled)')
+        click.echo(b.drop(columns='what').round(3).to_string())
+        e = d.groupby(['site', 'bin']).agg(p=('predicted', 'mean'), y=('actual', 'mean'),
+                                           n=('actual', 'size'))
+        e = e[e.n >= 20]
+        ax.plot([0, 1], [0, 1], color='#8a8984', lw=1)
+        if not only:
+            ax.plot(e.p, e.y, 'o', ms=4, color='#b9b8b1', mew=0, label='One site')
+        ax.errorbar(b.predicted, b.actual, [np.maximum(b.actual - b.low, 0), np.maximum(b.high - b.actual, 0)],
+                    fmt='o', ms=8, lw=1.5, color='#257de0', mec='white', label=config()['sites'][only]['name'].split(',')[0] if only else 'All sites')
+        ax.set_title(what[0].upper() + what[1:], fontsize=10, loc='left')
+        ax.set(xlim=(0, 1), ylim=(0, 1), aspect='equal', xlabel='Predicted chance')
+        ax.spines[['top', 'right']].set_visible(False)
+        ax.grid(color='#e1e0d9', lw=0.6)
+        ax.set_axisbelow(True)
+    axes[0].set_ylabel('Measured share')
+    axes[0].legend(frameon=False, fontsize=9, loc='upper left')
+    pd.concat(tables).to_csv(out.with_suffix('.csv'))
+    fig.savefig(out, dpi=200)
+    click.echo(out)
+
+
+TERMS = {'clearness + cloud': [True, True, True], 'clearness only': [True, True, False],
+         'cloud only': [True, False, True]}
+
+
+def ablate_job(job):
+    """Error at one held-out site with each term of the model left out of the fit."""
+    source, target = job
+    got = pd.read_csv(ROOT / 'validation/clear_fraction.csv')
+    data, months = {}, {}
+    for site in measured_sites(pd.read_csv(ROOT / 'validation/selection.csv'), got):
+        d = got[got.site == site].merge(catalog(site)[['scene', 'local']])
+        data[site] = (Climate(site, source, ('kt', 'cloud')), doy_index(d.local),
+                      d.block.values)
+        months[site] = d.local.dt.month.values
+    others, (climate, i, y) = [v for k, v in data.items() if k != target], data[target]
+    rows = []
+    for name, free in TERMS.items():
+        start = np.array([0., 4., -2.]) * free
+        b = fit_sites(others, start, free)
+        g = pd.DataFrame({'p': climate(b)[i], 'y': y}).groupby(months[target]).mean()
+        rows.append({'source': source, 'site': target, 'terms': name, 'intercept': b[0], 'kt': b[1],
+                     'cloud': b[2], 'abs_bias': abs(climate(b)[i].mean() - y.mean()),
+                     'month_rmse': np.sqrt(((g.p - g.y) ** 2).mean()), 'month_r': g.p.corr(g.y)})
+    return rows
+
+
+@cli.command()
+def ablate():
+    """Does the model need both weather terms? Leave each out and predict held-out data.
+
+    Two tests: sites left out of a fit to the others' historical averages, and years left out of the
+    scene-by-scene fit at BCI.
+    """
+    ready = measured_sites(pd.read_csv(ROOT / 'validation/selection.csv'),
+                           pd.read_csv(ROOT / 'validation/clear_fraction.csv'))
+    jobs = [(source, site) for source in ('nsrdb', 'ceres') for site in ready]
+    with ProcessPoolExecutor(5) as pool:
+        d = pd.DataFrame([r for rows in pool.map(ablate_job, jobs) for r in rows])
+    d.to_csv(ROOT / 'validation/ablation.csv', index=False)
+    click.echo(f'{len(ready)} sites, each left out in turn')
+    click.echo(d.groupby(['source', 'terms'], sort=False)[
+        ['abs_bias', 'month_rmse', 'month_r', 'kt', 'cloud']].mean().round(3).to_string())
+    click.echo('\nmonthly error by site\n' + d.pivot(
+        index='site', columns=['source', 'terms'], values='month_rmse').round(3).to_string())
+    scenes, rows = bci_scenes(), []
+    for source in ('nsrdb', 'ceres'):
+        w = weather('bci', source)
+        x = match(scenes.time, w, source)
+        ok = x.notna().all(axis=1).values
+        d, x = scenes[ok], design(x[ok], ('kt', 'cloud'))
+        year, y = d.local.dt.year.values, d.seen.values
+        for name, use in TERMS.items():
+            z, p = x[:, use], np.zeros(len(d))
+            for t in np.unique(year):
+                p[year == t] = logistic(z[year == t] @ fit(z[year != t], y[year != t]))
+            q = np.clip(p, 1e-6, 1 - 1e-6)
+            rows.append({'source': source, 'terms': name, 'corr_kt_cloud': np.corrcoef(x[:, 1], x[:, 2])[0, 1],
+                         'log_loss': -np.mean(y * np.log(q) + (1 - y) * np.log(1 - q)),
+                         **{k: v for k, v in scores(d, p).items() if k in ('scene_r', 'month_rmse')}})
+    click.echo('\nBCI scenes, each year left out\n' + pd.DataFrame(rows).round(3).to_string(index=False))
+
+
+@cli.command()
+def frozen():
+    """Compare new sites with the predictions saved before their images arrived."""
+    pred = pd.read_csv(FROZEN)  # saved when the model still had a cloud term
+    pred = pred[pred.source.isin(SOURCES)]
+    got = pd.read_csv(ROOT / 'validation/clear_fraction.csv')
+    rows = []
+    for site in measured_sites(pd.read_csv(ROOT / 'validation/selection.csv'), got):
+        d = got[got.site == site].merge(catalog(site)[['scene', 'local']])
+        m = d.local.dt.month.values
+        y = d.block.groupby(m).mean()
+        for (source, model), g in pred[pred.site == site].groupby(['source', 'model'], sort=False):
+            p = g.sort_values('doy').clear.values[doy_index(d.local)]
+            pm = pd.Series(p).groupby(m).mean()
+            rows.append({'site': site, 'n': len(d), 'source': source, 'model': model,
+                         'actual': d.block.mean(), 'predicted': p.mean(),
+                         'bias': p.mean() - d.block.mean(),
+                         'month_rmse': np.sqrt(((pm - y) ** 2).mean()), 'month_r': pm.corr(y)})
+    if not rows:
+        return
+    t = pd.DataFrame(rows)
+    t.to_csv(ROOT / 'validation/frozen_test.csv', index=False)
+    click.echo(t.round(3).to_string(index=False))
+    t['abs_bias'] = t.bias.abs()
+    click.echo(f'\nmean over {t.site.nunique()} new sites\n' + t.groupby(['source', 'model'], sort=False)[
+        ['bias', 'abs_bias', 'month_rmse', 'month_r']].mean().round(3).to_string())
 
 
 @cli.command()
@@ -548,18 +783,21 @@ def plot(out):
     import matplotlib.pyplot as plt
     t = pd.read_csv(ROOT / 'validation/test_months.csv')
     curve = pd.read_csv(ROOT / 'site_curves.csv')
+    held = pd.read_csv(ROOT / 'validation/cross_validation.csv')
+    held = held[held.model == 'all other sites'].set_index('site')
     names = {k: v.get('name', k) for k, v in config()['sites'].items()}
     ids = list(t.site.unique())
-    ncol = min(3, len(ids))
+    ncol = min(3 if len(ids) < 10 else 4, len(ids))
     nrow = -(-len(ids) // ncol)
     fig, axes = plt.subplots(nrow, ncol, figsize=(3.4 * ncol, 2.6 * nrow + 0.6), sharex=True,
                              sharey=True, squeeze=False, layout='constrained')
     mid = [pd.Timestamp(2023, m, 15).dayofyear for m in range(1, 13)]
     for ax, site in zip(axes.flat, ids):
-        for source, color, label in (('nsrdb', '#257de0', 'Predicted, NSRDB'),
-                                     ('ceres', '#f47230', 'Predicted, CERES')):
-            c = curve[(curve.site == site) & (curve.source == source)]
-            ax.plot(c.doy, c.clear, color=color, lw=2, label=label)
+        c = curve[(curve.site == site) & (curve.source == 'nsrdb')]
+        ax.plot(c.doy, c.clear, color='#8fbdf0', lw=1.5, label='Predicted, fitted at BCI')
+        b = held.loc[site, ['intercept', *PREDICTORS]].values.astype(float)
+        ax.plot(np.arange(1, om.DAYS + 1), Climate(site, 'nsrdb')(b), color='#257de0', lw=2,
+                label='Predicted, fitted at all other sites')
         m = t[(t.site == site) & (t.source == 'nsrdb')]
         ax.errorbar([mid[i - 1] for i in m.month], m.actual, m.se, fmt='o', color='#0b0b0b', ms=5,
                     lw=1, label='Planet cloud masks, Oct 2023 - Sep 2026')
@@ -574,7 +812,7 @@ def plot(out):
         ax.set_visible(False)
     for ax in axes[:, 0]:
         ax.set_ylabel('Chance a pass is clear')
-    fig.legend(*axes[0, 0].get_legend_handles_labels(), loc='outside upper center', ncols=3,
+    fig.legend(*axes[0, 0].get_legend_handles_labels(), loc='outside upper center', ncols=2,
                frameon=False, fontsize=9)
     fig.savefig(out, dpi=200)
     click.echo(out)
@@ -586,7 +824,7 @@ def plot(out):
               help='Center of the event; the year is ignored.')
 @click.option('--days', 'duration', type=click.IntRange(1, om.DAYS), required=True)
 @click.option('--n', default=1, show_default=True, help='Clear views wanted.')
-@click.option('--source', type=click.Choice(['nsrdb', 'ceres']), default='nsrdb', show_default=True)
+@click.option('--source', type=click.Choice(SOURCES), default='nsrdb', show_default=True)
 def predict(site, center, duration, n, source):
     """Chance of at least N clear views of one event in an average year."""
     s = min(center.timetuple().tm_yday - 1, om.DAYS - 1)
@@ -603,7 +841,7 @@ def curves():
     rows = []
     for site in config()['sites']:
         k = pass_chance(site)
-        for source in ('nsrdb', 'ceres'):
+        for source in SOURCES:
             p = clear_chance(site, source)
             d = om.daily_views(k, p, RHO)
             r = {'site': site, 'source': source, 'doy': np.arange(1, om.DAYS + 1), 'clear': p,
