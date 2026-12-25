@@ -41,7 +41,8 @@ REPO = Path(__file__).resolve().parent.parent
 SITES_YML = REPO / 'config/observability_sites.yml'
 ROOT = Path('/Volumes/Earth03/flower/observability_model')
 CROWN_SERIES = Path('/Volumes/Earth03/flower/crown_series_20261029/crown_pixel_series.npz')
-FROZEN = REPO / 'config/observability_site_orders/predictions_2026-12-24.csv'
+FROZEN = [REPO / f'config/observability_site_orders/predictions_2026-12-24{x}.csv'
+          for x in ('', '_six_more')]  # the first was saved when the model still had a cloud term
 COMPLETE_FROM = '2023-07-01'  # the catalog keeps cloudy scenes from about here
 TEST_START, TEST_END = '2023-10-01', '2026-10-01'  # Planet test scenes: water years 2024-2026
 FIRST = ('ducke', 'vera_cruz', 'dja', 'lope', 'danum')  # sites tested before more were added
@@ -748,7 +749,7 @@ def ablate():
 @cli.command()
 def frozen():
     """Compare new sites with the predictions saved before their images arrived."""
-    pred = pd.read_csv(FROZEN)  # saved when the model still had a cloud term
+    pred = pd.concat(pd.read_csv(f).assign(saved=i) for i, f in enumerate(FROZEN, 1))
     pred = pred[pred.source.isin(SOURCES)]
     got = pd.read_csv(ROOT / 'validation/clear_fraction.csv')
     rows = []
@@ -756,10 +757,10 @@ def frozen():
         d = got[got.site == site].merge(catalog(site)[['scene', 'local']])
         m = d.local.dt.month.values
         y = d.block.groupby(m).mean()
-        for (source, model), g in pred[pred.site == site].groupby(['source', 'model'], sort=False):
+        for (saved, model), g in pred[pred.site == site].groupby(['saved', 'model'], sort=False):
             p = g.sort_values('doy').clear.values[doy_index(d.local)]
             pm = pd.Series(p).groupby(m).mean()
-            rows.append({'site': site, 'n': len(d), 'source': source, 'model': model,
+            rows.append({'site': site, 'n': len(d), 'saved': saved, 'model': model,
                          'actual': d.block.mean(), 'predicted': p.mean(),
                          'bias': p.mean() - d.block.mean(),
                          'month_rmse': np.sqrt(((pm - y) ** 2).mean()), 'month_r': pm.corr(y)})
@@ -769,8 +770,9 @@ def frozen():
     t.to_csv(ROOT / 'validation/frozen_test.csv', index=False)
     click.echo(t.round(3).to_string(index=False))
     t['abs_bias'] = t.bias.abs()
-    click.echo(f'\nmean over {t.site.nunique()} new sites\n' + t.groupby(['source', 'model'], sort=False)[
-        ['bias', 'abs_bias', 'month_rmse', 'month_r']].mean().round(3).to_string())
+    click.echo('\nmean over new sites, by set of saved predictions\n' + t.groupby(['saved', 'model'], sort=False)
+               .agg(sites=('site', 'nunique'), bias=('bias', 'mean'), abs_bias=('abs_bias', 'mean'),
+                    month_rmse=('month_rmse', 'mean'), month_r=('month_r', 'mean')).round(3).to_string())
 
 
 @cli.command()
