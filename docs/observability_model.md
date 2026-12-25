@@ -333,6 +333,32 @@ standard errors) and as predicted by day of year from NSRDB with the model fitte
 the Americas, 2005-2022 in Africa, 2016-2020 in Asia and Australia), taken at the pass times of each of
 the three test years, smoothed with a 15-day running mean and averaged over the three; masks cover October 2023 to September 2026, and n is the number of scenes.
 
+**A term for scattered cloud (tested 2026-12-24, not in the model).** One extra term, from the same NSRDB
+sunlight and averaged over the same years, was added to the clearness index. Leave one site out, means
+over the 21 sites other than BCI:
+
+| Extra term | Error of the site mean | Monthly error | Error, one view in 14 days | Site mean, five trade-wind sites |
+|---|---|---|---|---|
+| none (in use) | 0.054 | 0.093 | 0.067 | 0.117 |
+| share of cells cloudy, 4p(1-p) | 0.047 | 0.082 | 0.072 | 0.063 |
+| spread among the four quadrants of the box | 0.043 | 0.080 | 0.069 | 0.058 |
+| spread among all cells | 0.043 | 0.080 | 0.069 | 0.061 |
+| mean change in 30 minutes | 0.039 | 0.079 | 0.060 | 0.072 |
+| SD over the pass-time window, within each cell | 0.038 | 0.076 | 0.058 | 0.060 |
+| SD over the window, within each quadrant | 0.038 | 0.077 | 0.056 | 0.065 |
+| variance over the window, within each cell | 0.033 | 0.074 | 0.055 | 0.048 |
+| variance over the window, within each quadrant | 0.034 | 0.075 | 0.052 | 0.058 |
+
+The variance is that of the clearness index over one day's pass-time window (about 1-1.5 h), averaged over cells
+and years. Its coefficient is negative: at the same mean clearness, more variable sunlight means fewer clear
+views. Against clearness only, the quadrant version is better at 16 of 21 sites for the site mean (sign-flip
+p = 0.02) and for the monthly error (p = 0.004); for one view in 14 days p = 0.07. These p values are not
+corrected for having tried eight terms. Quadrants are comparable between satellites (cells are 2 km for GOES and
+Himawari-8, 4 km for Meteosat), and the two variance versions do not differ significantly. Fitted without any
+of the five trade-wind sites (Palanan included), the quadrant term lowers their error from 0.137 to 0.090, so
+part of the gain carries over to such coasts unseen and part needs them in the fit. BCI gets worse. The test
+scripts were not kept in the repository.
+
 **Where the error comes from.** With the measured monthly clear share put in, the model gives the
 chance of one view in 14 days within 0.04 at each of the first six sites, so passes and independent days are not the
 problem; the step from weather to clear views is. In the 2024-2025 scenes, a clearness index of
