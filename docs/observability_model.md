@@ -359,6 +359,25 @@ of the five trade-wind sites (Palanan included), the quadrant term lowers their 
 part of the gain carries over to such coasts unseen and part needs them in the fit. BCI gets worse. The test
 scripts were not kept in the repository.
 
+**The same on one common grid (tested 2026-12-25, not in the model).** Variance within a cell depends on the
+cell's size: averaging 2 km cells to about 4.5 km removes 26-50% of it, most where clouds are small. So
+all sites were put on Meteosat's 4 km grid (0.04 degrees), into which the 2 km cells of GOES and Himawari-8 fit
+exactly, four to a cell. Every 4 km cell with its center in the box is used (4-6 per site; the 2 km cells
+missing at the box edge were fetched into `nsrdb_4km/`). Both terms come from these cells: the mean clearness
+index, and its variance over a day's pass-time window within each cell, averaged over cells and years. Leave
+one site out:
+
+| Model on the 4 km grid | Error of the site mean | Monthly error | Error, one view in 14 days | Site mean, five trade-wind sites |
+|---|---|---|---|---|
+| clearness | 0.055 | 0.093 | 0.070 | 0.117 |
+| clearness + variance within cells | 0.038 | 0.077 | 0.055 | 0.075 |
+
+The variance term is better at 16 of 21 sites for the site mean (sign-flip p = 0.02) and for the monthly error
+(p = 0.003), and at 13 for one view in 14 days (p = 0.04). Biases left: Daintree +0.12, Robson Creek +0.10,
+Linhares +0.07, Vera Cruz -0.08, BCI -0.05 (monthly error 0.072 against 0.063 without the term), Danum
+-0.05. Meteosat's steps are 15 minutes and the others' 10; variance rises by about 20% when the step is
+doubled, and raising that of the 10-minute sites by 10% to match changes no error by more than 0.001.
+
 **Where the error comes from.** With the measured monthly clear share put in, the model gives the
 chance of one view in 14 days within 0.04 at each of the first six sites, so passes and independent days are not the
 problem; the step from weather to clear views is. In the 2024-2025 scenes, a clearness index of
