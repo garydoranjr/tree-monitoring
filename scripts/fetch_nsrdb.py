@@ -8,13 +8,13 @@ ranges for a site's pixels and hours. The GOES files (Americas) cover 2018-2025,
 uses. The years need not match Planet's, since the model uses averages over years.
 
 For each site OUTDIR/<site>.npz gets, for every pixel whose center is in the site's box and every
-time step from 08:30 to 11:30 local standard time:
+time step from 08:30 to 12:30 local standard time:
   time        UTC, start of the step as given by NSRDB
   gid, lon, lat   pixels, nearest to the box center first
   cloud_type  time x pixel, NSRDB code (0 clear, 1 probably clear, 2 and up cloud or fog,
               negative or 15 missing)
   ghi         time x pixel, W/m2 on a horizontal surface
-  clearsky_ghi    the same if there were no cloud, from NSRDB's clear-sky model
+  clearsky_ghi    only with --add: the same if there were no cloud, from NSRDB's clear-sky model
 
     python scripts/fetch_nsrdb.py --workers 6
     python scripts/fetch_nsrdb.py --add clearsky_ghi    # one more variable for existing files
@@ -32,7 +32,7 @@ SITES_YML = REPO / 'config/observability_sites.yml'
 DEFAULT_OUT = Path('/Volumes/Earth03/flower/observability_model/nsrdb')
 BUCKET = 'https://nrel-pds-nsrdb.s3.amazonaws.com/'
 KM_PER_DEG = 111.32
-HOURS = (8.5, 11.5)
+HOURS = (8.5, 12.5)  # holds the middle 90% of Planet passes at every site (Chamela to 12:20)
 VARIABLES = {'cloud_type': 'clouds', 'ghi': 'irradiance', 'clearsky_ghi': 'clearsky'}
 
 
@@ -178,7 +178,7 @@ def main(outdir, only, sites, add, workers):
             pixels = {k: (z['gid'], z['lon'], z['lat']) for k, z in old.items()}
         else:
             pixels = find_pixels(cfg, source)
-        variables = [add] if add else list(VARIABLES)
+        variables = [add] if add else ['cloud_type', 'ghi']  # clearsky_ghi is not used
         click.echo(f'{source}: ' + ', '.join(f'{s} {len(p[0])} pixels' for s, p in pixels.items()))
         gids = np.unique(np.concatenate([p[0] for p in pixels.values()]))
         offs = {cfg['sites'][s]['utc_offset'] for s in pixels}

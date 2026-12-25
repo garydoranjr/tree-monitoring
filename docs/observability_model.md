@@ -13,7 +13,7 @@ which exists only for BCI.
 | Script | Does | Output in `/Volumes/Earth03/flower/observability_model/` |
 |---|---|---|
 | `scripts/planet_catalog.py` (`flower` env) | lists every catalog scene, no filters | `catalog/<site>.csv` |
-| `scripts/fetch_nsrdb.py` | cloud type and sunlight, 08:30-11:30 local | `nsrdb/<site>.npz` |
+| `scripts/fetch_nsrdb.py` | cloud type and sunlight, 08:30-12:30 local | `nsrdb/<site>.npz` |
 | `scripts/fetch_ceres.py` | CERES cloud amount and sunlight | `ceres/<site>.csv` |
 | `scripts/site_observability.py calibrate` | fits weather to clear crown views at BCI | `calibration.json` |
 | `scripts/site_observability.py validate` | compares with crown views at BCI | `bci_validation.csv` |
@@ -149,6 +149,18 @@ quarter, 0.98 in the highest), probably because it also falls with humidity and 
 version, which corrects only for the height of the sun, helps at Kirindy (0.105 against 0.124) but not
 reliably elsewhere (better at five of nine, p = 0.64). The model stays a straight line in the
 clearness index.
+
+### Pass times and weather hours
+
+Planet passes at 10:18-10:45 solar time (site medians, July 2023 on), but between 9:54 (Vera Cruz) and
+11:47 (Chamela) by the clock, because sites sit differently in their time zones. Each site uses the
+weather at its own middle 90% of pass times. Until 2026-12-24 the NSRDB files stopped at 11:30, which
+missed 72% of Chamela's passes, 12% at Huai Kha Khaeng, 8% at Mudumalai and 5% or less elsewhere. They
+now run to 12:30, and the code stops if the weather does not cover the pass times. With twelve sites
+this changed little: Chamela's predicted clear share went from 0.622 to 0.632 (0.594 measured) and its
+monthly error from 0.062 to 0.067; no other site's prediction moved by more than 0.003. Earlier
+results on this page used the shorter hours. Passes are also getting later (BCI median 9:59 in late
+2023, 11:19 in 2026), which one window per site does not follow.
 
 ### Calibration (interim, eleven sites)
 

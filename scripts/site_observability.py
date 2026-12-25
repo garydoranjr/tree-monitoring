@@ -213,6 +213,18 @@ def by_doy(values, days):
     return pd.Series(np.asarray(values)).groupby(i).mean().reindex(range(om.DAYS)).values
 
 
+def usual_steps(site, source, local):
+    """Which time steps (local time) are at the site's usual pass times, the middle 90%."""
+    c = catalog(site)
+    c = pd.DatetimeIndex(c[c.time >= COMPLETE_FROM].local)
+    lo, hi = np.quantile(c.hour + c.minute / 60, [0.05, 0.95])
+    h = np.asarray(local.hour + local.minute / 60)
+    if h.min() > lo or h.max() < hi - 0.25:  # a step covers up to 15 minutes
+        raise ValueError(f'{site} {source}: weather from {h.min():.2f} to {h.max():.2f} h misses '
+                         f'passes, which come from {lo:.2f} to {hi:.2f} h')
+    return (h > lo - (source == 'ceres')) & (h <= hi)
+
+
 def clear_by_date(site, source, coef=None):
     """P(crown clear in a pass) on every date on record, at the site's usual pass times."""
     if coef is None:
@@ -220,13 +232,7 @@ def clear_by_date(site, source, coef=None):
     off = pd.Timedelta(hours=config()['sites'][site]['utc_offset'])
     w = weather(site, source)
     local = w.index + off
-    c = catalog(site)
-    c = c[c.time >= COMPLETE_FROM]
-    hour = lambda t: t.hour + t.minute / 60  # noqa: E731
-    lo, hi = np.quantile(hour(pd.DatetimeIndex(c.local)), [0.05, 0.95])
-    h = np.asarray(hour(local))
-    step = 1 if source == 'ceres' else 0
-    ok = (h > lo - step) & (h <= hi)
+    ok = usual_steps(site, source, local)
     p = logistic(design(w[ok]) @ np.asarray(coef))
     day = pd.Series(p).groupby(local[ok].normalize()).mean()
     day = day.reindex(pd.date_range(day.index.min(), day.index.max()))
@@ -431,11 +437,7 @@ class Climate:
         off = pd.Timedelta(hours=config()['sites'][site]['utc_offset'])
         w = weather(site, source)
         local = w.index + off
-        c = catalog(site)
-        c = pd.DatetimeIndex(c[c.time >= COMPLETE_FROM].local)
-        lo, hi = np.quantile(c.hour + c.minute / 60, [0.05, 0.95])
-        h = np.asarray(local.hour + local.minute / 60)
-        ok = (h > lo - (source == 'ceres')) & (h <= hi)
+        ok = usual_steps(site, source, local)
         self.x, day = design(w[ok], predictors), local[ok].normalize()
         self.i, days = pd.factorize(day)
         self.n = np.bincount(self.i)
