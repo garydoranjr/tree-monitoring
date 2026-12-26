@@ -24,6 +24,7 @@ which exists only for BCI.
 | `scripts/site_clear_fraction.py` (`flower` env) | clear share of each masked scene, by the same rule as at BCI | `validation/clear_fraction.csv` |
 | `scripts/site_observability.py sites`, `plot` | compares the model with those shares | `validation/test_*.csv`, `test_season.png` |
 | `scripts/site_observability.py cross-validate` | predicts each site from a fit to the others | `validation/cross_validation.csv` |
+| `scripts/site_observability.py plot-fits` | the fit to BCI alone against the fit to all sites | `validation/compare_fits.png` |
 | `scripts/site_observability.py ablate` | leaves out a weather term | `validation/ablation.csv` |
 | `scripts/site_observability.py reliability` | calibration of the held-out predictions | `validation/reliability*.png`, `.csv` |
 | `scripts/observability_model.py check` | Monte Carlo test of the probabilities | printed |
@@ -360,6 +361,16 @@ standard errors) and as predicted by day of year from NSRDB with the model fitte
 (dark blue) and at BCI alone (light blue). Predictions are averages over the NSRDB years (2018-2025 in
 the Americas, 2005-2022 in Africa, 2016-2020 in Asia and Australia), taken at the pass times of each of
 the three test years, smoothed with a 15-day running mean and averaged over the three; masks cover October 2023 to September 2026, and n is the number of scenes.
+
+Figure `validation/compare_fits.png`: Predictions of the model fitted to BCI crowns alone (orange) and to
+all sites (blue), compared with Planet images. Top, at BCI by day of year: chance that a crown is clear in one
+pass, and that it has at least one or at least three clear views in 14 days, from NSRDB averages over 2018-2025
+smoothed with a 15-day running mean; the blue fit includes BCI. Black points are monthly means measured from
+crowns with all pixels clear, July 2023 to December 2025, with cloudy scenes missing from the archive filled in from
+Planet's cloud cover for single passes. Bottom, at the 21 other sites: predicted minus measured chance that a 9 km box
+is clear in one pass (left) and that a place in it has at least one clear view in 14 days (right), averaged
+over October 2023 to September 2026. Here the blue fit leaves out the site being predicted. Positive values mean
+predicted too clear, and mean errors are averages of absolute values over the 21 sites.
 
 **Choosing the term for scattered cloud (2026-12-24, with weather on each satellite's own cells).** One extra term, from the same NSRDB
 sunlight and averaged over the same years, was added to the clearness index. Leave one site out, means

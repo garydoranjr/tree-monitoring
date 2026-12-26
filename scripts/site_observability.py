@@ -24,7 +24,7 @@ Subcommands: calibrate (fit at BCI, tested on years left out), fit (the model in
 sites), validate (against the crown views
 at BCI), sites (against Planet cloud masks at every site),
 cross-validate (fit on all sites but one), ablate (leave out a weather term),
-reliability (are things given a chance of 30% seen 30% of the time?), frozen (against predictions saved in advance), plot, predict (one event), and curves (every site, every day of year).
+reliability (are things given a chance of 30% seen 30% of the time?), frozen (against predictions saved in advance), plot, plot-fits, predict (one event), and curves (every site, every day of year).
 
     python scripts/site_observability.py calibrate
     python scripts/site_observability.py fit
@@ -929,6 +929,77 @@ def plot(out):
     fig.legend(*axes[0, 0].get_legend_handles_labels(), loc='outside upper center', ncols=2,
                frameon=False, fontsize=9)
     fig.savefig(out, dpi=200)
+    click.echo(out)
+
+
+@cli.command('plot-fits')
+@click.option('--out', type=click.Path(path_type=Path), default=ROOT / 'validation/compare_fits.png',
+              show_default=True)
+def plot_fits(out):
+    """The fit to BCI crowns against the fit to all sites: at BCI by season, and at the other sites.
+
+    Run `fit` and `cross-validate` first. Elsewhere each site is left out of both fits.
+    """
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    looks = {'all': ('#257de0', 'Fitted to all sites'), 'bci': ('#eb6834', 'Fitted to BCI only')}
+    views, days = crown_views()
+    cum = np.concatenate([np.zeros((len(views), 1), int), np.cumsum(views, 1)], 1)
+    c = np.arange(days.get_loc(pd.Timestamp(COMPLETE_FROM)) + 7, len(days) - 6)
+    got = cum[:, c + 7] - cum[:, c - 7]
+    scenes = bci_scenes()
+    scenes = scenes[scenes.time >= COMPLETE_FROM]
+    actual = [scenes.seen.groupby(scenes.local.dt.month).mean()] + [
+        pd.Series((got >= n).mean(0)).groupby(days[c].month).mean() for n in (1, 3)]
+    fig = plt.figure(figsize=(10.5, 8.2), layout='constrained')
+    top, bottom = fig.subfigures(2, 1, height_ratios=[1, 1.15])
+    axes = top.subplots(1, 3, sharey=True)
+    mid, doy = [pd.Timestamp(2023, m, 15).dayofyear for m in range(1, 13)], np.arange(1, om.DAYS + 1)
+    for name, (color, label) in looks.items():
+        coef = load_coef('nsrdb', name)
+        clear, d = clear_chance('bci', 'nsrdb', coef), daily('bci', 'nsrdb', coef)
+        for ax, y in zip(axes, (clear, om.at_least(d, 14, 1), om.at_least(d, 14, 3))):
+            ax.plot(doy, y, color=color, lw=2, label=label)
+    for ax, y, title in zip(axes, actual, ('Clear in one pass', '1+ views in 14 days',
+                                           '3+ views in 14 days')):
+        ax.plot([mid[m - 1] for m in y.index], y, 'o', color='#0b0b0b', ms=6, clip_on=False, zorder=5,
+                label='Measured in Planet images')
+        ax.set_title(title, fontsize=10, loc='left')
+        ax.set(ylim=(0, 1), xlim=(1, om.DAYS), xticks=mid[::2],
+               xticklabels=['Jan', 'Mar', 'May', 'Jul', 'Sep', 'Nov'])
+        ax.grid(axis='y', color='#e1e0d9', lw=0.6)
+    axes[0].set_ylabel('Chance')
+    top.suptitle('At BCI', x=0.01, ha='left', fontsize=12, weight='bold')
+    top.legend(*axes[0].get_legend_handles_labels(), loc='outside upper right', ncols=3,
+               frameon=False, fontsize=9)
+    t = pd.read_csv(ROOT / 'validation/cross_validation.csv')
+    t['bias_14d'] = t.predicted_14d - t.seen_14d
+    t = t[t.site != 'bci'].set_index('site')
+    a, b = t[t.model == 'all other sites'], t[t.model == 'BCI only']
+    order = b.bias.sort_values().index
+    names = {k: v['name'].split(',')[0] for k, v in config()['sites'].items()}
+    lower = bottom.subplots(1, 2, sharey=True)
+    for ax, k, title in zip(lower, ('bias', 'bias_14d'), ('Clear in one pass', '1+ views in 14 days')):
+        y = np.arange(len(order))
+        ax.hlines(y, a[k][order], b[k][order], color='#c9c8c2', lw=2, zorder=1)
+        for v, (color, _) in ((b, looks['bci']), (a, looks['all'])):
+            ax.scatter(v[k][order], y, s=48, color=color, ec='white', lw=1, zorder=2)
+        ax.axvline(0, color='#8a8984', lw=1, zorder=0)
+        ax.set_title(f'{title}\nMean error: all sites {a[k].abs().mean():.3f}, '
+                     f'BCI only {b[k].abs().mean():.3f}', fontsize=10, loc='left')
+        ax.set(yticks=y, yticklabels=[names[s] for s in order], ylim=(-0.7, len(order) - 0.3),
+               xlabel='Predicted minus measured chance')
+        ax.grid(axis='x', color='#e1e0d9', lw=0.6)
+        ax.tick_params(axis='y', length=0, labelsize=9)
+    bottom.suptitle('At the 21 other sites, each left out of both fits', x=0.01, ha='left', fontsize=12,
+                    weight='bold')
+    for ax in (*axes, *lower):
+        ax.set_axisbelow(True)
+        ax.spines[['top', 'right']].set_visible(False)
+    fig.savefig(out, dpi=200)
+    pd.DataFrame({k: v for k, v in zip(('one pass', '1+ in 14 d', '3+ in 14 d'), actual)}).round(2).pipe(
+        lambda d: click.echo(d.to_string()))
     click.echo(out)
 
 
