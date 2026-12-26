@@ -291,6 +291,17 @@ measured and predicted averages over all scenes of a site, so seasonal errors ca
   which could explain about half; the rest is unexplained. The next largest bias is at Wanang (+0.06),
   also in the Australia-New Guinea region. It is not a matter of hemisphere: the other southern sites
   have no common bias.
+- **Not smaller cloud patches** (`site_cloud_patches.py`, all 12,680 masks of the 22 sites, on
+  gattaca2, 2026-12-25). In partly cloudy scenes (0.2-0.8 of the box under cloud or shadow), Robson
+  Creek has 0.70 patches per km2 (median), against 0.51-1.08 at the other sites and 1.08 at BCI. 0.003 of
+  its cloud area is in patches under 0.01 km2 (0.002-0.005 elsewhere), and 0.13 of its clear pixels are
+  within 30 m of cloud (0.09-0.18). Seen 9 m blocks are 0.972 of the class-0 pixels (0.961-0.981), so
+  the one-pixel margin round clouds costs no more there than elsewhere. What sets Robson Creek apart is
+  how often a scene is all cloud: 0.48 of scenes are more than 95% obscured, against 0.27-0.40 at the
+  sites predicted about as clear (Huai Kha Khaeng, Ngel Nyaki, Mudumalai, Linhares and Luquillo,
+  0.35-0.42) and as often as at the cloudier Ducke (0.46) and Yangambi (0.48). So the miss is in how
+  often the whole box is overcast, which the clearness index does not catch there, not in the size of
+  the clouds.
 - **Seasons are too flat at the clearest sites** (Kirindy and Vera Cruz stay near 0.8 when 0.9 or more
   of passes are clear), and one view in 14 days is overpredicted at the cloudiest (Luki, Dja, Yasuni).
 - The fitted weight of the clearness index stays between 31 and 38 whichever site is left out. It is
