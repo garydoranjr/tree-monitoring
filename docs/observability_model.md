@@ -302,6 +302,20 @@ measured and predicted averages over all scenes of a site, so seasonal errors ca
   0.35-0.42) and as often as at the cloudier Ducke (0.46) and Yangambi (0.48). So the miss is in how
   often the whole box is overcast, which the clearness index does not catch there, not in the size of
   the clouds.
+- **Overcast when the sunlight says partly clear** (`site_clear_given_weather.py`, 2026-12-26). NSRDB
+  ends in 2020 over Australia, so each of the 12,680 test scenes was matched to the CERES hour that
+  holds it (clearness index = surface over top-of-atmosphere sunlight, about 110 km). At the same
+  clearness, Robson Creek is overcast more often and less clear than the other sites pooled: at
+  0.45-0.55, 0.77 of its scenes are more than 95% obscured against 0.62, and 0.04 of its blocks are
+  seen against 0.11; at 0.55-0.65, 0.39 against 0.28 and 0.17 against 0.30. It ranks second-lowest of
+  22 sites in both bins. Over all its scenes it is 0.27 clear against 0.34 for other sites at the same
+  CERES clearness, a gap of -0.08. So part of the miss is the step from sunlight to clear views, as
+  suspected. That is about 0.08 of the 0.18 miss; the cloudier test years (CERES cloud 0.58 against
+  0.53 in 2016-2020, above) could account for most of the rest. Robson Creek is not alone: Luquillo (-0.23), Daintree (-0.20) and Palanan
+  (-0.08) are larger or as large, while Vera Cruz (+0.15), Mudumalai (+0.13) and Kirindy (+0.11) are
+  clearer than their sunlight. Three of the four with the largest negative gaps are on mountain or
+  coastal slopes facing the trade winds (Luquillo, Daintree, Robson Creek), where low cloud over the
+  hills may fill a 9 km box but not a 110 km CERES cell. Not tested with finer weather data.
 - **Seasons are too flat at the clearest sites** (Kirindy and Vera Cruz stay near 0.8 when 0.9 or more
   of passes are clear), and one view in 14 days is overpredicted at the cloudiest (Luki, Dja, Yasuni).
 - The fitted weight of the clearness index stays between 31 and 38 whichever site is left out. It is
