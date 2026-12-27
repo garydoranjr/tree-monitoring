@@ -350,6 +350,31 @@ its shadow:
   and 0.02 at Daintree, which may explain part of the error there (see Limits).
 - It is not one satellite: Linhares and Luquillo use GOES, the Australian sites Himawari-8, and Danum, Huai
   Kha Khaeng, Mudumalai and Xishuangbanna, also Himawari-8, are not predicted too clear.
+- **Not smaller cloud patches at Robson Creek** (against the clearness-alone fit; `site_cloud_patches.py`, all 12,680 masks of the 22 sites, on
+  gattaca2, 2026-12-25). In partly cloudy scenes (0.2-0.8 of the box under cloud or shadow), Robson
+  Creek has 0.70 patches per km2 (median), against 0.51-1.08 at the other sites and 1.08 at BCI. 0.003 of
+  its cloud area is in patches under 0.01 km2 (0.002-0.005 elsewhere), and 0.13 of its clear pixels are
+  within 30 m of cloud (0.09-0.18). Seen 9 m blocks are 0.972 of the class-0 pixels (0.961-0.981), so
+  the one-pixel margin round clouds costs no more there than elsewhere. What sets Robson Creek apart is
+  how often a scene is all cloud: 0.48 of scenes are more than 95% obscured, against 0.27-0.40 at the
+  sites predicted about as clear (Huai Kha Khaeng, Ngel Nyaki, Mudumalai, Linhares and Luquillo,
+  0.35-0.42) and as often as at the cloudier Ducke (0.46) and Yangambi (0.48). So the miss is in how
+  often the whole box is overcast, which the clearness index does not catch there, not in the size of
+  the clouds.
+- **Overcast when the sunlight says partly clear** (`site_clear_given_weather.py`, 2026-12-26). NSRDB
+  ends in 2020 over Australia, so each of the 12,680 test scenes was matched to the CERES hour that
+  holds it (clearness index = surface over top-of-atmosphere sunlight, about 110 km). At the same
+  clearness, Robson Creek is overcast more often and less clear than the other sites pooled: at
+  0.45-0.55, 0.77 of its scenes are more than 95% obscured against 0.62, and 0.04 of its blocks are
+  seen against 0.11; at 0.55-0.65, 0.39 against 0.28 and 0.17 against 0.30. It ranks second-lowest of
+  22 sites in both bins. Over all its scenes it is 0.27 clear against 0.34 for other sites at the same
+  CERES clearness, a gap of -0.08. So part of the miss is the step from sunlight to clear views, as
+  suspected. That is about 0.08 of the 0.18 miss of the clearness-alone fit (0.45 predicted); the cloudier test years (CERES cloud 0.58 against
+  0.53 in 2016-2020, above) could account for most of the rest. Robson Creek is not alone: Luquillo (-0.23), Daintree (-0.20) and Palanan
+  (-0.08) are larger or as large, while Vera Cruz (+0.15), Mudumalai (+0.13) and Kirindy (+0.11) are
+  clearer than their sunlight. Three of the four with the largest negative gaps are on mountain or
+  coastal slopes facing the trade winds (Luquillo, Daintree, Robson Creek), where low cloud over the
+  hills may fill a 9 km box but not a 110 km CERES cell. Not tested with finer weather data.
 
 More sites would not have fixed this with one weather term. The variance cuts the error at Linhares
 (0.12 to 0.07) and Luquillo (0.12 to 0.05, now too low) but less so at the Australian sites, so chances on such coasts

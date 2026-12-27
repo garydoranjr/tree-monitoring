@@ -77,9 +77,9 @@ shows 1.4 GB + 0.4 GB here against 1.2 GB + 0.26 GB on the Mac.
 - The gattaca2 `flower` env differs from `environment.yml`. It has torch
   2.8.0+cu128 and torchvision 0.23 (pip), not 2.12, and as of 2026-10-17
   numpy 2.4.0. `arosics`, `scikit-image` and `imageio` were added on
-  2026-10-17. `omnicloudmask` is **not** installed (`pip install
-  'omnicloudmask>=1,<2'`), so `cloud_mask_planet.py` cannot run here until it
-  is.
+  2026-10-17. `omnicloudmask` 1.8.1 was installed with pip on 2026-12-24 (from the login
+  node; it left torch and numpy alone). On an A100 it masks a 3,000 × 3,000
+  Planet scene in about 4 s (fp32), after about 5 min of start-up.
 - With about 100 pip packages in the env, a `conda install` takes about
   25 min to solve, and it may upgrade pip-installed packages such as numpy.
   Check `torch` and `numpy` afterwards.
@@ -91,7 +91,11 @@ Globus to gattaca2 has had outages.
 
 **Planet images of the observability sites** (12,680 images, about 720 GB) can be downloaded straight to the cluster:
 see [handoff_site_images_gattaca2.md](handoff_site_images_gattaca2.md). All 12,680 (678 GiB) are
-in `/scratch/tree-monitoring/observability_sites/images/` (2026-12-24).
+in `/scratch/tree-monitoring/observability_sites/images/` (2026-12-24). Their OmniCloudMask masks go to
+`/scratch/tree-monitoring/observability_sites/ocm/<site>/` with `sbatch
+scripts/slurm/mask_site_planet.sh [--site KEY]`, which keeps the images. All 12,680 masks (156 GiB)
+were done on 2026-12-25: one job per site ran at about 950 images an hour on one A100, and the
+2-GPU limit ran two sites at a time.
 
 **Compute nodes reach the internet** (tested 2026-12-23 from cn009 in a `compute` job): the Planet
 download ran there at about 100 images (~6 GB) a minute, so long downloads need not run on the login

@@ -418,7 +418,7 @@ def _write_output(out_path: Path, data: np.ndarray, profile: dict, *,
 
 
 def mask_one(input_path: Path, out_path: Path, *, device: str = "auto",
-             keep_tmp: bool = False) -> None:
+             dtype: str = "bf16", keep_tmp: bool = False) -> None:
     """Run the full pipeline on a single scene; write a 5-band uint8 GeoTIFF."""
     input_path = Path(input_path)
     out_path = Path(out_path)
@@ -444,7 +444,7 @@ def mask_one(input_path: Path, out_path: Path, *, device: str = "auto",
             input_path=sat0, resample_res=resample_res, band_order=band_order
         )
 
-        cfg = _resolve_device(device)
+        cfg = _resolve_device(device, dtype=dtype)
         probs, used_cfg = _predict_with_retry(rgn, cfg)
 
         # OmniCloudMask returns confidence as either (4, H, W) or (1, 4, H, W);
