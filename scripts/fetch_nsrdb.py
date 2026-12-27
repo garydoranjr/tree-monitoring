@@ -7,10 +7,12 @@ ranges for a site's pixels and hours. The GOES files (Americas) cover 2018-2025,
 2005-2022 and Himawari-8 (Asia) 2016-2020; config/observability_sites.yml says which one each site
 uses. The years need not match Planet's, since the model uses averages over years.
 
-For each site OUTDIR/<site>.npz gets, for every pixel whose center is in the site's box and every
-time step from 08:30 to 12:30 local standard time:
+All sites are put on Meteosat's 4 km grid (0.04 degrees), so that how much sunlight varies within a cell
+means the same everywhere. The 2 km pixels of GOES and Himawari-8 fit it exactly, four to a cell. For
+each site OUTDIR/<site>.npz gets every pixel of every 4 km cell whose center is in the site's box, for
+every time step from 08:30 to 12:30 local standard time:
   time        UTC, start of the step as given by NSRDB
-  gid, lon, lat   pixels, nearest to the box center first
+  gid, lon, lat   pixels, in no particular order; cell_4km() says which cell each is in
   cloud_type  time x pixel, NSRDB code (0 clear, 1 probably clear, 2 and up cloud or fog,
               negative or 15 missing)
   ghi         time x pixel, W/m2 on a horizontal surface
@@ -29,9 +31,11 @@ import yaml
 
 REPO = Path(__file__).resolve().parent.parent
 SITES_YML = REPO / 'config/observability_sites.yml'
-DEFAULT_OUT = Path('/Volumes/Earth03/flower/observability_model/nsrdb')
+DEFAULT_OUT = Path('/Volumes/Earth03/flower/observability_model/nsrdb_4km')
 BUCKET = 'https://nrel-pds-nsrdb.s3.amazonaws.com/'
 KM_PER_DEG = 111.32
+CELL, LAT_EDGE = 0.04, 0.03   # Meteosat's grid: cell size and the edge of a row, degrees
+PARTS = {'goes': 4, 'himawari8': 4, 'msg': 1}  # pixels per 4 km cell
 HOURS = (8.5, 12.5)  # holds the middle 90% of Planet passes at every site (Chamela to 12:20)
 VARIABLES = {'cloud_type': 'clouds', 'ghi': 'irradiance', 'clearsky_ghi': 'clearsky'}
 
@@ -91,19 +95,29 @@ def coordinates(url, workers=12):
     return c[:, 1].astype(float), c[:, 0].astype(float)
 
 
+def cell_4km(lon, lat):
+    """Column and row of the Meteosat grid cell that holds each pixel, and the cell's center."""
+    # pixel centers lie well inside cells; the small shift only guards against rounding
+    i, j = np.floor((lon + 1e-4) / CELL), np.floor((lat - LAT_EDGE + 1e-4) / CELL)
+    return i, j, (i + .5) * CELL, LAT_EDGE + (j + .5) * CELL
+
+
 def find_pixels(cfg, source):
-    """{site: (gid, lon, lat)} of the pixels in each box, nearest to the center first."""
+    """{site: (gid, lon, lat)} of the pixels of every 4 km cell with its center in the box."""
     src = cfg['nsrdb'][source]
     lon, lat = coordinates(f"{BUCKET}{src['prefix']}clouds_{src['years'][1]}.h5")
+    col, row, cx, cy = cell_4km(lon, lat)
     out = {}
     for site, s in cfg['sites'].items():
         if s['nsrdb'] != source:
             continue
         x, y = s['center']
-        dx = (lon - x) * np.cos(np.radians(y)) * KM_PER_DEG
-        dy = (lat - y) * KM_PER_DEG
+        dx = (cx - x) * np.cos(np.radians(y)) * KM_PER_DEG
+        dy = (cy - y) * KM_PER_DEG
         i = np.flatnonzero(np.maximum(abs(dx), abs(dy)) <= cfg['box_km'] / 2)
-        i = i[np.argsort(np.hypot(dx[i], dy[i]))]
+        n = np.unique(np.column_stack([col[i], row[i]]), axis=0, return_counts=True)[1]
+        if set(n) != {PARTS[source]}:
+            raise ValueError(f'{site}: 4 km cells have {set(n)} pixels, not {PARTS[source]}')
         out[site] = (i, lon[i], lat[i])
     return out
 
