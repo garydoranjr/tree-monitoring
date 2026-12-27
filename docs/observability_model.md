@@ -370,7 +370,7 @@ its shadow:
   22 sites in both bins. Over all its scenes it is 0.27 clear against 0.34 for other sites at the same
   CERES clearness, a gap of -0.08. So part of the miss is the step from sunlight to clear views, as
   suspected. That is about 0.08 of the 0.18 miss of the clearness-alone fit (0.45 predicted); the cloudier test years (CERES cloud 0.58 against
-  0.53 in 2016-2020, above) could account for most of the rest. Robson Creek is not alone: Luquillo (-0.23), Daintree (-0.20) and Palanan
+  0.53 in 2016-2020) could account for some of the rest (see Limits). Robson Creek is not alone: Luquillo (-0.23), Daintree (-0.20) and Palanan
   (-0.08) are larger or as large, while Vera Cruz (+0.15), Mudumalai (+0.13) and Kirindy (+0.11) are
   clearer than their sunlight. Three of the four with the largest negative gaps are on mountain or
   coastal slopes facing the trade winds (Luquillo, Daintree, Robson Creek), where low cloud over the
