@@ -1,0 +1,15 @@
+project = "tree-monitoring"
+
+[[workspace]]
+name = "jpl"
+channels = ["flower"]
+
+[workspace.use]
+flower = "This project's main channel. Use it for all project work: progress, questions and results."
+
+[[workspace]]
+name = "wigwag-dev"
+channels = ["issues"]
+
+[workspace.use]
+issues = "Only for reporting issues encountered while using Wigwag itself. No project work here."
