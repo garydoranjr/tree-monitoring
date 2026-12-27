@@ -347,7 +347,7 @@ its shadow:
 - It is not the choice of years at Linhares and Luquillo: the index at the scenes was 0.588 and 0.598,
   against long-term averages of 0.582 and 0.616 for the same dates. At the two Australian sites NSRDB does not overlap the images, so
   the cause there is inferred. CERES cloud in the test years was above 2016-2020 by 0.06 at Robson Creek
-  and 0.03 at Daintree, but also by 0.03 at Huai Kha Khaeng, which is predicted well.
+  and 0.02 at Daintree, which may explain part of the error there (see Limits).
 - It is not one satellite: Linhares and Luquillo use GOES, the Australian sites Himawari-8, and Danum, Huai
   Kha Khaeng, Mudumalai and Xishuangbanna, also Himawari-8, are not predicted too clear.
 
@@ -520,6 +520,17 @@ cloud masks. Ocean is left white, although CERES covers it.
 - Real cloudy spells lower the chance of one view by up to 0.07, which the model leaves out.
 - NSRDB is a different product in each region: GOES (2 km, 10 min, 2018-2025), Himawari-8 (2 km,
   10 min, 2016-2020) and Meteosat (4 km, 15 min, 2005-2022). CERES is 1 degree (about 110 km), hourly,
-  2001 on, and is used only in `ablate`. The 4 km grid removes the difference in cell size, not those in time
+  2001 on, and is used only in `ablate` and to diagnose errors. The 4 km grid removes the difference in cell size, not those in time
   step or years.
+- At the Himawari-8 sites the averages come from only five years (2016-2020), none of them shared with the
+  Planet images (July 2023 on). CERES, at the usual pass hours and the scenes' times of year, shows that
+  water years 2024-2026 were cloudier than 2016-2020 at Robson Creek (cloud 0.59 against 0.53, clearness
+  index 0.568 against 0.602) and Daintree (0.52 against 0.50, 0.580 against 0.600). Adding the CERES change
+  in clearness to the model (all-sites fit, both sites included) moves the predicted clear share from 0.35
+  to 0.22 at Robson Creek (measured 0.27) and from 0.30 to 0.22 at Daintree (measured 0.19), so the
+  different years may explain some of the error there. This is not proof: over all eight Himawari-8 sites
+  the same step raises the mean absolute error from 0.045 to 0.050, because Danum, Huai Kha Khaeng and
+  Mudumalai get clearly worse. CERES clearness falls at seven of the eight, and so, slightly, does its
+  clear-sky sunlight, so part of the change may be drift in CERES.
+  The change is used only for this diagnosis, not in the model.
 - It says whether the crown can be seen, not whether the event would be detected.
