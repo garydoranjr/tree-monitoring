@@ -27,6 +27,7 @@ Subcommands:
   episodes   write the episode tables and per-species summaries
   check      score the calls and the episode lengths against manual labels
   trap-compare  trap censuses and drone flights with flowers on one time axis
+  trap-kernel   fit how the trap curve lags the crown curve, undo it in another year
   compare    drone durations against trap durations (flowering) and against
              the 2014-2015 leaf-cover series (leafless)
   planet     share of drone episodes with at least one clear Planet view of
@@ -654,6 +655,114 @@ def trap_compare(outdir, threshold, species):
                   f'{unit}-years, median {v.median():.0f} d, IQR {v.quantile(.25):.0f}-'
                   f'{v.quantile(.75):.0f}, one visit {(v == 7).mean():.2f}')
         print(f'  visits: {len(censuses)} censuses, {n_fl} flights')
+
+def weekly_shares(sp, code, threshold, start, end):
+    """Share of traps and of crowns with flowers, on one weekly grid."""
+    d = load_weekly()
+    d = d[(d.species == sp) & (d.date <= end)]
+    flights = pd.DatetimeIndex(np.sort(load_weekly().date.unique()))
+    flights = flights[flights <= end]
+    on = d[d[PCOL['flower']] > threshold]
+    censuses, tf = load_trap_flowers(code, start, end)
+    grid = pd.date_range(start, end, freq='7D')
+    out = {}
+    for name, f, unit, visits in (('trap', tf, 'trap', censuses), ('drone', on, 'tag', flights)):
+        share = f.groupby('date')[unit].nunique().reindex(visits, fill_value=0) / f[unit].nunique()
+        out[name] = np.interp(grid.as_unit('ns').asi8, visits.as_unit('ns').asi8, share.values)
+    return grid, out['trap'], out['drone']
+
+
+def smear(c, r, shift):
+    """Crown curve -> trap curve: geometric lag (ratio r per week), moved by shift weeks."""
+    t = np.zeros_like(c)
+    for i in range(len(c)):
+        t[i] = (1 - r) * c[i] + (r * t[i - 1] if i else 0)
+    return move(t, shift)
+
+
+def move(v, shift):
+    """Move a series by shift weeks (positive = later), filling with zeros."""
+    out = np.zeros_like(v)
+    if shift > 0:
+        out[shift:] = v[:-shift]
+    elif shift < 0:
+        out[:shift] = v[-shift:]
+    else:
+        out[:] = v
+    return out
+
+
+def unsmear(t, r, shift, a):
+    """Exact inverse of smear, clipped at zero."""
+    t = move(t, -shift)
+    prev = np.concatenate([[0], t[:-1]])
+    return np.clip(t - r * prev, 0, None) / (a * (1 - r))
+
+
+def fit_kernel(t, c, shifts=range(-6, 4)):
+    best = None
+    for shift in shifts:
+        for r in np.arange(0, 0.96, 0.01):
+            m = smear(c, r, shift)
+            a = (m @ t) / (m @ m)
+            sse = ((t - a * m) ** 2).sum()
+            if best is None or sse < best[0]:
+                best = (sse, r, shift, a)
+    return best[1:]
+
+
+def edges(grid, v, q=0.05):
+    """Weeks by which a share q and 1 - q of the area under the curve has passed."""
+    f = np.cumsum(v) / v.sum()
+    return grid[np.searchsorted(f, q)], grid[np.searchsorted(f, 1 - q)]
+
+
+@cli.command('trap-kernel')
+@out_option
+@click.option('--threshold', default=0.5, show_default=True)
+@click.option('--species', multiple=True, show_default=True,
+              default=('Dipteryx oleifera=DIPP', 'Jacaranda copaia=JACC'))
+def trap_kernel(outdir, threshold, species):
+    """Fit how the trap curve lags the crown curve in one year, undo it in the other."""
+    outdir.mkdir(parents=True, exist_ok=True)
+    start = WEEKLY_START
+    end = pd.read_csv(TRAP_RAW, sep='\t', usecols=['fecha'], parse_dates=['fecha']).fecha.max()
+    rows = []
+    fig, axes = plt.subplots(len(species), 2, figsize=(11, 3.1 * len(species)), squeeze=False)
+    for axrow, item in zip(axes, species):
+        sp, code = [v.strip() for v in item.split('=')]
+        grid, t, c = weekly_shares(sp, code, threshold, start, end)
+        years = sorted(set(grid.year))
+        for ax, test in zip(axrow, years):
+            train = [y for y in years if y != test][0]
+            m, k = grid.year == train, grid.year == test
+            r, shift, a = fit_kernel(t[m], c[m])
+            est = unsmear(t[k], r, shift, a)
+            g = grid[k]
+            for name, v in (('drone', c[k]), ('trap', t[k]), ('trap corrected', est)):
+                lo, hi = edges(g, v)
+                rows.append(dict(species=sp, fit_on=train, test=test, lag_ratio=r,
+                                 mean_lag_weeks=r / (1 - r), shift_weeks=shift, scale=a,
+                                 curve=name, start=lo.date(), end=hi.date(),
+                                 width_days=(hi - lo).days + 7,
+                                 peak=g[np.argmax(v)].date()))
+            ax.plot(g, 100 * c[k], color=COLOR['flower'], lw=2, label='drone: crowns called flowering')
+            ax.plot(g, 100 * t[k], color='0.3', lw=2, label='traps with flowers')
+            ax.plot(g, 100 * est, color='0.3', lw=2, ls=(0, (2, 1.5)),
+                    label='traps, lag removed')
+            ax.set_title(f'{italic(sp)} {test}, lag fitted on {train}: mean {7 * r / (1 - r):.0f} d, '
+                         f'shift {7 * shift:+d} d', loc='left', fontsize=9)
+            ax.set_ylabel('% of traps or crowns', fontsize=8.5)
+            ax.set_ylim(0, None)
+            ax.tick_params(labelsize=8)
+            ax.xaxis.set_major_formatter(plt.matplotlib.dates.DateFormatter('%b'))
+            dp.style(ax)
+    axes[0, 0].legend(frameon=False, fontsize=7.5, loc='upper right')
+    fig.tight_layout()
+    dp.save(fig, outdir, 'trap_lag_kernel')
+    out = pd.DataFrame(rows)
+    out.to_csv(outdir / 'trap_lag_kernel.csv', index=False)
+    print(out.round(2).to_string(index=False))
 
 
 if __name__ == '__main__':

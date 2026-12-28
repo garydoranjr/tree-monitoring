@@ -314,6 +314,21 @@ Over the same two years: *Dipteryx oleifera* traps 21 d (IQR 14–52, 87 trap-ye
 population curves rise together; the traps keep catching flowers 3–6 weeks after
 the last crown is called flowering. Figures: `trap_vs_drone_<species>.png`.
 
+**Removing the trap lag (2026-12-28): a forward model fits, the correction does not
+hold up.** `drone_event_durations.py trap-kernel` models the weekly share of traps
+with flowers as the share of crowns called flowering, smeared by a geometric lag and
+moved by a whole number of weeks, and inverts it. Fitted to 2023 and 2024 together
+it describes the trap curve well (R² 0.89 for *Dipteryx oleifera*, 0.90 for
+*Jacaranda copaia*, against 0.73 and 0.61 for a rescaled crown curve). *J. copaia*:
+mean lag 14 d, no shift, so flower parts keep arriving about two weeks after the
+crowns. *D. oleifera*: mean lag 34 d with the whole curve moved 28 d earlier, i.e.
+the trap curve is wider than the crown curve on both sides, not only late. Fitting
+one year and correcting the other fails: the parameters change between years
+(*D. oleifera* 32 d / −28 d from 2023, 23 d / −14 d from 2024; *J. copaia* 14 d / 0
+from 2023, 28 d / −35 d from 2024, when few crowns were called), and the corrected
+curves are jagged. Two seasons are too few; a correction would need more overlap
+years or traps matched to crowns. Figure: `trap_lag_kernel.png`.
+
 ### Test observability and detection on a held-out year (Antonio)
 
 **Status:** not started. Waits for the new labels and outlines and for
