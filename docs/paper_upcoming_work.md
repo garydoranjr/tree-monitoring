@@ -168,7 +168,7 @@ been run on the new labels. For "No" items, tick "Built" when done.
 | 7 | Hidden Markov smoothing of the weekly classifier probabilities, in place of the bridge and trim rules | "Estimate flowering durations from the drone record" | *Dipteryx oleifera*, *Jacaranda copaia* and *Zanthoxylum ekmanii* flowering; leaf loss in *Luehea seemannii*, *Ceiba pentandra* and *Cordia alliodora* | **Yes.** Input is the classifier's probabilities, which also still carry the read-out error | [x] | [ ] |
 | 8 | Random option in `make_temporal_folds.py` and a runner for repeated splits, with date blocks shared by the drone and Planet models | "Repeat the temporal splits" | Two or three repeats of the Planet cross-validation on current labels | **Yes.** The code is final; the repeats themselves are steps 5-6 | Code only | [ ] |
 | 9 | Hold out crowns and dates together for the Planet detector, to measure how much skill is memory of the crown | "Measure how much skill is memory of the crown" | One six-fold run on current labels (2-3 h on gattaca2) | **Yes.** Planet training labels come from the drone model | Code only | [ ] |
-| 10 | West/east split on all 142 chips, and with the halves swapped | "Rerun the spatial split on all 142 chips" | One run each way on current labels | **Yes**, as for 9 | [ ] | [ ] |
+| 10 | West/east split on all 142 chips, and with the halves swapped | "Rerun the spatial split on all 142 chips" | One run each way on current labels | **Yes**, as for 9 | Code only | [ ] |
 | 11 | One plotting module for the drone and Planet evaluation figures | "Use matching evaluation figures", "Draw ... in one style" | Current result tables | **Yes.** The code is final; every figure it draws is remade | [x] | [ ] |
 | 12 | Remake figures and Table 1 with crowns required to be 100% clear | "Decide whether to require fully clear crowns" | Everything | **Partly.** Clear-view figures and the clear-view column of Table 1 are final. Detection rates are remade | [x] | [ ] |
 | 13 | Put the updated sunlight figure and numbers, and the redrawn satellite timeline, in the draft | "Extend the comparison with sunlight" | Everything | **No** | [x] | n/a |
@@ -298,6 +298,29 @@ been run on the new labels. For "No" items, tick "Built" when done.
   This suggests memory explains only part of the skill, but cannot settle
   it: the two models differ in training size and the west model's training
   dates are at least 76 days away.
+
+- **Row 10, code built 2026-12-28; not yet trained**
+  (`scripts/spatial_halves.py`, `scripts/compare_spatial_temporal_tests.py`,
+  commit `6b41439`; split in `config/spatial_halves/split_20261012.csv`;
+  design in
+  [planet_temporal_generalization.md](planet_temporal_generalization.md)).
+  **Why 56 against 142:** an older chip set, not a filter. The 56 are the
+  chips rated Good from the 2020-2023 Phantom flights; the 142 are the same
+  files plus 70 Mavic and 16 later Phantom chips. The new split is at easting
+  626,281.5, tests on the temporal test's own 284 windows, and keeps training
+  windows 96 m from the line, so no pixel or scored crown is on both sides.
+  Train west: 765 training crowns, 277 in the buffer, 735 test crowns (3,202
+  leafless and 772 flowering crown-dates); train east: 762, 267 and 728
+  (3,017 and 1,127). The drone classifier's held-out eastern 20% covers 37%
+  of the east test width and 62% of the east training width; `collect`
+  reports the two parts separately. Three tasks, about 1.5 GPU hours. Tested
+  locally on 6 chips for 1 epoch with a reduced model. **Comparison from
+  saved runs, at a score of 0.5:** temporal test on all 142 chips, precision
+  0.50 and recall 0.41; temporal models on the older test's 56 east windows,
+  0.47 and 0.36; the west/east model on those windows, 0.32 and 0.26. So the
+  chip set explains 0.03 of the 0.17 gap in precision and 0.05 of the 0.15
+  gap in recall. The rest is not space against time alone: the west/east
+  model trained on 56 windows, a temporal fold on about 236.
 
 - **Row 11, built 2026-12-28** (`scripts/eval_plots.py`, commit `a87a67d`;
   `figs/20261228_matching_eval`, with captions in `captions_drone.md` and
