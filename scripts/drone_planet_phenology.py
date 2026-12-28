@@ -42,7 +42,7 @@ DEFAULT_OUT = FLOWER / 'figs' / '20261117_updates'
 PSE_CV = FLOWER / 'crown_series_20261029' / 'cv'
 PX_M2 = 0.5625            # area of a 0.75 m apply-run pixel
 MIN_AREA = 36.0           # m^2, the 64 px training minimum
-MIN_CLEAR = 0.5
+MIN_CLEAR = 1.0           # share of a crown's pixels that must be clear
 POS_FRAC = 0.25           # Mask R-CNN crown event: covered fraction
 PSE_THRESH = 0.5
 DRY_MONTHS = (12, 1, 2, 3, 4)
@@ -1183,13 +1183,13 @@ def kind_of(event, pf, pdc):
                              'deciduous'))
 
 
-def eval_tables(T):
+def eval_tables(T, cv_materials=PRES):
     """Per-crown evaluation tables on one layout: unit (the flight, for
     resampling), tag, area_m2, kind (flowering / deciduous / none from the
     drone classifier), det (Planet call) and score."""
     out = {}
-    a = pd.read_pickle(PRES / 'temporal_eval_crowns_species.pkl')
-    days = pd.read_csv(PRES / 'temporal_eval_crowns.csv',
+    a = pd.read_pickle(cv_materials / 'temporal_eval_crowns_species.pkl')
+    days = pd.read_csv(cv_materials / 'temporal_eval_crowns.csv',
                        usecols=['chip', 'window', 'tag', 'days'])
     a = a.merge(days.drop_duplicates(['chip', 'window', 'tag']),
                 on=['chip', 'window', 'tag'], how='left')
@@ -1198,7 +1198,7 @@ def eval_tables(T):
         ['unit', 'tag', 'area_m2', 'kind', 'det', 'score', 'gt_frac', 'p_event',
          'wet', 'days', 'latin']]
 
-    b = pd.read_csv(PRES / 'spatial_eval_crowns.csv')
+    b = pd.read_csv(cv_materials / 'spatial_eval_crowns.csv')
     d = T['drone'].assign(date=T['drone']['date'].dt.strftime('%Y_%m_%d'))
     b = b.merge(d[['tag', 'date', 'p_flower', 'p_decid']], on=['tag', 'date'],
                 how='left')
@@ -1473,13 +1473,15 @@ def plot_manual(mt, outdir):
 @cli.command()
 @click.option('--outdir', default=str(DEFAULT_OUT), show_default=True)
 @click.option('--n-boot', default=200, show_default=True)
-def evaluate(outdir, n_boot):
+@click.option('--cv-materials', type=click.Path(exists=True, path_type=Path), default=PRES,
+              show_default=True, help='Folder with the temporal and spatial evaluation crown tables.')
+def evaluate(outdir, n_boot, cv_materials):
     """Planet skill by crown size, crown properties and manual labels."""
     outdir = Path(outdir)
     mat = outdir / 'materials'
     T = build_tables(outdir, 10)
     rng = np.random.default_rng(0)
-    E = eval_tables(T)
+    E = eval_tables(T, cv_materials)
     tabs = {}
     for name, df in E.items():
         tabs[name] = size_stats_ci(df, n_boot, rng).assign(source=name)

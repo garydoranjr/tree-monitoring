@@ -37,10 +37,10 @@ N_EXAMPLES = 4
 SCRIPT = 'scripts/plot_planet_drone_timing.py'
 
 
-def load_cv():
+def load_cv(materials=dp.PRES):
     """Held-out crown-dates with drone event type, Planet call and fold."""
-    a = pd.read_pickle(dp.PRES / 'temporal_eval_crowns_species.pkl')
-    days = pd.read_csv(dp.PRES / 'temporal_eval_crowns.csv',
+    a = pd.read_pickle(materials / 'temporal_eval_crowns_species.pkl')
+    days = pd.read_csv(materials / 'temporal_eval_crowns.csv',
                        usecols=['chip', 'window', 'tag', 'days'])
     a = a.merge(days.drop_duplicates(['chip', 'window', 'tag']),
                 on=['chip', 'window', 'tag'], how='left')
@@ -172,11 +172,15 @@ def beats(sp, planet, base, rng):
 @click.option('--outdir', type=click.Path(path_type=Path),
               default=dp.FLOWER / 'figs' / '20261222_paper', show_default=True)
 @click.option('--n-boot', default=1000, show_default=True)
-def main(outdir, n_boot):
+@click.option('--cv-materials', type=click.Path(exists=True, path_type=Path), default=dp.PRES,
+              show_default=True, help='Folder with the temporal evaluation crown tables.')
+@click.option('--fits', type=click.Path(exists=True, path_type=Path), default=FITS,
+              show_default=True, help='Folder with the curve fits of drone_planet_phenology.py.')
+def main(outdir, n_boot, cv_materials, fits):
     mat = outdir / 'materials'
     mat.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(0)
-    a = load_cv()
+    a = load_cv(cv_materials)
     s = dated_shares(a)
     out = {'held_out_all': summarize(s, n_boot, rng),
            'held_out_ge15d': summarize(s[s['days'] >= 15], n_boot, rng),
@@ -199,7 +203,7 @@ def main(outdir, n_boot):
     sp.to_csv(mat / 'timing_held_out_species.csv', index=False)
     cr.to_csv(mat / 'timing_held_out_crowns.csv', index=False)
     plot_held_out(a, sp, cr, outdir, rng)
-    out.update(plot_peaks(outdir))
+    out.update(plot_peaks(outdir, fits))
     (mat / 'timing_summary.json').write_text(json.dumps(out, indent=1))
     click.echo(json.dumps(out, indent=1))
 
@@ -253,11 +257,11 @@ def plot_held_out(a, sp, cr, outdir, rng):
     dp.save(fig, outdir, 'planet_drone_timing')
 
 
-def plot_peaks(outdir):
+def plot_peaks(outdir, fits=FITS):
     """(a) peak dates and (b) their shifts between years, from the fits."""
-    cmp = pd.read_csv(FITS / 'phenology_fit_compare.csv')
+    cmp = pd.read_csv(fits / 'phenology_fit_compare.csv')
     cmp = cmp[(cmp['source'] == 'mrcnn') & cmp['both_resolved']]
-    ys = pd.read_csv(FITS / 'phenology_fit_year_shifts.csv')
+    ys = pd.read_csv(fits / 'phenology_fit_year_shifts.csv')
     err, ref = (ys['shift_planet'] - ys['shift_drone']).abs(), ys['shift_drone'].abs()
     out = {}
     out['peaks'] = {t: {'n': len(g), 'median_abs_days': round(float(g['dpeak'].abs().median()), 1),

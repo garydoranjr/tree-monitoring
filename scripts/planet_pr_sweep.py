@@ -14,6 +14,9 @@ script scores the same six fold models on their held-out chips in two ways:
               classifying known crowns, not finding them.
 
 `score` handles one fold, so folds can run in parallel; `combine` pools them.
+The crowns are those of temporal_eval_crowns.csv in OUTDIR; if a stricter clear-
+crown rule has since shortened that table, `combine --scores` pools earlier scores
+and keeps only the crowns still in it.
 
 Typical usage:
     for k in 0 1 2 3 4 5; do python scripts/planet_pr_sweep.py score $k --outdir $OUT; done
@@ -147,13 +150,20 @@ def score(fold, outdir, cap, threads, max_windows):
 
 @cli.command()
 @out_option
-def combine(outdir):
+@click.option('--scores', type=click.Path(exists=True, path_type=Path), default=None,
+              help='Folder of the fold files from `score`; default OUTDIR/materials/pr_sweep.')
+def combine(outdir, scores):
     """Pool the folds and report how far each curve now runs."""
     from sklearn.metrics import average_precision_score, roc_auc_score
     m = outdir / 'materials/pr_sweep'
-    info = [json.loads((m / f'fold{k}.json').read_text()) for k in range(6)]
-    det = pd.concat([pd.read_csv(m / f'detections_fold{k}.csv') for k in range(6)])
-    cr = pd.concat([pd.read_csv(m / f'crowns_fold{k}.csv') for k in range(6)])
+    m.mkdir(exist_ok=True)
+    s = scores or m
+    info = [json.loads((s / f'fold{k}.json').read_text()) for k in range(6)]
+    det = pd.concat([pd.read_csv(s / f'detections_fold{k}.csv') for k in range(6)])
+    cr = pd.concat([pd.read_csv(s / f'crowns_fold{k}.csv') for k in range(6)])
+    keys = ['chip', 'window', 'tag']
+    cr = cr.merge(pd.read_csv(outdir / 'materials/temporal_eval_crowns.csv', usecols=keys)
+                  .drop_duplicates(), on=keys)
     n_gt = sum(i['n_gt'] for i in info)
     prec, rec, ap = pte.det_pr(det.score.values, det.tp.values, n_gt)
     old = det[det.score >= 0.05]

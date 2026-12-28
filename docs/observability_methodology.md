@@ -66,7 +66,9 @@ upstream provenance is not documented:
   crown visibility.
   - **Per-view detection rate:** fitted with a logistic model on the
     held-out detections of the Planet Mask R-CNN temporal
-    cross-validation, by species × event type, season and crown size.
+    cross-validation, by species × event type, season and crown size. As
+    for clear views, a held-out crown-date counts only when every pixel of
+    the crown is clear.
   - **Correlation between views:** a beta-binomial fit over the event
     episodes in that cross-validation.
   - **Event-level detection:** combines both with the number of clear

@@ -2124,7 +2124,7 @@ def examples(outdir, tables, materials, source, window):
     nfl = pairs['flight'].nunique()
     planet_def = (
         'covered fraction of the crown under Mask R-CNN detections, averaged over the '
-        f'clear scenes within {window} days of the flight; crown at least 50% clear and at '
+        f'clear scenes within {window} days of the flight; crown at least {dp.MIN_CLEAR:.0%} clear and at '
         'least 36 m², scene coregistered')
     drone_def = ('uncalibrated classifier output for either event, flowering and/or leaf '
                  'loss, which sits near 0.2 when nothing happens')
@@ -2215,7 +2215,7 @@ def examples(outdir, tables, materials, source, window):
         f'crown {PAIR_TAG}: each drone flight (top lane, triangle) is linked to every '
         f'Planet scene (bottom lane) within ±{window} days of it (the bracket marks the window '
         'of one flight; with weekly flights the windows overlap). Scenes clear over the '
-        'crown (at least 50% clear, scene coregistered) are filled blue and linked in '
+        f'crown (at least {dp.MIN_CLEAR:.0%} clear, scene coregistered) are filled blue and linked in '
         'blue; scenes in the set but not clear over this crown are open grey circles '
         f'linked in grey and not used for it. A flight with no clear scene within ±{window} '
         'days (open triangle) has no Planet value for the crown and is left out. The grey band of ±2 days '

@@ -91,8 +91,10 @@ def draw_examples(a, sp, outdir):
 
 @click.command()
 @click.option('--outdir', type=click.Path(file_okay=False, path_type=Path), required=True)
-def main(outdir):
-    a = pt.load_cv()
+@click.option('--cv-materials', type=click.Path(exists=True, path_type=Path), default=dp.PRES,
+              show_default=True, help='Folder with the temporal evaluation crown tables.')
+def main(outdir, cv_materials):
+    a = pt.load_cv(cv_materials)
     sp = pt.species_table(a)
     sp.to_csv(outdir / 'materials/species_correlation_table.csv', index=False)
     draw_table(sp, outdir)

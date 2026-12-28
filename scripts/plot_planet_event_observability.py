@@ -4,7 +4,7 @@
 Detection comes from the temporal cross-validation of the PlanetScope Mask
 R-CNN (plot_temporal_eval.py: each fold's epoch-12 model on its held-out
 chips). Its crown table holds one row per clear held-out crown-date (>= 90%
-inside the window, >= 90% OCM-clear, >= 64 px of 0.75 m); a crown is an event
+inside the window, every pixel OCM-clear, >= 64 px of 0.75 m); a crown is an event
 when >= 50% of it is in the label mask, and it counts as detected when >= 50%
 of it is covered by predicted masks (box score >= 0.05, every detection the
 model returns). The model has one event
@@ -326,7 +326,8 @@ def clear_view_counts(vis, days, doy, length):
               help='Trap or leaf-cover events needed for a species x type row.')
 @click.option('--min-crowns', default=4, show_default=True,
               help='Temporal-CV event crowns needed for a species x type row.')
-@click.option('--min-clear', default=0.9, show_default=True)
+@click.option('--min-clear', default=1.0, show_default=True,
+              help='Share of crown pixels OCM-clear for a clear view during an event.')
 def summary(outdir, rebuild, min_events, min_crowns, min_clear):
     """Expected observability of each species' events from Planet."""
     cr = crown_table(outdir, rebuild)

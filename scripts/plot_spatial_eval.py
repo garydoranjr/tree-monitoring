@@ -18,7 +18,7 @@ mask threshold 0.5, IoU 0.5). One inference pass is cached
   crown ROC      every crown of the drone flight's dated crown map
                  (crowns_20240803), moved by the scene's AROSICS shift as the
                  labels were, that lies in a test window (>= 90% of it inside,
-                 >= 90% clear, >= 64 px). Label: >= 50% of its pixels in the
+                 every pixel clear, >= 64 px). Label: >= 50% of its pixels in the
                  ground-truth event mask. Score: the mean over its pixels of the
                  highest detection score whose mask covers the pixel (0 if none).
   pixel ROC      the same pixel score against the ground-truth mask, clear
@@ -129,7 +129,7 @@ def operating_point(scores, prec, rec, threshold=0.5):
     return (float(prec[n - 1]), float(rec[n - 1])) if n else (float('nan'), 0.0)
 
 
-def crown_table(chips, windows, score, gt, clear, chip_dir=CHIPS, min_px=64, min_clear=0.9):
+def crown_table(chips, windows, score, gt, clear, chip_dir=CHIPS, min_px=64, min_clear=1.0):
     """One row per (test window, crown): event label, scores, size.
 
     chips/windows name each window ('left' or 'right'); score/gt/clear are its
