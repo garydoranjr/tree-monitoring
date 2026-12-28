@@ -101,6 +101,11 @@ after; the longest gap in the C3KW2X stretch is 2023-12-12 to 2024-01-03).
 | `stri/avuelo/` | doi:10.3334/ORNLDAAC/2517 (2026) | Complete dataset: `AVUELO_combined_crownmaps_2025.gpkg` (7,688 crowns, 9 plots; 2,429 in `p50`), the three source orthomosaics, and the user guide. The BCI orthomosaic is stored as uint16 with values 0-255 (nodata 65535) |
 | `stri/lutz/` | doi:10.25573/data.10042406.v24 | Lutz tower pyranometers (east and west), 15-minute, 2001 to 2024-03-19, when they were discontinued. Downloaded 2026-12-23 |
 | `stri/ava/` | doi:10.60635/C3DG8H (rain) and Smithsonian DataONE `urn:uuid:c9514d31-c7e4-476c-9e18-a9049022d178` (solar), versions of 2026-11-17 | AVA tower at the northwest corner of the 50-ha plot: rain gauge and two pyranometers (north and south), 5-minute, 2011-03 to 2026-11-09. Downloaded 2026-12-23 |
+| `stri/zenodo_5001961/` | doi:10.15146/5xcp-0d46, CC0 (Zenodo copy; Dryad refused downloads) | 50 ha plot census, used for the 2015 species list, stem counts and basal area in `score_flora_layer1.py`. Downloaded 2026-12-28; see `SOURCE.txt` there |
+| `stri/zenodo_3962350/` | doi:10.15146/R3M97W, CC0 (Zenodo copy) | Panama tree checklist with maximum heights. Downloaded 2026-12-28 |
+| `stri/25620870/` | doi:10.25573/data.25620870, CC BY 4.0 | Growth habits of plot species (covers 123 of the 163 canopy species). Downloaded 2026-12-28 |
+| `stri/23463254/` | doi:10.25573/data.23463254, CC BY 4.0 | Table pairing four- and six-letter species codes. Downloaded 2026-12-28 |
+| `data/flora/` | Transcribed 2026-12-28 from Condit et al. 2000 (doi:10.2307/3236572), Table 2, and Lee et al. 2023 (doi:10.1016/j.isprsjprs.2023.05.022), Table 1 | Deciduous species list and flowering species list, typed in by a coding agent and not rechecked by Gary |
 | `stri/clearing/` | Smithsonian DataONE `urn:uuid:ab0b1db3-d41e-4e7f-970e-b7ffe8d57ac0`, version of 2026-12-16 (older copy: doi:10.25573/data.10042463) | Clearing ("El Claro") rain gauges, 1929 to 2026-12-02; `bci_cl_ra_elect.csv` is 5-minute since at least 2018. Downloaded 2026-12-23 |
 
 ### STRI weather stations: which to use

@@ -163,7 +163,7 @@ been run on the new labels. For "No" items, tick "Built" when done.
 | 2 | Held-out year (2025), observed half: chance of a clear view fitted on earlier years, against the clear views of that year's drone episodes | "Test observability and detection on a held-out year" | *Dipteryx oleifera* episodes from the current classifications | **Yes.** Episodes come from the drone classifier. The detected half cannot be run until the Planet detector is retrained with 2025 held out | [x] | [ ] |
 | 3 | Event duration needed for a given chance of a clear view (say 80%), by season, with uncertainty, from the NSRDB model | "Turn these into defensible thresholds" | Everything: uses cloud masks and weather only | **Partly.** The clear-view thresholds are final. The crown size and detection thresholds wait for the reruns | [x] | [ ] |
 | 4 | *Handroanthus guayacan* event length: days that crowns stay yellow, over more crowns; split trap events by gaps | "Check the *Handroanthus* event length" | Crowns checked by eye in the Planet and drone images | **Partly.** Trap splitting and crowns checked by eye are final. Any part that picks events from drone classifier calls is not | [ ] | [ ] |
-| 5 | Score layer 1 for the plot's flora: species that flower at the crown surface, species that are deciduous | "Score layer 1 for the BCI flora" | Everything: published tables and crown maps | **No** | [ ] | n/a |
+| 5 | Score layer 1 for the plot's flora: species that flower at the crown surface, species that are deciduous | "Score layer 1 for the BCI flora" | Everything: published tables and crown maps | **Partly.** The canopy and leaf-loss counts are final. The flowering count uses hand labels of flowering, so it is remade | [x] | [ ] |
 | 6 | Name all 79 trap codes in `trap_latin()` from Table 4 of the trap metadata | Trap durations (Fig. durations) | Everything | **No** | [ ] | n/a |
 | 7 | Hidden Markov smoothing of the weekly classifier probabilities, in place of the bridge and trim rules | "Estimate flowering durations from the drone record" | *Dipteryx oleifera*, *Jacaranda copaia* and *Zanthoxylum ekmanii* flowering; leaf loss in *Luehea seemannii*, *Ceiba pentandra* and *Cordia alliodora* | **Yes.** Input is the classifier's probabilities, which also still carry the read-out error | [ ] | [ ] |
 | 8 | Random option in `make_temporal_folds.py` and a runner for repeated splits, with date blocks shared by the drone and Planet models | "Repeat the temporal splits" | Two or three repeats of the Planet cross-validation on current labels | **Yes.** The code is final; the repeats themselves are steps 5-6 | [ ] | [ ] |
@@ -206,6 +206,29 @@ been run on the new labels. For "No" items, tick "Built" when done.
   below). The `--detections` option for the detected half was tried only with
   made-up detections. Still to do: check the 2025 episodes by hand; rerun
   after retraining with `--nc4`, `--crown-series` and `--detections`.
+
+- **Row 5, built 2026-12-28** (`scripts/score_flora_layer1.py`, commit
+  `5f9d937`; `results/20261228_flora_layer1`). Of 299 species alive in the
+  2015 census, 163 reach the canopy (a stem of at least 30 cm DBH, 137
+  species, or a mapped crown, 148). Of the 163, 42 pass layer 1 for leaf loss
+  (32 fully and 10 partly deciduous, from Condit et al. 2000 and the Park
+  series; 32% of basal area and 48% of AVUELO crown area), 91 are not
+  deciduous (63 of them only because Condit et al. do not list them) and 30
+  are unknown. 20 pass for flowering, meaning hand-labeled as flowering in at
+  least three crowns (the agent's threshold); 25 more have one or two such
+  crowns. 13 pass both. Of the 20, flowering falls mostly on leafless dates
+  in 3 (*Cavanillesia platanifolia*, *Tabebuia rosea*, *Cordia alliodora*).
+  Against Table 1: 12 of the 13 leafless species above 0.5 pass
+  (*Quararibea asterolepis* does not: peak leaf loss 37% against a limit of
+  40%), and 2 of the 4 flowering species (*Jacaranda copaia*, *Tachigali
+  panamensis*). ***Cordia bicolor* has no crown labeled as flowering out of
+  43, so its Table 1 row needs checking**; *Luehea seemannii* has two. Hand
+  labels call 25% of crowns of evergreen species leafless, so they were not
+  used to set leaf class. Not obtained: Condit, Hubbell & Foster 1995
+  Appendix 3 (the Smithsonian repository refused the download; habits from
+  doi:10.25573/data.25620870 cover 123 of the 163), Park's Dryad tables, and
+  flower position by species (Croat 1978 unread; ask BCI botanists). The
+  flowering count changes with new labels, so the row is now "Partly".
 
 For the "Yes" items, write each script so that the full rerun is one command:
 take the classification table, label table and outline set as arguments, and
