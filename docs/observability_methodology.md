@@ -43,7 +43,9 @@ upstream provenance is not documented:
   observation model from OmniCloudMask instead of the Step 4 classifier:
   a crown is visible when all of its pixels are OCM-clear in
   `crown_series_20261029/crown_pixel_series.npz`, over 2020–2025. The
-  model is fitted per species from that species' crowns. Its inputs, the
+  model is fitted per species from that species' crowns. `species --model
+  nsrdb-bci` (or `nsrdb-all`) uses the NSRDB observability model at BCI
+  instead ([observability_model.md](observability_model.md)). Its inputs, the
   crown pixel series and the presentation copies of the trap and
   deciduousness event tables, live outside `data/` and `results/`, so the
   script is not in the Snakefile.

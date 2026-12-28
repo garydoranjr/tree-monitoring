@@ -397,6 +397,21 @@ is clear in one pass (left) and that a place in it has at least one clear view i
 over October 2023 to September 2026. Here the blue fit leaves out the site being predicted. Positive values mean
 predicted too clear, and mean errors are averages of absolute values over the 21 sites.
 
+**Fig. 4 with this model** (`plot_ocm_observability.py species "Dipteryx oleifera" --model nsrdb-bci`, 2026-12-27).
+A candidate, not in the paper. With the same events, the mean chance of observing a flowering event is 0.81,
+against 0.74 from the crown views of 2020-2025 (leafless 1.00 and 0.99). Two known reasons why it may be higher: it uses
+the pass rate since July 2023, and the BCI fit runs slightly high for one view.
+
+Figure `figs/20270105_updates/observability_nsrdb_bci_dipteryx`: Modeled chance of observing *Dipteryx oleifera*
+events in PlanetScope imagery, by date and duration. Left: gray shading gives the chance of at least one clear view
+(black, 0; white, 1) in a window centered on a given day of year and lasting a given time. It comes from a logistic
+model of cloud-free crowns, fitted to 2020-2025 images of BCI alone, applied to NSRDB sunlight averaged by day of
+year over 2018-2025 (15-day running mean), and from the rate of PlanetScope passes in July 2023-November 2026. Points are
+recorded flowering events (red circles, larger for more events; 187 from litter traps, September 2020-September
+2024) and leafless events (brown squares; 27 from the leaf-cover series, October 2014-September 2015); events longer than 10 weeks
+are drawn at the top edge. Right: number of events by chance of being observed, with dashed lines at the means (0.81 flowering,
+1.00 leafless).
+
 **Choosing the term for scattered cloud (2026-12-24, with weather on each satellite's own cells).** One extra term, from the same NSRDB
 sunlight and averaged over the same years, was added to the clearness index. Leave one site out, means
 over the 21 sites other than BCI:

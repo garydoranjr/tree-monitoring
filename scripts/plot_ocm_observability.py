@@ -21,8 +21,15 @@ Subcommands (outputs in OUTDIR, default the November 2026 presentation):
   summary  calendar of event timing for the top species, how often crowns
            are visible through the year, and mean capture probability
 
+`species --model nsrdb-bci` takes the background and event probabilities from
+the NSRDB observability model fitted to BCI crowns alone (site_observability.py
+calibrate) instead of the crown views. That model describes an average year
+and is the same for every species. `nsrdb-all` uses the fit to all 22 sites.
+Outputs are named observability_<model>_<genus>.
+
 Typical usage:
     python scripts/plot_ocm_observability.py species "Jacaranda copaia"
+    python scripts/plot_ocm_observability.py species "Dipteryx oleifera" --model nsrdb-bci
     python scripts/plot_ocm_observability.py summary --k 10
 """
 import os
@@ -111,6 +118,18 @@ def species_model(latin, min_clear):
     return capture_model(vis[rows], days), len(rows)
 
 
+@functools.cache
+def nsrdb_model(sites):
+    """The same P[w, s] from the NSRDB model at BCI, fitted to `sites` ('bci' or 'all')."""
+    import observability_model as om
+    import site_observability as so
+    daily = so.daily('bci', 'nsrdb', so.load_coef('nsrdb', sites))
+    windows = np.arange(1, MAX_WINDOW + 1)
+    P = np.stack([om.at_least(daily, w, 1) for w in windows])
+    samples = pd.date_range('2021-01-01', '2021-12-31').values
+    return EmpiricalCountModel(samples, windows, P)
+
+
 def load_events(flower_csv, decid_csv):
     f = pd.read_csv(flower_csv)
     f['latin'] = f.species.str.upper().map(taxa())
@@ -177,9 +196,18 @@ def with_common(f):
 @click.argument('latin')
 @with_common
 @click.option('--max-weeks', default=10, show_default=True)
-def species(latin, outdir, flower_events, decid_events, min_clear, dpi, max_weeks):
+@click.option('--model', 'source', type=click.Choice(['crowns', 'nsrdb-bci', 'nsrdb-all']),
+              default='crowns', show_default=True,
+              help="The species' crown views, or the NSRDB model fitted at BCI or at all sites "
+                   '(--min-clear then has no effect).')
+def species(latin, outdir, flower_events, decid_events, min_clear, dpi, max_weeks, source):
     """Capture probability by timing and length, with one species' events."""
-    model, n_crowns = species_model(latin, min_clear)
+    if source == 'crowns':
+        model, n_crowns = species_model(latin, min_clear)
+        title, name = f'{italic(latin)} ({n_crowns} crowns)', 'ocm_observability'
+    else:
+        model = nsrdb_model(source.split('-')[1])
+        title, name = italic(latin), f'observability_{source.replace("-", "_")}'
     ev = load_events(flower_events, decid_events)
     ev = ev[ev.latin == latin].copy()
     ev['p'] = score(ev, model)
@@ -231,8 +259,8 @@ def species(latin, outdir, flower_events, decid_events, min_clear, dpi, max_week
     hax.set_ylabel('chance of observing the event', fontsize=10)
     hax.tick_params(labelsize=9)
     hax.spines[['top', 'right']].set_visible(False)
-    fig.text(0.075, 0.955, f'{italic(latin)} ({n_crowns} crowns)', fontsize=12)
-    save(fig, outdir, f'ocm_observability_{latin.split()[0].lower()}', dpi)
+    fig.text(0.075, 0.955, title, fontsize=12)
+    save(fig, outdir, f'{name}_{latin.split()[0].lower()}', dpi)
     click.echo(ev.groupby('kind').p.agg(['size', 'mean']).round(2))
 
 
