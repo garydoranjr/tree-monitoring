@@ -169,7 +169,7 @@ been run on the new labels. For "No" items, tick "Built" when done.
 | 8 | Random option in `make_temporal_folds.py` and a runner for repeated splits, with date blocks shared by the drone and Planet models | "Repeat the temporal splits" | Two or three repeats of the Planet cross-validation on current labels | **Yes.** The code is final; the repeats themselves are steps 5-6 | Code only | [ ] |
 | 9 | Hold out crowns and dates together for the Planet detector, to measure how much skill is memory of the crown | "Measure how much skill is memory of the crown" | One six-fold run on current labels (2-3 h on gattaca2) | **Yes.** Planet training labels come from the drone model | [ ] | [ ] |
 | 10 | West/east split on all 142 chips, and with the halves swapped | "Rerun the spatial split on all 142 chips" | One run each way on current labels | **Yes**, as for 9 | [ ] | [ ] |
-| 11 | One plotting module for the drone and Planet evaluation figures | "Use matching evaluation figures", "Draw ... in one style" | Current result tables | **Yes.** The code is final; every figure it draws is remade | [ ] | [ ] |
+| 11 | One plotting module for the drone and Planet evaluation figures | "Use matching evaluation figures", "Draw ... in one style" | Current result tables | **Yes.** The code is final; every figure it draws is remade | [x] | [ ] |
 | 12 | Remake figures and Table 1 with crowns required to be 100% clear | "Decide whether to require fully clear crowns" | Everything | **Partly.** Clear-view figures and the clear-view column of Table 1 are final. Detection rates are remade | [x] | [ ] |
 | 13 | Put the updated sunlight figure and numbers, and the redrawn satellite timeline, in the draft | "Extend the comparison with sunlight" | Everything | **No** | [x] | n/a |
 
@@ -270,6 +270,29 @@ been run on the new labels. For "No" items, tick "Built" when done.
   paper: the Fig. durations caption says "the ten species with the highest
   shares", which holds only among species with at least 3 mapped crowns and
   15 trap-years; add that condition. Outputs: `figs/20261228_trap_names`.
+
+- **Row 11, built 2026-12-28** (`scripts/eval_plots.py`, commit `a87a67d`;
+  `figs/20261228_matching_eval`, with captions in `captions_drone.md` and
+  `captions_planet.md`). One command per scale (`eval_plots.py drone`,
+  `planet`, then `check`) draws matching figures: precision-recall and ROC,
+  by species, by crown size, by season and by validation split, as
+  `drone_eval_*` and `planet_eval_*`. The older figure scripts are untouched.
+  Of 2,973 values, 2,948 match the older figures; 19 differ because
+  `planet_eval_crown_size` puts bin edges in the upper bin and ranks by the
+  highest detection score, and 6 belong to crowns with no species name, now
+  left out. New: drone recall by season is 0.84 dry and 0.73 wet for leafless
+  crowns (Planet 0.74 and 0.56), and 0.46 and 0.57 for flowering (Planet 0.36
+  and 0.16). **The drone has no held-out-date panel:** 81% of the June 2026
+  labels are on dates with training labels. Choices to know: species need at
+  least 10 positive crown-dates on at least 4 crowns (31 species for drone
+  leafless curves, against the paper's 34); intervals resample crowns, not
+  flights, so they differ from the older ones; the Planet species, size and
+  season figures keep the paper's rule (detections of at least 0.05 covering
+  half the crown), with `_box` versions that score mapped crowns at 0.5,
+  closer to the drone. After retraining, pass the new tables (`--labels`,
+  `--nc4`, `--mavic-nc4`, `--planet-materials`); small code edits are needed
+  for a drone held-out-date split, Mavic hand labels and a two-class
+  detector. Not yet in the paper.
 
 - **Row 12, done 2026-12-28** (tree-monitoring commit `29fe925`, paper commit
   `8985276`, not yet pushed to Overleaf or mirrored to the Google Doc;
