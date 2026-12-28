@@ -38,6 +38,15 @@ upstream provenance is not documented:
   `config/observability_sites.yml`. They download from online services, so
   they are run by hand; see
   [observability_model.md](observability_model.md).
+- `scripts/clear_view_thresholds.py` — days an event needs for a given
+  chance of at least one clear view, by start date, from the model in
+  [observability_model.md](observability_model.md) and from crown views. It
+  needs that model's `calibrate`, `fit`, `cross-validate` and `reliability`
+  steps to have run, so it is run by hand.
+- `scripts/held_out_year_observability.py` — tests the chance of a clear
+  view estimated from earlier years against the drone episodes of a
+  held-out year (2025). Its episodes come from the drone classifications
+  (`scripts/drone_event_durations.py`), which are not part of this pipeline.
 - `scripts/plot_ocm_observability.py` — a variant of the Step 7 analysis
   for the November 2026 presentation. It rebuilds the empirical
   observation model from OmniCloudMask instead of the Step 4 classifier:

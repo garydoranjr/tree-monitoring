@@ -170,7 +170,7 @@ been run on the new labels. For "No" items, tick "Built" when done.
 | 9 | Hold out crowns and dates together for the Planet detector, to measure how much skill is memory of the crown | "Measure how much skill is memory of the crown" | One six-fold run on current labels (2-3 h on gattaca2) | **Yes.** Planet training labels come from the drone model | [ ] | [ ] |
 | 10 | West/east split on all 142 chips, and with the halves swapped | "Rerun the spatial split on all 142 chips" | One run each way on current labels | **Yes**, as for 9 | [ ] | [ ] |
 | 11 | One plotting module for the drone and Planet evaluation figures | "Use matching evaluation figures", "Draw ... in one style" | Current result tables | **Yes.** The code is final; every figure it draws is remade | [ ] | [ ] |
-| 12 | Remake figures and Table 1 with crowns required to be 100% clear | "Decide whether to require fully clear crowns" | Everything | **Partly.** Clear-view figures and the clear-view column of Table 1 are final. Detection rates are remade | [ ] | [ ] |
+| 12 | Remake figures and Table 1 with crowns required to be 100% clear | "Decide whether to require fully clear crowns" | Everything | **Partly.** Clear-view figures and the clear-view column of Table 1 are final. Detection rates are remade | [x] | [ ] |
 | 13 | Put the updated sunlight figure and numbers, and the redrawn satellite timeline, in the draft | "Extend the comparison with sunlight" | Everything | **No** | [ ] | n/a |
 
 **Status notes** (one per row, added as each is built):
@@ -245,6 +245,27 @@ been run on the new labels. For "No" items, tick "Built" when done.
   paper: the Fig. durations caption says "the ten species with the highest
   shares", which holds only among species with at least 3 mapped crowns and
   15 trap-years; add that condition. Outputs: `figs/20261228_trap_names`.
+
+- **Row 12, done 2026-12-28** (tree-monitoring commit `29fe925`, paper commit
+  `8985276`, not yet pushed to Overleaf or mirrored to the Google Doc;
+  `figs/20261228_paper_clear100`). A crown now counts as seen only when all
+  its pixels are clear, throughout the paper: 18 figures and Table 1 were
+  remade, and the paper compiles. Not every script had defaulted to 100%:
+  the held-out crown table and the event-layer summary used 90%, and the
+  full-record peak dates used 50%, which the paper did not say. All now use
+  100%. **Final:** the three `ocm_observability` figures, panels a and b of
+  the durations figure, and Table 1's clear column. The mean chance of a
+  clear view is 0.74-1.00 (was 0.75-1.00); in Table 1 only *Dipteryx
+  oleifera* changes (flowering 0.75 to 0.74, leafless 1.00 to 0.99); clear
+  dates per crown 117 to 116. **Remade again after retraining:** the
+  temporal, spatial, sweep, species-detection, timing, peak and correlation
+  figures and panel c of the durations figure. Detection stays at 73%
+  (leafless) and 33% (flowering) with 3.3% false alarms; 11 cells of Table
+  1's "one view" and "event" columns change by 0.01. Peak dates moved more,
+  since they had used 50%: within 21 days, leaf loss 18 of 24 to 19 of 25
+  species and flowering 3 of 7 to 4 of 7 (one species, *Luehea seemannii*,
+  so fragile). The paper TODO is now "Test a stricter cloud margin": a wider
+  margin and thin cloud the mask misses are untested.
 
 For the "Yes" items, write each script so that the full rerun is one command:
 take the classification table, label table and outline set as arguments, and
@@ -816,8 +837,8 @@ below are the original plans.
 
 **Requiring 100% clear crowns** in place of 90% changes nothing that matters:
 chances of a clear view fall by at most 0.005 in Table 1, and detection rates by
-less than 0.1 percentage points. Decided 2026-12-24: use 100%. The scripts now default to it, but the
-paper's text and figures still say and use 90%, and need remaking together.
+less than 0.1 percentage points. Decided 2026-12-24: use 100%. Done in the paper 2026-12-28 (row 12 of the
+table above).
 
 - **Rotate the monthly image tiles** (Antonio). In the right panel of the
   seasonal cloud cover figure (`planet_cloud_seasonality`, from
