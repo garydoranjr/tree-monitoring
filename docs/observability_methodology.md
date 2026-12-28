@@ -49,6 +49,9 @@ upstream provenance is not documented:
   crown pixel series and the presentation copies of the trap and
   deciduousness event tables, live outside `data/` and `results/`, so the
   script is not in the Snakefile.
+  It names the trap species codes with `scripts/trap_species.py`, which reads
+  `config/trap_species_codes.csv` (Table 4 of the trap metadata PDF, joined to
+  `data/Condit_ValidBCITaxa.tab`).
 - `scripts/plot_sunlight_comparison.py` — the version of the Step 6
   comparison used in the paper. It compares the OmniCloudMask clear fraction of
   the plot in each scene with total sunlight measured on the ground (Lutz tower

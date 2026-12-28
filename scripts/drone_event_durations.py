@@ -52,6 +52,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 warnings.filterwarnings('ignore')
 import drone_planet_phenology as dp  # noqa: E402
+from trap_species import trap_latin  # noqa: E402
 
 FLOWER = dp.FLOWER
 DEFAULT_OUT = FLOWER / 'figs' / '20261227_drone_durations'
@@ -60,7 +61,6 @@ MATERIALS = FLOWER / 'figs' / '20261223_paper' / 'materials'
 TRAP_EVENTS = MATERIALS / 'sp_flower_counts_annual_stats.csv'
 LEAF_EVENTS = MATERIALS / 'decid_summary.csv'
 CROWN_SERIES = FLOWER / 'crown_series_20261029' / 'crown_pixel_series.npz'
-TAXA = FLOWER / 'data' / 'Condit_ValidBCITaxa.tab'
 SYNONYMS = {'Quararibea stenophylla': 'Quararibea asterolepis',
             'Platymiscium dimorphandrum': 'Platymiscium pinnatum'}
 PCOL = {'flower': 'p_flower', 'decid': 'p_decid'}
@@ -163,17 +163,6 @@ def summarize(ep, min_crowns=3, min_episodes=5):
             hi_median=g['hi'].median(), trap_median=g['trap'].median(),
             mean_doy=round(doy), concentration=r))
     return pd.DataFrame(rows).sort_values('episodes', ascending=False)
-
-
-def trap_latin():
-    tx = pd.read_csv(TAXA, sep='\t')
-    out = {}
-    for r in tx.itertuples():
-        for c in (r.past_code, r.Mnemonic):
-            if isinstance(c, str):
-                for cc in c.replace(';', ',').split(','):
-                    out.setdefault(cc.strip().upper(), r.Latin)
-    return out
 
 
 out_option = click.option('--outdir', type=click.Path(path_type=Path),

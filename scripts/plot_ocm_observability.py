@@ -49,11 +49,11 @@ import matplotlib.pyplot as plt
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fit_empirical_count_models import EmpiricalCountModel  # noqa: E402
 from event_summary_stats import get_obs_probabilities  # noqa: E402
+from trap_species import trap_latin  # noqa: E402
 
 FLOWER = Path('/Volumes/Earth03/flower')
 DEFAULT_OUT = FLOWER / 'figs' / '20261103_presentation'
 CROWN_SERIES = FLOWER / 'crown_series_20261029/crown_pixel_series.npz'
-TAXA = FLOWER / 'data/Condit_ValidBCITaxa.tab'
 YEARS = range(2020, 2026)  # full calendar years of OCM crown visibility
 MAX_WINDOW = 120  # days
 C_FLOWER, C_DECID = '#d6604d', '#8c510a'
@@ -63,14 +63,7 @@ MONTHS = 'JFMAMJJASOND'
 @functools.cache
 def taxa():
     """Upper-case 4-letter trap codes and 6-letter mnemonics -> Latin name."""
-    tx = pd.read_csv(TAXA, sep='\t')
-    out = {}
-    for r in tx.itertuples():
-        for c in (r.past_code, r.Mnemonic):
-            if isinstance(c, str):
-                for cc in c.replace(';', ',').split(','):
-                    out.setdefault(cc.strip().upper(), r.Latin)
-    return out
+    return trap_latin()
 
 
 @functools.cache

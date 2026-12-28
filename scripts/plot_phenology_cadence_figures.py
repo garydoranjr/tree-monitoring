@@ -47,10 +47,10 @@ import matplotlib.pyplot as plt
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import plot_update_figures as pu  # noqa: E402
 import plot_study_area_figure as sa  # noqa: E402
+from trap_species import trap_latin  # noqa: E402
 
 FLOWER = pu.FLOWER
 DEFAULT_OUT = sa.DEFAULT_OUT
-TAXA = FLOWER / 'data/Condit_ValidBCITaxa.tab'
 CROWN_SERIES = FLOWER / 'crown_series_20261029/crown_pixel_series.npz'
 MAVIC_SPAN = ('2024-03-06', '2026-01-20')
 C_PLANET = '#4c72b0'
@@ -82,29 +82,18 @@ out_option = click.option('--outdir', type=click.Path(file_okay=False, path_type
 # --------------------------------------------------------------------------
 # durations
 # --------------------------------------------------------------------------
-def trap_latin():
-    """Old 4-letter trap codes and 6-letter mnemonics -> Latin name."""
-    tx = pd.read_csv(TAXA, sep='\t')
-    out = {}
-    for r in tx.itertuples():
-        for c in (r.past_code, r.Mnemonic):
-            if isinstance(c, str):
-                for cc in c.replace(';', ',').split(','):
-                    out.setdefault(cc.strip().upper(), r.Latin)
-    return out
-
-
 def single_week_share(events_csv, min_events, min_crowns):
     """Per canopy species: share of trap-years with flowers in one census."""
     import xarray as xr
     e = pd.read_csv(events_csv)
     e['latin'] = e.species.map(trap_latin())
     with xr.open_dataset(sa.NC4['phantom']) as ds:
-        crowns = ds.species.to_series().value_counts()
+        crowns = ds.species.to_series().replace(SYNONYMS).value_counts()
     g = (e.dropna(subset=['latin']).groupby('latin').event_length
          .agg(n='size', one=lambda s: (s == 7).mean(), median='median'))
     g['crowns'] = g.index.map(crowns).fillna(0).astype(int)
-    return g[(g.n >= min_events) & (g.crowns >= min_crowns)].sort_values('one', ascending=False)
+    return g[(g.n >= min_events) & (g.crowns >= min_crowns)].sort_values('one', ascending=False,
+                                                                       kind='stable')
 
 
 def capture_curves(lengths, n_crowns=400, seed=0, min_clear=1.0):
