@@ -49,11 +49,13 @@ EPOCH = 12
 C_MAIN = pse.C_MAIN
 
 
-def run_inference(device_name, cache):
+def run_inference(device_name, cache, chip_dir=CHIPS, folds_csv=FOLDS, runs=RUNS, epoch=EPOCH):
+    """Score every fold's model on its held-out chips and save the cache. The
+    defaults are the first temporal CV; temporal_repeats.py passes others."""
     import torch
     device = torch.device(device_name)
     torch.manual_seed(0)
-    folds = pd.read_csv(FOLDS)
+    folds = pd.read_csv(folds_csv)
     folds['day_bin'] = folds.days_to_nearest_train.map(etc.day_bin)
     chip_info = folds.set_index('chip').to_dict('index')
     accs = {'pooled': etc.Accumulator(device)}
@@ -66,10 +68,10 @@ def run_inference(device_name, cache):
     score_maps, gt_maps, clear_maps = [], [], []
     for k in sorted(folds.fold.unique()):
         model, params, predict = etc.load_fold_model(
-            RUNS / f'fold{k}' / f'epoch_{EPOCH:03d}.pth', device)
+            Path(runs) / f'fold{k}' / f'epoch_{epoch:03d}.pth', device)
         held = sorted(folds.chip[folds.fold == k])
         ds = tp.PlanetMaskRCNNDataset(
-            str(CHIPS), split=('left', 'right'), size=params['size'],
+            str(chip_dir), split=('left', 'right'), size=params['size'],
             min_instance_size=params['min_instance_size'],
             use_ocm_masks=params['use_ocm_masks'],
             channel_kinds=params.get('channel_kinds', ('red', 'green', 'blue')),

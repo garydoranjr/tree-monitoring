@@ -4,6 +4,7 @@ Scripts:
 - [`scripts/make_temporal_folds.py`](../scripts/make_temporal_folds.py)
 - [`scripts/train_planet_image_maskrcnn.py`](../scripts/train_planet_image_maskrcnn.py), with `--folds/--fold` and `--save-epochs`
 - [`scripts/eval_temporal_cv.py`](../scripts/eval_temporal_cv.py)
+- [`scripts/temporal_repeats.py`](../scripts/temporal_repeats.py) (repeats over random folds)
 - [`scripts/plot_temporal_cv.py`](../scripts/plot_temporal_cv.py)
 - [`scripts/plot_temporal_cv_detail.py`](../scripts/plot_temporal_cv_detail.py)
 - [`scripts/coreg_planet_to_nearest_drone.py`](../scripts/coreg_planet_to_nearest_drone.py)
@@ -508,6 +509,138 @@ two models. Against the drone labels the calibrated output is slightly worse,
 entirely on scenes with a borrowed offset
 ([below](#calibrated-apply-run-against-the-drone-labels)), and it also lacks
 the 6 Dove Classic scenes. So the TOA apply output stays the reference.
+
+## Repeated cross-validation over random folds
+
+**Status (2026-12-28):** built and tested on the Mac; no repeat has been
+trained yet, because gattaca2 could not be reached from there. The fold files of
+repeats 1-3 are committed. The full rerun is for the retrained drone models.
+
+One cross-validation gives one number per metric. Repeating it with other fold
+assignments shows how much that number depends on which dates are held out
+together and on the randomness of training. Scripts:
+- `make_temporal_folds.py --seed N` makes the folds of repeat N;
+- `scripts/temporal_repeats.py` queues, trains, scores and tabulates the repeats;
+- `scripts/slurm/planet_temporal_repeats.sh` is the array job it submits.
+
+### Random folds
+
+The date blocks are the same as before (whole flights, at most 14 days). With
+`--seed`, they are visited in random order, and each goes to the least-filled
+fold that neither neighboring block is in. The first draw that meets these limits
+is kept:
+
+| Balanced over folds | Allowed distance from the mean fold | Time-order folds | Repeats 1-3 |
+|---|---|---|---|
+| Chips | 15% | 22-25 | 21-27 |
+| Crown instances | 25% | 1,337-2,229 | 1,389-1,911 |
+| Wet-season chips (May-November) | 70% | 2-9 | 3-9 |
+
+- The wet-season limit is loose because one block holds 8 of the 32 wet-season
+  chips.
+- Without `--seed` the output is unchanged: it is byte-identical to
+  `config/temporal_folds_20261012.csv`.
+- **The distance to training data does not vary between repeats.** Neighboring
+  blocks are never held out together, so each chip's nearest training chip is
+  always in the next block (median 13 days, 22 chips beyond 30 days, in every
+  assignment). The spread over repeats therefore does not include the effect of
+  larger gaps.
+
+```bash
+F=/Volumes/Earth03/flower
+CHIPS=$F/20261012_full_label_extended2_mkl_x4_coreg_4band_stretch_stats_curated
+for S in 1 2 3; do
+  python scripts/make_temporal_folds.py $CHIPS \
+    config/temporal_repeats/folds_20261012_s$S.csv --seed $S \
+    --blocks-out config/temporal_repeats/blocks_20261012_s$S.csv \
+    --drone-labels $F/vicente_202509/geo_folds.csv \
+    --drone-splits-dir $F/vicente_202509/temporal_splits_s$S
+done
+```
+
+### Sharing the date blocks with the drone classifier
+
+`--blocks-out` writes the fold table with one row per date block: `block`,
+`start`, `end`, `fold`, `seed`, `n_chips`, `n_instances`, `n_drone_polygons`,
+`planet_dates` and `drone_dates`. Fold k means the same for both models: model k
+was not trained on those dates. `heldout_model_for_date(blocks, date)` returns
+the drone model to label a flight with.
+
+Labeled drone dates without a Planet chip (most dates before 2021) join a chip
+block if it stays within 14 days, and otherwise form blocks of their own. These
+go to the fold with the fewest labeled polygons, and never change the chip folds.
+Repeats 1-3 have 91 blocks, 48 of them without a chip, and hold out 239-280 of the
+1,543 labeled polygons per fold.
+
+`--drone-splits-dir` writes `drone_fold<K>.csv` (`polygon_id`, `split`), the
+format that `train_drone_image_segformer.py` already reads.
+
+**Order of work for a rerun.** The folds have to exist before the drone models
+are trained, but the chips are labeled by those models:
+1. make the block table from the current chip set and the new drone labels;
+2. train the drone models on its splits, and label every flight with the model
+   that held it out;
+3. build the chips from those labels, and give them the same folds with
+   `make_temporal_folds.py NEW_CHIPS OUT.csv --from-blocks BLOCKS.csv`, which stops
+   if a flight is not in the table.
+
+Each repeat then has its own chip set. `$TEMPORAL_CHIPS` may contain `{seed}` for
+this, as may `--chips` and `--classifications` of `collect`.
+
+**What the drone classifier still needs:**
+- a job that trains the flowering and leafless models for every fold (12 trainings
+  per repeat);
+- in `train_drone_image_segformer.py`, a `--seed`, a way to run without Weights &
+  Biases, and a rule for the epoch to use (it saves all 100);
+- a wrapper around `crown_classification.py`, which takes one model and one
+  mosaic, that picks the model for each flight's date;
+- a decision on the eastern 20%: the splits hold out dates only, so to keep that
+  area out of training its polygons must be removed from each `train` split.
+
+### Running the repeats
+
+On gattaca2, from the repo root, with the `flower` env active:
+
+```bash
+source config/temporal_cv_20261012.sh
+python scripts/temporal_repeats.py submit --seeds 1,2,3 --dry-run   # show the jobs
+python scripts/temporal_repeats.py submit --seeds 1,2,3
+python scripts/temporal_repeats.py status --seeds 1,2,3
+```
+
+- All folds of all repeats are one array limited to two tasks at a time
+  (`--max-gpus 1` leaves a GPU free). Scoring is a second array that starts when
+  the first has ended, so the limit holds throughout.
+- Each repeat trains with `--seed` set to its fold seed.
+- The same `submit` command resumes after a failure: it leaves out finished folds
+  and scored repeats, and refuses to run while repeat jobs are queued. A fold
+  that was cut off starts over. A finished fold whose fold file or settings have
+  changed is an error, not a silent reuse.
+- Output goes to `${TEMPORAL_RUNS}_repeats/s<seed>/`.
+
+Then, on the Mac, where the crown outlines and classification tables are:
+
+```bash
+F=/Volumes/Earth03/flower
+rsync -a --exclude '*.pth' \
+  gattaca2:Documents/tree-flowering/202610_temporal_repeats/ $F/202610_temporal_repeats/
+python scripts/temporal_repeats.py collect --runs $F/202610_temporal_repeats --seeds 1,2,3 \
+  --reference unseeded=$F/202610_temporal/temporal_cv.json,$F/figs/20261103_presentation/materials/temporal_eval_cache.npz \
+  --reference seed1=$F/202610_temporal_seed1/temporal_cv.json
+```
+
+`collect` writes `repeats.csv` (one row per repeat), `repeats_summary.csv` (mean,
+standard deviation, minimum, maximum and range) and `repeats_reference.csv`. All
+metrics are at epoch 12, the epoch the paper uses; the best epoch of each repeat is
+listed next to them. `--min-clear` sets how much of a crown must be clear (default
+1.0). With `--min-clear 0.9` it reproduces the published values of the first
+cross-validation: 73% of leafless and 33% of flowering crown-dates detected, 3.3%
+false alarms.
+
+**What to compare the spread with.** The two training seeds on the same folds
+(unseeded and `--seed 1`) differ at epoch 12 by 0.022 in `map_50`, 0.022 in IoU,
+0.026 in precision and 0.020 in recall. If the spread over repeats is of that
+size, the choice of folds adds little to the noise of training.
 
 ## Crown-level comparison with the drone classifications
 
