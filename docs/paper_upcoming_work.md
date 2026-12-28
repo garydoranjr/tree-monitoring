@@ -329,6 +329,22 @@ from 2023, 28 d / −35 d from 2024, when few crowns were called), and the corre
 curves are jagged. Two seasons are too few; a correction would need more overlap
 years or traps matched to crowns. Figure: `trap_lag_kernel.png`.
 
+The trap counts do not offer a way round this (checked 2026-12-28, not scripted).
+Flower quantity in the trap file is recorded in steps (1, 10, 100) and at least
+90% of *D. oleifera* flower records since 2023 are the lowest step, so late
+trickles cannot be told from peak catches. Dropping censuses below 10% of a trap's
+yearly peak moves the late edge of the *D. oleifera* trap record two weeks earlier
+(90th-percentile date 2023-08-07 to 2023-07-24, drone 2023-07-26; 2024-08-19 to
+2024-08-05, drone 2024-07-29) but cuts the median trap duration from 21 to 14 d,
+further from the drone's 42 d. For *J. copaia* it moves the edge one week in 2023
+and not at all in 2024.
+
+What would make a correction possible: (1) the trap record after 2024-09-16, since
+the weekly flights run to 2026-01-20 and would add the 2025 season; (2) trap
+coordinates, to compare each trap with the crowns above it (see "Trap locations").
+Until then, trap durations and end dates should be reported as trap quantities,
+not converted to crown flowering.
+
 ### Test observability and detection on a held-out year (Antonio)
 
 **Status:** not started. Waits for the new labels and outlines and for
