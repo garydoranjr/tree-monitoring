@@ -147,7 +147,8 @@ plotting module for the drone and Planet evaluation figures.
 
 ### Flowering event durations from drone classifications (Antonio)
 
-**Status:** not started.
+**Status:** first look done 2026-12-27 with the current classifications and
+outlines (results below). To repeat after the new outlines and retraining.
 
 **Question.** Can the drone classifications give the durations of flowering
 events for individual crowns, to use as the likely event durations in the
@@ -189,6 +190,118 @@ were roughly monthly.
 - **Then rerun** the observability probabilities with the new durations, and
   update `observability_methodology.md` and the `Snakefile` if this becomes
   part of the pipeline.
+
+**First look, 2026-12-27** (`scripts/drone_event_durations.py`; figures and
+tables in `figs/20261227_drone_durations` on Earth03/flower). It uses the
+current classifications, so the outline offsets and the sigmoid read-out
+([handoff_drone_probability_readout.md](handoff_drone_probability_readout.md))
+are still in them. It covers leaf loss as well as flowering.
+
+- **Record.** 147 weekly flights, 2023-01-30 to 2026-01-20: three flowering
+  seasons and three dry seasons. An episode is a run of flights on which a
+  crown is called flowering (or leafless), P > 0.5. Its length lies between
+  the span of its positive flights and the span between the negative flights
+  on either side, 14 days apart for a run of one flight. To compare with the
+  traps, a crown's duration in a season is 7 days times its positive flights.
+- ***Dipteryx oleifera* flowering is measured well.** All 28 crowns flower.
+  A crown is called flowering for a median of 42 days in a season (middle
+  half 35-49; 72 crown-seasons), and only 6% of crown-seasons have a single
+  flight. Onset is in late June in all three years (medians June 21, 24 and
+  24), and 80% of crowns start within about five to seven weeks of each other.
+  The species as a whole flowers for 9-11 weeks (middle 80% of crowns), about
+  twice as long as one crown.
+- **The traps do not give longer events than the crowns, they give more
+  variable ones.** For *Dipteryx oleifera* the trap events have a median of
+  21 days (middle half 7-56; 187 trap-years) and 29% last one census. A trap
+  under the edge of a crown, or far from one, catches flowers in few weeks;
+  a trap near several crowns catches them for longer than any one crown
+  flowers. For *Jacaranda copaia* the two agree better (drone 21 days, traps
+  28).
+- **Against hand labels, the runs are about one flight too long at each
+  end.** In crown-seasons with both, the classifier's span is 35 days and the
+  labels' 21 for *Dipteryx oleifera* flowering, with the start a median of 8
+  days earlier and the end 7 days later. Which is right is not known: the
+  labels are not on every flight, and "yes" may need a stronger display than
+  the classifier does.
+- **For most other species the flowering episodes are mostly false alarms.**
+  58% of closed flowering episodes are a single flight, and of the
+  single-flight episodes with a hand label inside, only 9% are confirmed
+  (26% for two or three flights, 41% for four or more). Flowering calls have
+  a precision of 0.21 and a recall of 0.47 on labeled crown-flights that were
+  not used for training. Usable now: *Dipteryx oleifera*, *Jacaranda
+  copaia*, and perhaps *Zanthoxylum ekmanii* and *Tabebuia rosea*. The rest
+  wait for the new labels.
+- **Leaf loss works for more species.** Precision 0.63 and recall 0.50
+  overall; 80% of episodes of four or more flights with a label inside are
+  confirmed. Median days called leafless per crown and dry season, with the
+  2014-2015 leaf-cover series in parentheses: *Dipteryx oleifera* 56 (61),
+  *Hura crepitans* 42 (43), *Zanthoxylum ekmanii* 28 (27), *Tabebuia rosea*
+  126 (165), *Cavanillesia platanifolia* 105 (157), *Cordia alliodora* 60
+  (147), *Luehea seemannii* 21 (80), *Ceiba pentandra* 14 (49). Across the
+  248 crowns in both, the rank correlation is 0.51. The drone is much
+  shorter for the last three species, probably because the classifier
+  misses flights and splits one event into several; this is not yet
+  checked.
+- **Clear Planet views, counted directly.** Of 79 closed *Dipteryx oleifera*
+  flowering episodes on crowns in the Planet series, 77% have a fully clear
+  view between the first and last positive flight and 90% between the
+  flanking negative flights. The estimates in the paper are 0.74 (crown
+  views with trap events) and 0.81 (NSRDB model). For its leafless episodes
+  the shares are 87% and 96%.
+
+Still to settle: the rule for joining runs split by one missed flight
+(`--bridge 1` lengthens *Zanthoxylum ekmanii* from 15 to 27 days but barely
+changes *Dipteryx oleifera*); whether to trim a flight from each end; and a
+species list fixed by label agreement before the durations are used.
+
+**Published durations to compare with** (literature search 2026-12-27; each
+number was read in the source by a search agent, not rechecked by Gary):
+
+- No paper gives per-tree flowering durations from repeated images for BCI
+  species. Lee et al. 2023 (doi:10.1016/j.isprsjprs.2023.05.022) say their
+  monthly flights cannot give onset, end or duration.
+- Per-tree leafless durations exist for one year only: Park et al. 2025
+  (doi:10.1111/1365-2435.70240), 48 species and 897 trees in 2014-2015,
+  length = days with deciduousness above 40%, from 0 to 168.5 days
+  (*Tabebuia rosea*). This is the leaf-cover series already used here.
+- *Handroanthus guayacan* flowers for 2-3 days per tree (Sánchez-Azofeifa et
+  al. 2011, doi:10.3390/s110403831; Wright et al. 2019,
+  doi:10.1111/1440-1703.1017). *Jacaranda copaia* flowers for up to four
+  weeks per tree and 3-4 months per population in Brazil (Maués et al. 2008,
+  doi:10.1590/S0100-84042008000300015). *Dipteryx oleifera* flowers May to
+  July on BCI as a population (Bonaccorso et al. 1980).
+- Methods worth borrowing: a hidden Markov model over the classifier's
+  probabilities, which removes single-flight flips (Taylor & Browning 2022,
+  doi:10.3390/rs14020286); a state-space model with observation error for
+  weekly status data (Clark et al. 2014, doi:10.1111/1365-2435.12309).
+
+**Which plot species can be seen from above** (search 2026-12-27):
+
+- Species list: the plot taxonomy of Condit et al. (doi:10.15146/R3FH61),
+  328 accepted names; `data/Condit_ValidBCITaxa.tab` is this table.
+- Stature: growth-form codes for 205 species in Condit, Hubbell & Foster 1995
+  (doi:10.2307/2963497, Appendix 3: large tree, mid-sized tree, treelet,
+  shrub), and maximum height in the Panama tree checklist (data
+  doi:10.15146/R3M97W).
+- Seen in drone images: the 2020 and 2022 crown maps (doi:10.25573/data.24784053;
+  131 and 111 named species), and the AVUELO crown maps
+  (doi:10.3334/ORNLDAAC/2517), which record flowering and leaf loss per crown.
+- Leaf loss: Condit et al. 2000 (doi:10.2307/3236572) censused 139 canopy
+  species and found 39 deciduous; they say understory species are seldom
+  deciduous.
+- No source lists flower position by species. Shrubs and treelets flower
+  below the canopy by stature (for example *Hybanthus prunifolius*, *Faramea
+  occidentalis*, *Psychotria*, *Piper*). Croat 1978 is the likely source for
+  trunk-borne flowers and was not read.
+
+**Trap locations.** The trap metadata (`data/METADATA BCI SEED RAIN
+20210412.pdf`) describes where traps are but gives no coordinates: traps
+1-200 are 13.5 m apart on alternating sides of 2.7 km of trails, 4-10 m from
+the trail; traps 300-349 are in tree-fall gaps of 2002-2004. Coordinates
+would be needed to match each trap to the crowns above it; ask Joe Wright.
+Table 4 of the same PDF maps every trap code to the plot's six-letter code;
+`trap_latin()` currently names only 43 of the 79 trap codes with flowering
+events (3,472 of 5,235 events).
 
 ### Test observability and detection on a held-out year (Antonio)
 
