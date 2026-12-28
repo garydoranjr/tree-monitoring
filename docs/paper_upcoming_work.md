@@ -159,7 +159,7 @@ been run on the new labels. For "No" items, tick "Built" when done.
 
 | # | Analysis | Paper TODO or section | Test now on | Full rerun after new labels? | Built | Rerun |
 |---|---|---|---|---|---|---|
-| 1 | Degrade drone images of confirmed flowering crowns to 0.5, 1, 2 and 3 m, and measure when flowering can be told apart | "Measure all of observability", "Support the future-sensor claims" | Hand-labeled *Dipteryx oleifera* and *Jacaranda copaia* crowns, on flights whose outlines are in the mosaic's frame | **Yes.** More flowering labels in more species, corrected outlines, realigned mosaics | [ ] | [ ] |
+| 1 | Degrade drone images of confirmed flowering crowns to 0.5, 1, 2 and 3 m, and measure when flowering can be told apart | "Measure all of observability", "Support the future-sensor claims" | Hand-labeled *Dipteryx oleifera* and *Jacaranda copaia* crowns, on flights whose outlines are in the mosaic's frame | **Yes.** More flowering labels in more species, corrected outlines, realigned mosaics | [x] | [ ] |
 | 2 | Held-out year (2025), observed half: chance of a clear view fitted on earlier years, against the clear views of that year's drone episodes | "Test observability and detection on a held-out year" | *Dipteryx oleifera* episodes from the current classifications | **Yes.** Episodes come from the drone classifier. The detected half cannot be run until the Planet detector is retrained with 2025 held out | [x] | [ ] |
 | 3 | Event duration needed for a given chance of a clear view (say 80%), by season, with uncertainty, from the NSRDB model | "Turn these into defensible thresholds" | Everything: uses cloud masks and weather only | **Partly.** The clear-view thresholds are final. The crown size and detection thresholds wait for the reruns | [x] | [ ] |
 | 4 | *Handroanthus guayacan* event length: days that crowns stay yellow, over more crowns; split trap events by gaps | "Check the *Handroanthus* event length" | Crowns checked by eye in the Planet and drone images | **Partly.** Trap splitting and crowns checked by eye are final. Any part that picks events from drone classifier calls is not | [x] | [ ] |
@@ -187,6 +187,31 @@ been run on the new labels. For "No" items, tick "Built" when done.
   fit used the same crown views, so the agreement at BCI is not an independent
   test. No rerun is needed after the new labels; the crown-size and detection
   thresholds still wait for retraining. Not yet in the paper.
+
+- **Row 1, built 2026-12-28** (`scripts/degrade_flowering_crowns.py`, commit
+  `dedfa95`; `figs/20261228_degrade`, with captions in `captions.txt`). Drone
+  images were converted to linear light, blurred and area-averaged to 0.5, 1,
+  2, 3, 5 and 10 m. The score is the AUROC between hand-labeled flowering
+  crowns and other crowns of the same species on the same flight, from a
+  logistic regression on crown colors cross-validated by crown (95% intervals
+  from resampling crowns). **Flowering is as separable at 3 m as at native
+  resolution:** *Dipteryx oleifera* 0.93 [0.90, 0.97] native and 0.93 [0.89,
+  0.97] at 3 m (28 crowns, 14 flights, 126 flowering and 131 other
+  crown-dates); *Jacaranda copaia* 0.95 [0.92, 0.98] and 0.96 [0.93, 0.98]
+  (122 crowns, 10 flights, 201 and 421). At 10 m they are 0.92 and 0.92. For
+  crowns under 25% in flower at 3 m: 0.81 and 0.93. *Jacaranda copaia* crowns
+  under 100 m2 at 3 m: 0.96; *Dipteryx oleifera* has too few small crowns to
+  say. Pixel noise of 3% or an outline error of 1 m changes little. So for
+  these two species, 3 m pixels alone do not hide flowering in a known crown,
+  and the misses of the PlanetScope detector have to come from elsewhere.
+  **This is an upper bound:** drone RGB bands, no atmosphere, view angle or
+  measured blur of the PlanetScope optics, and the crown and species are
+  given. Both species have showy purple or pink flowers, so it does not
+  extend to others. All 24 flights are 24782016 mosaics, whose outlines were
+  moved by locally measured shifts (18 of 897 crown-dates skipped). Some
+  crowns labeled "not in flower" visibly carry flowers. After the new labels:
+  rerun with `--species all`, small *Dipteryx oleifera* crowns and the Mavic
+  flights (that code path ran on only 9 crown-dates).
 
 - **Row 2, observed half built 2026-12-28**
   (`scripts/held_out_year_observability.py`, commit `4c54e93`;
