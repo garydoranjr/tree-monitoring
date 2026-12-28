@@ -160,7 +160,7 @@ been run on the new labels. For "No" items, tick "Built" when done.
 | # | Analysis | Paper TODO or section | Test now on | Full rerun after new labels? | Built | Rerun |
 |---|---|---|---|---|---|---|
 | 1 | Degrade drone images of confirmed flowering crowns to 0.5, 1, 2 and 3 m, and measure when flowering can be told apart | "Measure all of observability", "Support the future-sensor claims" | Hand-labeled *Dipteryx oleifera* and *Jacaranda copaia* crowns, on flights whose outlines are in the mosaic's frame | **Yes.** More flowering labels in more species, corrected outlines, realigned mosaics | [ ] | [ ] |
-| 2 | Held-out year (2025), observed half: chance of a clear view fitted on earlier years, against the clear views of that year's drone episodes | "Test observability and detection on a held-out year" | *Dipteryx oleifera* episodes from the current classifications | **Yes.** Episodes come from the drone classifier. The detected half cannot be run until the Planet detector is retrained with 2025 held out | [ ] | [ ] |
+| 2 | Held-out year (2025), observed half: chance of a clear view fitted on earlier years, against the clear views of that year's drone episodes | "Test observability and detection on a held-out year" | *Dipteryx oleifera* episodes from the current classifications | **Yes.** Episodes come from the drone classifier. The detected half cannot be run until the Planet detector is retrained with 2025 held out | [x] | [ ] |
 | 3 | Event duration needed for a given chance of a clear view (say 80%), by season, with uncertainty, from the NSRDB model | "Turn these into defensible thresholds" | Everything: uses cloud masks and weather only | **Partly.** The clear-view thresholds are final. The crown size and detection thresholds wait for the reruns | [x] | [ ] |
 | 4 | *Handroanthus guayacan* event length: days that crowns stay yellow, over more crowns; split trap events by gaps | "Check the *Handroanthus* event length" | Crowns checked by eye in the Planet and drone images | **Partly.** Trap splitting and crowns checked by eye are final. Any part that picks events from drone classifier calls is not | [ ] | [ ] |
 | 5 | Score layer 1 for the plot's flora: species that flower at the crown surface, species that are deciduous | "Score layer 1 for the BCI flora" | Everything: published tables and crown maps | **No** | [ ] | n/a |
@@ -187,6 +187,25 @@ been run on the new labels. For "No" items, tick "Built" when done.
   fit used the same crown views, so the agreement at BCI is not an independent
   test. No rerun is needed after the new labels; the crown-size and detection
   thresholds still wait for retraining. Not yet in the paper.
+
+- **Row 2, observed half built 2026-12-28**
+  (`scripts/held_out_year_observability.py`, commit `4c54e93`;
+  `figs/20261228_held_out_observability`). In 2025, 25 of 28 *Dipteryx
+  oleifera* flowering episodes had a fully clear view between the first and
+  last positive flight (0.89; estimated 0.90 from crown views of 2020-2024 and
+  0.92 from the NSRDB model fitted to BCI before 2025), and 22 of 26 leafless
+  episodes (0.85; estimated 0.96 by both, a shortfall with p of about
+  0.01-0.02). Between the flanking negative flights the shares are 0.93 and
+  0.96. Across all 2025 windows, estimates of 0.99 came true 0.86 of the time.
+  Weak test: one species, five earlier years, no episode has a hand label
+  inside, and two flowering episodes are single flights. Only the BCI fit can
+  be cut at 2025; the 22-site fit cannot as it stands, and the model's form
+  was chosen with later data. Five April-August 2025 scenes under 75% cloud
+  are missing from our archive. The figure places windows by start date,
+  while `plot_ocm_observability.py` centers them (see the Fig. 4 wording note
+  below). The `--detections` option for the detected half was tried only with
+  made-up detections. Still to do: check the 2025 episodes by hand; rerun
+  after retraining with `--nc4`, `--crown-series` and `--detections`.
 
 For the "Yes" items, write each script so that the full rerun is one command:
 take the classification table, label table and outline set as arguments, and
