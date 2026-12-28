@@ -137,6 +137,8 @@ python scripts/plot_coreg_residuals.py <coreg_json> <output_plot>
 python scripts/plot_coreg_success.py <coreg_json> <output_plot>
 python scripts/plot_crown_stats_from_masks.py <stats_csv> <output_dir>
 python scripts/crown_size_by_species.py <crownmap_shp> <output_plot>
+python scripts/eval_plots.py drone --outdir <dir>    # drone evaluation figures, in the same style as
+python scripts/eval_plots.py planet --outdir <dir>   # the PlanetScope ones (--help lists the input tables)
 ```
 
 ## Code Organization
