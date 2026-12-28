@@ -166,7 +166,7 @@ been run on the new labels. For "No" items, tick "Built" when done.
 | 5 | Score layer 1 for the plot's flora: species that flower at the crown surface, species that are deciduous | "Score layer 1 for the BCI flora" | Everything: published tables and crown maps | **Partly.** The canopy and leaf-loss counts are final. The flowering count uses hand labels of flowering, so it is remade | [x] | [ ] |
 | 6 | Name all 79 trap codes in `trap_latin()` from Table 4 of the trap metadata | Trap durations (Fig. durations) | Everything | **No** | [x] | n/a |
 | 7 | Hidden Markov smoothing of the weekly classifier probabilities, in place of the bridge and trim rules | "Estimate flowering durations from the drone record" | *Dipteryx oleifera*, *Jacaranda copaia* and *Zanthoxylum ekmanii* flowering; leaf loss in *Luehea seemannii*, *Ceiba pentandra* and *Cordia alliodora* | **Yes.** Input is the classifier's probabilities, which also still carry the read-out error | [ ] | [ ] |
-| 8 | Random option in `make_temporal_folds.py` and a runner for repeated splits, with date blocks shared by the drone and Planet models | "Repeat the temporal splits" | Two or three repeats of the Planet cross-validation on current labels | **Yes.** The code is final; the repeats themselves are steps 5-6 | [ ] | [ ] |
+| 8 | Random option in `make_temporal_folds.py` and a runner for repeated splits, with date blocks shared by the drone and Planet models | "Repeat the temporal splits" | Two or three repeats of the Planet cross-validation on current labels | **Yes.** The code is final; the repeats themselves are steps 5-6 | Code only | [ ] |
 | 9 | Hold out crowns and dates together for the Planet detector, to measure how much skill is memory of the crown | "Measure how much skill is memory of the crown" | One six-fold run on current labels (2-3 h on gattaca2) | **Yes.** Planet training labels come from the drone model | [ ] | [ ] |
 | 10 | West/east split on all 142 chips, and with the halves swapped | "Rerun the spatial split on all 142 chips" | One run each way on current labels | **Yes**, as for 9 | [ ] | [ ] |
 | 11 | One plotting module for the drone and Planet evaluation figures | "Use matching evaluation figures", "Draw ... in one style" | Current result tables | **Yes.** The code is final; every figure it draws is remade | [ ] | [ ] |
@@ -266,6 +266,30 @@ been run on the new labels. For "No" items, tick "Built" when done.
   species and flowering 3 of 7 to 4 of 7 (one species, *Luehea seemannii*,
   so fragile). The paper TODO is now "Test a stricter cloud margin": a wider
   margin and thin cloud the mask misses are untested.
+
+- **Row 8, code built 2026-12-28; no repeat trained yet**
+  (`scripts/make_temporal_folds.py --seed`, `scripts/temporal_repeats.py`,
+  `scripts/slurm/planet_temporal_repeats.sh`; fold files for seeds 1-3 in
+  `config/temporal_repeats`). gattaca2 could not be reached from the Mac, so
+  nothing was submitted and the Slurm script is untested on the cluster.
+  `--seed` deals whole date blocks to random folds balanced on chips,
+  instances and wet-season chips, and writes a block table shared by the
+  drone and Planet models; without it the fold file is byte-identical to the
+  committed one. For seeds 1-3, no chip's flight date is in the training
+  split of its drone model. `temporal_repeats.py` queues, resumes and
+  tabulates repeats within the two-GPU limit; tested with a stub `sbatch` and
+  on 5 chips, 2 folds and 1 epoch, and its collector reproduces the published
+  73% / 33% / 3.3%. **To run:** push, `git pull` on gattaca2, then
+  `source config/temporal_cv_20261012.sh` and
+  `python scripts/temporal_repeats.py submit --seeds 1,2,3` (`--dry-run`
+  first); the commands to copy back and collect are in
+  [planet_temporal_generalization.md](planet_temporal_generalization.md).
+  Compare the spread with the two-seeds-same-folds difference (mAP@50 0.022,
+  precision 0.026, recall 0.020). **Drone classifier gap:** the trainer
+  already reads split files, but it still needs a job for 12 trainings per
+  repeat, a seed, an option to run without wandb, a rule for the number of
+  epochs, a wrapper that picks the held-out model for each flight, and a
+  decision on the eastern 20%.
 
 For the "Yes" items, write each script so that the full rerun is one command:
 take the classification table, label table and outline set as arguments, and
