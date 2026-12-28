@@ -26,6 +26,7 @@ Subcommands:
 
   episodes   write the episode tables and per-species summaries
   check      score the calls and the episode lengths against manual labels
+  trap-compare  trap censuses and drone flights with flowers on one time axis
   compare    drone durations against trap durations (flowering) and against
              the 2014-2015 leaf-cover series (leafless)
   planet     share of drone episodes with at least one clear Planet view of
@@ -554,6 +555,105 @@ def figures(outdir, threshold, bridge, max_gap, raster_species):
         ax.set_title(f'{italic(raster_species[0])}, {NAME[kind]}', loc='left', fontsize=10)
         dp.style(ax)
     dp.save(fig, outdir, 'drone_event_timing_dipteryx')
+
+TRAP_RAW = FLOWER / 'data' / 'BCI_TRAP200_20241002_spcorrected.txt'
+TRAP_FLOWER_PARTS = (6, 9)
+
+
+def load_trap_flowers(code, start, end):
+    """Censuses in the window, and the (trap, date) pairs with flowers of one species."""
+    t = pd.read_csv(TRAP_RAW, sep='\t', parse_dates=['fecha'])
+    t = t[(t.fecha >= start) & (t.fecha <= end)]
+    # a census takes more than one day; date it by the day most traps were emptied
+    day = t.groupby('census').fecha.agg(lambda s: s.mode().iloc[0])
+    f = t[(t.sp == code) & t.part.isin(TRAP_FLOWER_PARTS)]
+    f = f.assign(date=f.census.map(day))[['trap', 'date']].drop_duplicates()
+    return pd.DatetimeIndex(np.sort(day.unique())), f
+
+
+@cli.command('trap-compare')
+@out_option
+@click.option('--threshold', default=0.5, show_default=True)
+@click.option('--species', multiple=True, show_default=True,
+              default=('Dipteryx oleifera=DIPP', 'Jacaranda copaia=JACC'),
+              help='Latin name = trap code.')
+def trap_compare(outdir, threshold, species):
+    """Trap censuses and drone flights with flowers, side by side on one time axis."""
+    outdir.mkdir(parents=True, exist_ok=True)
+    d = load_weekly()
+    d = d.assign(on=d[PCOL['flower']] > threshold)
+    flights = pd.DatetimeIndex(np.sort(d['date'].unique()))
+    start = flights[0]
+    end = pd.read_csv(TRAP_RAW, sep='\t', usecols=['fecha'], parse_dates=['fecha']).fecha.max()
+    years = [y for y in range(start.year, end.year + 1)]
+    for item in species:
+        sp, code = [v.strip() for v in item.split('=')]
+        censuses, tf = load_trap_flowers(code, start, end)
+        g = d[(d.species == sp) & (d.date <= end)]
+        df = g[g.on][['tag', 'date']].rename(columns={'tag': 'unit'})
+        tf = tf.rename(columns={'trap': 'unit'})
+        n_crowns, n_fl = g.tag.nunique(), (flights <= end).sum()
+        src = [('litter traps', tf, censuses, '0.3', 'trap', 'census'),
+               ('drone', df, flights[flights <= end], COLOR['flower'], 'crown', 'flight')]
+        rows = [max(tf.unit.nunique(), 4), max(df.unit.nunique(), 4)]
+        fig = plt.figure(figsize=(12, 2.6 + 0.075 * sum(rows) + 2.0))
+        gs = fig.add_gridspec(3, 2, width_ratios=[3.3, 1], wspace=0.16, hspace=0.16,
+                              height_ratios=rows + [0.3 * sum(rows) + 14])
+        ax_r = [fig.add_subplot(gs[0, 0])]
+        ax_r.append(fig.add_subplot(gs[1, 0], sharex=ax_r[0]))
+        ax_s = fig.add_subplot(gs[2, 0], sharex=ax_r[0])
+        ax_h = fig.add_subplot(gs[:, 1])
+        dur = {}
+        for ax, (name, f, visits, color, unit, visit) in zip(ax_r, src):
+            # order units by the mean date of their first season with flowers
+            order = f.groupby('unit').date.min().sort_values().index
+            row = {u: i for i, u in enumerate(order)}
+            ax.barh([row[u] for u in f.unit], 7, left=f.date - pd.Timedelta(days=3.5),
+                    height=0.8, color=color, lw=0)
+            ax.set_ylim(max(len(order), 4) - 0.4, -0.6)
+            ax.set_yticks([])
+            total = 200 if unit == 'trap' else n_crowns
+            ax.set_ylabel(f'{len(order)} of {total}\n{unit}s', fontsize=8.5)
+            ax.set_title(f'{name}: {visit}es with flowers' if unit == 'trap' else
+                         f'{name}: flights on which the crown is called flowering',
+                         loc='left', fontsize=9.5)
+            ax.spines[['top', 'right', 'left']].set_visible(False)
+            plt.setp(ax.get_xticklabels(), visible=False)
+            share = f.groupby('date').unit.nunique().reindex(visits, fill_value=0) / len(order)
+            ax_s.plot(visits, 100 * share, color=color, lw=2, marker='o', ms=2.5, label=name)
+            f = f.assign(year=f.date.dt.year)
+            dur[name] = (7 * f.groupby(['unit', 'year']).size(), color, unit)
+            for y in years[1:]:
+                ax.axvline(pd.Timestamp(f'{y}-01-01'), color=dp.GRID, lw=0.8, zorder=0)
+        ax_s.set_ylabel('% of the traps or crowns\nshown above', fontsize=8.5)
+        ax_s.set_ylim(0, None)
+        ax_s.set_xlim(start - pd.Timedelta(days=7), end + pd.Timedelta(days=7))
+        ax_s.legend(frameon=False, fontsize=8.5, loc='upper right')
+        ax_s.set_title('share with flowers on each visit', loc='left', fontsize=9.5)
+        dp.style(ax_s)
+        # durations per trap or crown and year, in weeks
+        top = max(v.max() for v, _, _ in dur.values()) // 7
+        wk = np.arange(1, top + 1)
+        for k, (name, (v, color, unit)) in enumerate(dur.items()):
+            h = (v // 7).value_counts().reindex(wk, fill_value=0) / len(v)
+            ax_h.barh(wk + (k - 0.5) * 0.4, 100 * h, height=0.36, color=color, lw=0,
+                      label=f'{name}: {len(v)} {unit}-years,\nmedian {v.median():.0f} d')
+        ax_h.set_yticks(wk[::2] if top > 12 else wk, (7 * wk)[::2] if top > 12 else 7 * wk)
+        ax_h.set_ylabel('days with flowers in a year (7 d x visits)', fontsize=8.5)
+        ax_h.set_xlabel(f'% of trap-years or crown-years', fontsize=8.5)
+        ax_h.yaxis.tick_right()
+        ax_h.yaxis.set_label_position('right')
+        ax_h.legend(frameon=False, fontsize=8, loc='upper right')
+        ax_h.set_title('duration', loc='left', fontsize=9.5)
+        ax_h.spines[['top', 'left']].set_visible(False)
+        fig.suptitle(f'{italic(sp)}, flowering, {start:%Y-%m-%d} to {end:%Y-%m-%d}',
+                     x=0.125, ha='left', fontsize=11, y=0.925)
+        dp.save(fig, outdir, 'trap_vs_drone_' + sp.lower().replace(' ', '_'))
+        for name, (v, _, unit) in dur.items():
+            print(f'{sp} {name}: {v.index.get_level_values(0).nunique()} {unit}s, {len(v)} '
+                  f'{unit}-years, median {v.median():.0f} d, IQR {v.quantile(.25):.0f}-'
+                  f'{v.quantile(.75):.0f}, one visit {(v == 7).mean():.2f}')
+        print(f'  visits: {len(censuses)} censuses, {n_fl} flights')
 
 
 if __name__ == '__main__':

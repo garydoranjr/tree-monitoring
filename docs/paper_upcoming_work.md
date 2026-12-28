@@ -303,6 +303,17 @@ Table 4 of the same PDF maps every trap code to the plot's six-letter code;
 `trap_latin()` currently names only 43 of the 79 trap codes with flowering
 events (3,472 of 5,235 events).
 
+**Traps and drone side by side (2026-12-28).** `drone_event_durations.py trap-compare`
+draws, for one species, the censuses with flowers in each trap and the flights
+called flowering for each crown on one time axis (2023-01-30 to 2024-09-16, the
+overlap of the weekly flights and the trap record), the share of traps or crowns
+with flowers on each visit, and the days with flowers per trap-year or crown-year.
+Over the same two years: *Dipteryx oleifera* traps 21 d (IQR 14–52, 87 trap-years,
+23% on one census) against crowns 42 d (28–49, 47 crown-years, 9% on one flight);
+*Jacaranda copaia* traps 28 d (7–44, 76) against crowns 21 d (14–28, 126). The
+population curves rise together; the traps keep catching flowers 3–6 weeks after
+the last crown is called flowering. Figures: `trap_vs_drone_<species>.png`.
+
 ### Test observability and detection on a held-out year (Antonio)
 
 **Status:** not started. Waits for the new labels and outlines and for
