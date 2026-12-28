@@ -167,7 +167,7 @@ been run on the new labels. For "No" items, tick "Built" when done.
 | 6 | Name all 79 trap codes in `trap_latin()` from Table 4 of the trap metadata | Trap durations (Fig. durations) | Everything | **No** | [x] | n/a |
 | 7 | Hidden Markov smoothing of the weekly classifier probabilities, in place of the bridge and trim rules | "Estimate flowering durations from the drone record" | *Dipteryx oleifera*, *Jacaranda copaia* and *Zanthoxylum ekmanii* flowering; leaf loss in *Luehea seemannii*, *Ceiba pentandra* and *Cordia alliodora* | **Yes.** Input is the classifier's probabilities, which also still carry the read-out error | [x] | [ ] |
 | 8 | Random option in `make_temporal_folds.py` and a runner for repeated splits, with date blocks shared by the drone and Planet models | "Repeat the temporal splits" | Two or three repeats of the Planet cross-validation on current labels | **Yes.** The code is final; the repeats themselves are steps 5-6 | Code only | [ ] |
-| 9 | Hold out crowns and dates together for the Planet detector, to measure how much skill is memory of the crown | "Measure how much skill is memory of the crown" | One six-fold run on current labels (2-3 h on gattaca2) | **Yes.** Planet training labels come from the drone model | [ ] | [ ] |
+| 9 | Hold out crowns and dates together for the Planet detector, to measure how much skill is memory of the crown | "Measure how much skill is memory of the crown" | One six-fold run on current labels (2-3 h on gattaca2) | **Yes.** Planet training labels come from the drone model | Code only | [ ] |
 | 10 | West/east split on all 142 chips, and with the halves swapped | "Rerun the spatial split on all 142 chips" | One run each way on current labels | **Yes**, as for 9 | [ ] | [ ] |
 | 11 | One plotting module for the drone and Planet evaluation figures | "Use matching evaluation figures", "Draw ... in one style" | Current result tables | **Yes.** The code is final; every figure it draws is remade | [x] | [ ] |
 | 12 | Remake figures and Table 1 with crowns required to be 100% clear | "Decide whether to require fully clear crowns" | Everything | **Partly.** Clear-view figures and the clear-view column of Table 1 are final. Detection rates are remade | [x] | [ ] |
@@ -270,6 +270,34 @@ been run on the new labels. For "No" items, tick "Built" when done.
   paper: the Fig. durations caption says "the ten species with the highest
   shares", which holds only among species with at least 3 mapped crowns and
   15 trap-years; add that condition. Outputs: `figs/20261228_trap_names`.
+
+- **Row 9, code built 2026-12-28; not yet trained**
+  (`scripts/crown_date_holdout.py`, commit `683e682`; design in
+  [planet_temporal_generalization.md](planet_temporal_generalization.md);
+  evidence tables in `figs/20261228_crown_memory`). Each of the six temporal
+  folds is trained twice, on the west or the east windows only (12 runs,
+  about 3-4 GPU hours). Each model scores both halves of its held-out dates
+  and of one fold of its training dates, so new dates, new crowns and both
+  are compared on the same crown-dates with the same training size; the 85
+  crowns touching both halves are dropped. Weaknesses: seen minus new crowns
+  measures memory of the ground, an upper bound on memory of the crown;
+  species learned in one half carry over; each model has half the training
+  windows. Tested locally on 4 chips, 2 folds and 1 epoch. **Evidence from
+  saved runs, without training:** the draft's 0.54 against 0.35 compares
+  different measures (overlap between two flights' drone labels, against the
+  detector's pixel IoU). On the same 143,475 crown-dates and the same
+  measure, persistence and the detector overlap the labels equally (0.49 and
+  0.50), with AUROC 0.80 and 0.86, **so that paper sentence needs
+  rewording.** Recall is 0.81 (leafless) and 0.53 (flowering) when the crown
+  was an event on the nearest training date, and 0.21 and 0.08 when it was
+  never an event in training (133 and 188 crown-dates). False alarms are 0.32
+  higher on crowns that were events on the nearest training date; a saved
+  west-trained model that never saw those crowns shows 0.20, leaving an
+  excess of 0.12 (95% interval 0.01-0.22). That model reaches a crown AUROC
+  of 0.82 on new crowns and new dates, against 0.85 on crowns it had seen.
+  This suggests memory explains only part of the skill, but cannot settle
+  it: the two models differ in training size and the west model's training
+  dates are at least 76 days away.
 
 - **Row 11, built 2026-12-28** (`scripts/eval_plots.py`, commit `a87a67d`;
   `figs/20261228_matching_eval`, with captions in `captions_drone.md` and
