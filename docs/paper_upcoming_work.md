@@ -162,7 +162,7 @@ been run on the new labels. For "No" items, tick "Built" when done.
 | 1 | Degrade drone images of confirmed flowering crowns to 0.5, 1, 2 and 3 m, and measure when flowering can be told apart | "Measure all of observability", "Support the future-sensor claims" | Hand-labeled *Dipteryx oleifera* and *Jacaranda copaia* crowns, on flights whose outlines are in the mosaic's frame | **Yes.** More flowering labels in more species, corrected outlines, realigned mosaics | [ ] | [ ] |
 | 2 | Held-out year (2025), observed half: chance of a clear view fitted on earlier years, against the clear views of that year's drone episodes | "Test observability and detection on a held-out year" | *Dipteryx oleifera* episodes from the current classifications | **Yes.** Episodes come from the drone classifier. The detected half cannot be run until the Planet detector is retrained with 2025 held out | [x] | [ ] |
 | 3 | Event duration needed for a given chance of a clear view (say 80%), by season, with uncertainty, from the NSRDB model | "Turn these into defensible thresholds" | Everything: uses cloud masks and weather only | **Partly.** The clear-view thresholds are final. The crown size and detection thresholds wait for the reruns | [x] | [ ] |
-| 4 | *Handroanthus guayacan* event length: days that crowns stay yellow, over more crowns; split trap events by gaps | "Check the *Handroanthus* event length" | Crowns checked by eye in the Planet and drone images | **Partly.** Trap splitting and crowns checked by eye are final. Any part that picks events from drone classifier calls is not | [ ] | [ ] |
+| 4 | *Handroanthus guayacan* event length: days that crowns stay yellow, over more crowns; split trap events by gaps | "Check the *Handroanthus* event length" | Crowns checked by eye in the Planet and drone images | **Partly.** Trap splitting and crowns checked by eye are final. Any part that picks events from drone classifier calls is not | [x] | [ ] |
 | 5 | Score layer 1 for the plot's flora: species that flower at the crown surface, species that are deciduous | "Score layer 1 for the BCI flora" | Everything: published tables and crown maps | **Partly.** The canopy and leaf-loss counts are final. The flowering count uses hand labels of flowering, so it is remade | [x] | [ ] |
 | 6 | Name all 79 trap codes in `trap_latin()` from Table 4 of the trap metadata | Trap durations (Fig. durations) | Everything | **No** | [x] | n/a |
 | 7 | Hidden Markov smoothing of the weekly classifier probabilities, in place of the bridge and trim rules | "Estimate flowering durations from the drone record" | *Dipteryx oleifera*, *Jacaranda copaia* and *Zanthoxylum ekmanii* flowering; leaf loss in *Luehea seemannii*, *Ceiba pentandra* and *Cordia alliodora* | **Yes.** Input is the classifier's probabilities, which also still carry the read-out error | [ ] | [ ] |
@@ -308,6 +308,33 @@ been run on the new labels. For "No" items, tick "Built" when done.
   STRI has not quality-checked AVA solar records after early July 2025, and
   AVA has no usable record on 25 days in May-June 2025; both are stated in
   the paper. Still open: whether to draw sunlight with Fig. 4.
+
+- **Row 4, built 2026-12-28** (`scripts/yellow_display_length.py`, commit
+  `b9bb226`; `figs/20261228_guayacan_display_length`, with captions in
+  `captions.md`). A yellow index on fully clear PlanetScope crown views found
+  23 displays on 9 of the 15 mapped *Handroanthus guayacan* crowns; the agent
+  viewed all 23 and 24 non-display days, and judged 21 real and 2 uncertain
+  (one reader, who had seen the index values). **A display lasts about 3 days,
+  plausibly 2-4**: mean 1.9 days (90% interval 1.4-3.0) for strong yellow, 3.1
+  (2.2-3.9) for a middle threshold and 4.0 (3.7-4.7) by eye; the longest span
+  seen is 4 days. Cloud leaves the upper bound above 7 days or open for 10 of
+  the 21. This reconciles the sources: "1-2" and "two days" fit strong yellow,
+  "2-3" the middle definition; use 2-4 in Fig. durations b. Crowns are partly
+  in step: 11 bursts in 2021-2024 with 1-5 of up to 14 viewed crowns yellow,
+  and a display seen in 18 of 99 crown-years. **The paper's 0.49 is the chance
+  of detection, not of a clear view (0.86).** With a 3-day display the chance
+  of a clear view is 0.60 from crowns (0.49-0.71) and 0.61 from the weather
+  model, and of detection 0.23; for 1, 2 and 4 days the clear-view chances
+  are 0.19, 0.45 and 0.71. **Trap events split at empty censuses:** *H.
+  guayacan* barely changes (36 to 42 events, median 7 days both ways), so
+  merging is not its problem. Over all species the median falls for 62 of 79
+  (*Tachigali panamensis* 91 to 14 days, *Anacardium excelsum* 84 to 10.5,
+  *Hura crepitans* 52.5 to 7), and Table 1 detection would fall for *Dipteryx
+  oleifera* (0.44 to 0.33) and *Hura crepitans* (0.36 to 0.20); splitting at
+  one empty census may over-split sparse catches. **To decide (Gary):**
+  whether to adopt the split, and with one or two empty censuses. Not adopted
+  in the pipeline or the paper. Rerun after new labels: the detection column
+  only.
 
 For the "Yes" items, write each script so that the full rerun is one command:
 take the classification table, label table and outline set as arguments, and
