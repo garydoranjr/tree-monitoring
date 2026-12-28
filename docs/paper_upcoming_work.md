@@ -165,7 +165,7 @@ been run on the new labels. For "No" items, tick "Built" when done.
 | 4 | *Handroanthus guayacan* event length: days that crowns stay yellow, over more crowns; split trap events by gaps | "Check the *Handroanthus* event length" | Crowns checked by eye in the Planet and drone images | **Partly.** Trap splitting and crowns checked by eye are final. Any part that picks events from drone classifier calls is not | [x] | [ ] |
 | 5 | Score layer 1 for the plot's flora: species that flower at the crown surface, species that are deciduous | "Score layer 1 for the BCI flora" | Everything: published tables and crown maps | **Partly.** The canopy and leaf-loss counts are final. The flowering count uses hand labels of flowering, so it is remade | [x] | [ ] |
 | 6 | Name all 79 trap codes in `trap_latin()` from Table 4 of the trap metadata | Trap durations (Fig. durations) | Everything | **No** | [x] | n/a |
-| 7 | Hidden Markov smoothing of the weekly classifier probabilities, in place of the bridge and trim rules | "Estimate flowering durations from the drone record" | *Dipteryx oleifera*, *Jacaranda copaia* and *Zanthoxylum ekmanii* flowering; leaf loss in *Luehea seemannii*, *Ceiba pentandra* and *Cordia alliodora* | **Yes.** Input is the classifier's probabilities, which also still carry the read-out error | [ ] | [ ] |
+| 7 | Hidden Markov smoothing of the weekly classifier probabilities, in place of the bridge and trim rules | "Estimate flowering durations from the drone record" | *Dipteryx oleifera*, *Jacaranda copaia* and *Zanthoxylum ekmanii* flowering; leaf loss in *Luehea seemannii*, *Ceiba pentandra* and *Cordia alliodora* | **Yes.** Input is the classifier's probabilities, which also still carry the read-out error | [x] | [ ] |
 | 8 | Random option in `make_temporal_folds.py` and a runner for repeated splits, with date blocks shared by the drone and Planet models | "Repeat the temporal splits" | Two or three repeats of the Planet cross-validation on current labels | **Yes.** The code is final; the repeats themselves are steps 5-6 | Code only | [ ] |
 | 9 | Hold out crowns and dates together for the Planet detector, to measure how much skill is memory of the crown | "Measure how much skill is memory of the crown" | One six-fold run on current labels (2-3 h on gattaca2) | **Yes.** Planet training labels come from the drone model | [ ] | [ ] |
 | 10 | West/east split on all 142 chips, and with the halves swapped | "Rerun the spatial split on all 142 chips" | One run each way on current labels | **Yes**, as for 9 | [ ] | [ ] |
@@ -291,6 +291,35 @@ been run on the new labels. For "No" items, tick "Built" when done.
   species and flowering 3 of 7 to 4 of 7 (one species, *Luehea seemannii*,
   so fragile). The paper TODO is now "Test a stricter cloud margin": a wider
   margin and thin cloud the mask misses are untested.
+
+- **Row 7, built 2026-12-28; the smoothing does not help**
+  (`scripts/hmm_event_episodes.py`, commit `a989263`;
+  `figs/20261228_hmm_episodes`). A two-state hidden Markov model per crown
+  (continuous time, species rates shrunk to a pooled rate, labels allowed to
+  be wrong) was scored on 38,912 labels not used to train the classifier, in
+  5 folds by crown. Precision / recall on labeled crown-flights, flowering
+  then leafless: threshold 0.21 / 0.47 and 0.63 / 0.50; bridge of one flight
+  0.20 / 0.48 and 0.62 / 0.50; HMM posterior 0.31 / 0.30 and 0.64 / 0.42;
+  runs of two or more flights 0.27 / 0.39 and 0.65 / 0.48. At the threshold's
+  recall the HMM's precision is lower (0.13 and 0.45). It removes
+  single-flight episodes (58% of flowering episodes to 3%) and more of its
+  episodes are confirmed by a label inside (flowering 0.21 to 0.42, leafless
+  0.64 to 0.85), but only by dropping events. It does not shorten *Dipteryx
+  oleifera* flowering against hand labels (35 days to 35.5, labels 21.5) or
+  raise the rank correlation with the leaf-cover series (0.51 over 248 crowns
+  to 0.48 over 119). Split episodes explain part of the short leafless
+  durations in *Cordia alliodora* only (60 days; 77 when seasons are not cut
+  on July 1, since it is leafless about May-August; 91 with gaps filled). In
+  *Ceiba pentandra* and *Luehea seemannii* the classifier misses 24% and 53%
+  of labeled leafless flights outside any run, which smoothing cannot repair.
+  **Recommendation (the agent's; Gary to decide):** keep the 0.5 threshold
+  without bridging or trimming; for flowering durations drop single-flight
+  runs, except in species with short displays such as *Handroanthus
+  guayacan*; cut leafless seasons by species, not on July 1. Caveats: the
+  transition variants and the two-flight rule were chosen after seeing the
+  scores, labels are noisy (a flowering label repeats a week later one time
+  in five), and the read-out error remains. Rerun after retraining:
+  `--nc4`, `--labels`, `--train-gpkg`.
 
 - **Row 8, code built 2026-12-28; no repeat trained yet**
   (`scripts/make_temporal_folds.py --seed`, `scripts/temporal_repeats.py`,
