@@ -1227,6 +1227,11 @@ def evaluate(model, dataloader, device, iou_metric, map_metric,
               help="With --folds: an integer K trains on the chips of every "
                    "other fold and tests on fold K; 'all' trains on every "
                    'chip with no test set (the final full-record model).')
+@click.option('--train-window', default='both', show_default=True,
+              type=click.Choice(['both', 'left', 'right']),
+              help='With --folds: the window (half of the plot) of the training '
+                   'chips to train on. The test set keeps both. Used by '
+                   'crown_date_holdout.py to hold out crowns as well as dates.')
 @click.option('--chips', 'chip_list', default=None,
               type=click.Path(exists=True, dir_okay=False),
               help='Train and test on both windows of only the chips listed in '
@@ -1259,13 +1264,15 @@ def main(imagedir, outputdir, num_epochs, batch_size, lr, size,
          use_ocm_masks, fourth_band, replace, nir_init, extra_train_dirs,
          use_copy_paste, copy_paste_count, copy_paste_prob,
          lr_schedule, warmup_epochs, select_metric, save_every_epoch,
-         save_epochs, folds_csv, fold, chip_list, fixed_stretch, color_jitter,
+         save_epochs, folds_csv, fold, train_window, chip_list, fixed_stretch, color_jitter,
          offset_jitter, seed, use_wandb):
 
     if (folds_csv is None) != (fold is None):
         raise click.UsageError('--folds and --fold must be given together')
     if chip_list is not None and folds_csv is not None:
         raise click.UsageError('--chips and --folds are exclusive')
+    if train_window != 'both' and folds_csv is None:
+        raise click.UsageError('--train-window needs --folds')
     if offset_jitter and fixed_stretch is None:
         raise click.UsageError('--offset-jitter needs --fixed-stretch (calibrated chips)')
     os.makedirs(outputdir, exist_ok=True)
@@ -1288,10 +1295,12 @@ def main(imagedir, outputdir, num_epochs, batch_size, lr, size,
         train_split, test_split = 'left', 'right'
         train_chips, test_chips = None, None
     else:
-        train_split = test_split = ('left', 'right')
+        test_split = ('left', 'right')
+        train_split = test_split if train_window == 'both' else train_window
         train_chips, test_chips = read_fold_chips(folds_csv, fold)
         print(f"Fold {fold} of {folds_csv}: {len(train_chips)} train chips, "
-              f"{len(test_chips)} test chips")
+              f"{len(test_chips)} test chips, training on "
+              f"{'/'.join(as_splits(train_split))} windows")
     has_test = test_chips is None or len(test_chips) > 0
 
     if save_epochs is not None:
