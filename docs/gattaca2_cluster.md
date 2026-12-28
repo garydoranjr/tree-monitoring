@@ -100,3 +100,10 @@ were done on 2026-12-25: one job per site ran at about 950 images an hour on one
 **Compute nodes reach the internet** (tested 2026-12-23 from cn009 in a `compute` job): the Planet
 download ran there at about 100 images (~6 GB) a minute, so long downloads need not run on the login
 node.
+
+**The login node limits virtual memory to 8 GB** (`ulimit -v`, hard; found 2026-12-28). Importing
+pandas or numpy there can hang at 100% CPU with no output: OpenBLAS reserves buffers for every core,
+hits the limit and retries forever. Set `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1`
+for that one command (as a prefix, not with `export`). `sbatch` passes the shell's environment to
+the job, so exported thread limits would also make the job single-threaded.
+`scripts/temporal_repeats.py` sets them for itself and submits jobs without them.

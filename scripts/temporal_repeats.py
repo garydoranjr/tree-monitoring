@@ -46,6 +46,17 @@ import sys
 import time
 from pathlib import Path
 
+# The gattaca2 login node has a hard 8 GB limit on virtual memory. There,
+# OpenBLAS reserves buffers for every core when pandas is imported, hits the
+# limit and loops forever. Outside a Slurm job, use one math thread; the
+# settings the caller had are put back for the jobs that sbatch starts
+# (see SBATCH_ENV), so training keeps its threads.
+_THREAD_VARS = ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS', 'MKL_NUM_THREADS')
+SBATCH_ENV = dict(os.environ)
+if 'SLURM_JOB_ID' not in os.environ:
+    for _var in _THREAD_VARS:
+        os.environ.setdefault(_var, '1')
+
 import click
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -287,7 +298,8 @@ def submit(seeds, folds_template, runs, epoch, max_gpus, account, dry_run):
         if dry_run:
             return f'<{name} job id>'
         path.write_text('\n'.join(lines) + '\n')
-        job = subprocess.run(cmd, check=True, capture_output=True, text=True).stdout
+        job = subprocess.run(cmd, check=True, capture_output=True, text=True,
+                             env=SBATCH_ENV).stdout
         job = job.strip().split(';')[0]
         click.echo(f'submitted {name}: {job}')
         return job
