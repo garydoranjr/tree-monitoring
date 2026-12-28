@@ -164,7 +164,7 @@ been run on the new labels. For "No" items, tick "Built" when done.
 | 3 | Event duration needed for a given chance of a clear view (say 80%), by season, with uncertainty, from the NSRDB model | "Turn these into defensible thresholds" | Everything: uses cloud masks and weather only | **Partly.** The clear-view thresholds are final. The crown size and detection thresholds wait for the reruns | [x] | [ ] |
 | 4 | *Handroanthus guayacan* event length: days that crowns stay yellow, over more crowns; split trap events by gaps | "Check the *Handroanthus* event length" | Crowns checked by eye in the Planet and drone images | **Partly.** Trap splitting and crowns checked by eye are final. Any part that picks events from drone classifier calls is not | [ ] | [ ] |
 | 5 | Score layer 1 for the plot's flora: species that flower at the crown surface, species that are deciduous | "Score layer 1 for the BCI flora" | Everything: published tables and crown maps | **Partly.** The canopy and leaf-loss counts are final. The flowering count uses hand labels of flowering, so it is remade | [x] | [ ] |
-| 6 | Name all 79 trap codes in `trap_latin()` from Table 4 of the trap metadata | Trap durations (Fig. durations) | Everything | **No** | [ ] | n/a |
+| 6 | Name all 79 trap codes in `trap_latin()` from Table 4 of the trap metadata | Trap durations (Fig. durations) | Everything | **No** | [x] | n/a |
 | 7 | Hidden Markov smoothing of the weekly classifier probabilities, in place of the bridge and trim rules | "Estimate flowering durations from the drone record" | *Dipteryx oleifera*, *Jacaranda copaia* and *Zanthoxylum ekmanii* flowering; leaf loss in *Luehea seemannii*, *Ceiba pentandra* and *Cordia alliodora* | **Yes.** Input is the classifier's probabilities, which also still carry the read-out error | [ ] | [ ] |
 | 8 | Random option in `make_temporal_folds.py` and a runner for repeated splits, with date blocks shared by the drone and Planet models | "Repeat the temporal splits" | Two or three repeats of the Planet cross-validation on current labels | **Yes.** The code is final; the repeats themselves are steps 5-6 | [ ] | [ ] |
 | 9 | Hold out crowns and dates together for the Planet detector, to measure how much skill is memory of the crown | "Measure how much skill is memory of the crown" | One six-fold run on current labels (2-3 h on gattaca2) | **Yes.** Planet training labels come from the drone model | [ ] | [ ] |
@@ -229,6 +229,22 @@ been run on the new labels. For "No" items, tick "Built" when done.
   doi:10.25573/data.25620870 cover 123 of the 163), Park's Dryad tables, and
   flower position by species (Croat 1978 unread; ask BCI botanists). The
   flowering count changes with new labels, so the row is now "Partly".
+
+- **Row 6, done 2026-12-28** (commit `f50e893`; `config/trap_species_codes.csv`
+  holds all 577 rows of Table 4, and `scripts/trap_species.py` provides
+  `trap_latin()` for the three scripts that each had a copy).
+  `trap_latin()` now names all 79 trap codes with flowering events (5,235 of
+  5,235 events; before, 43 codes and 3,472 events). Of the 36 added, 3 are
+  trees and 33 are lianas, vines or mistletoes with no mapped crowns (1,669
+  events), named as in Table 4 and not checked for synonyms; their growth
+  form was assigned by the agent and needs a botanist's check. `MASN` and
+  `MASO` share one name in Table 4. Trap species with mapped crowns rise from
+  42 to 45 (*Protium tenuifolium* 18 crowns, *Inga acuminata* 2, *Garcinia
+  recondita* 1). Fig. durations, the trap-drone comparison and Table 1 do not
+  change. Median event length is 21 days for trees and 14 for lianas. For the
+  paper: the Fig. durations caption says "the ten species with the highest
+  shares", which holds only among species with at least 3 mapped crowns and
+  15 trap-years; add that condition. Outputs: `figs/20261228_trap_names`.
 
 For the "Yes" items, write each script so that the full rerun is one command:
 take the classification table, label table and outline set as arguments, and
@@ -391,8 +407,8 @@ number was read in the source by a search agent, not rechecked by Gary):
 the trail; traps 300-349 are in tree-fall gaps of 2002-2004. Coordinates
 would be needed to match each trap to the crowns above it; ask Joe Wright.
 Table 4 of the same PDF maps every trap code to the plot's six-letter code;
-`trap_latin()` currently names only 43 of the 79 trap codes with flowering
-events (3,472 of 5,235 events).
+since 2026-12-28 `trap_latin()` names all 79 trap codes with flowering events
+from it (see row 6 above).
 
 **Traps and drone side by side (2026-12-28).** `drone_event_durations.py trap-compare`
 draws, for one species, the censuses with flowers in each trap and the flights
