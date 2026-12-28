@@ -6,6 +6,9 @@ Scripts:
 - [`scripts/eval_temporal_cv.py`](../scripts/eval_temporal_cv.py)
 - [`scripts/temporal_repeats.py`](../scripts/temporal_repeats.py) (repeats over random folds)
 - [`scripts/crown_date_holdout.py`](../scripts/crown_date_holdout.py) (crowns and dates held out together)
+- [`scripts/spatial_halves.py`](../scripts/spatial_halves.py) (west/east test on all chips, both ways) and
+  [`scripts/compare_spatial_temporal_tests.py`](../scripts/compare_spatial_temporal_tests.py) (the earlier west/east
+  test against the temporal one on the same windows)
 - [`scripts/plot_temporal_cv.py`](../scripts/plot_temporal_cv.py)
 - [`scripts/plot_temporal_cv_detail.py`](../scripts/plot_temporal_cv_detail.py)
 - [`scripts/coreg_planet_to_nearest_drone.py`](../scripts/coreg_planet_to_nearest_drone.py)
@@ -787,6 +790,135 @@ in how freely they flag crowns (7-8% against 3% false alarms), which affects
 differences in rates. The west checkpoint's training dates are far from its test dates,
 so it could remember a crown's habits but not its recent state. This bounds memory
 loosely and does not replace the trained test.
+
+## West/east test on all 142 chips, both ways
+
+**Status (2026-12-28):** built, and tested on the Mac with 6 chips, 1 epoch and a
+reduced model (frozen backbone, small input). No full model is trained yet. The
+comparison of the earlier 56-chip test with the temporal one is done.
+
+- `scripts/spatial_halves.py` splits, checks, submits, trains, scores and tabulates;
+- `scripts/slurm/planet_spatial_halves.sh` is the array job it submits;
+- `config/spatial_halves_20261012.sh` has the settings;
+- `config/spatial_halves/split_20261012.csv` is the split and the chip list.
+
+### Why the earlier test had 56 chips
+
+It used an older chip set, not a filter on the current one.
+`20260706_..._curated` holds the 56 chips rated Good out of 131 made from the
+Phantom flights of 2020-2023 (25 flights, scenes of 2021-01-28 to 2023-10-17). The
+142 are these same files, byte for byte, plus 86 chips from 2024-01 to 2026-01: 70
+from Mavic flights and 16 from the later Phantom flights. The reported model was
+trained on the west windows of the 56. Later models trained on the west of 126 or
+142 chips were still scored on the east of the 56, to compare with it.
+
+### Design
+
+| | Columns of the 1,468 px chip | Easting (m) |
+|---|---|---|
+| `train_west`: train | 94-606 | 625,801.5-626,185.5 |
+| `train_west`: test | 734-1246 | 626,281.5-626,665.5 |
+| `train_east`: train | 862-1374 | 626,377.5-626,761.5 |
+| `train_east`: test | 222-734 | 625,897.5-626,281.5 |
+
+- **Test windows** are the two standard 512 x 512 px (384 m) windows. The two
+  directions together test exactly the 284 windows and 10,107 labels of the
+  temporal cross-validation.
+- **Buffer.** Each training window is moved 128 px (96 m) away from the dividing
+  line, so that strip is in neither. The widest outline is 55 m and the
+  co-registration shifts range over 39 m in x.
+- **No crown is in both.** A tag with any part in the training window on any chip
+  is not scored. With the buffer that drops 2 tags in each direction; without it,
+  86 tags would touch both sides.
+- **All dates are in both training and test.** This tests new ground at seen dates,
+  the opposite of the temporal cross-validation.
+- **Same trainer, settings, scoring and metrics** as the temporal cross-validation.
+  Only the window columns change.
+- **Half the training windows.** A model trains on 142 windows, against about 236
+  for a temporal fold. Epoch 12 is reported as in the temporal results, and epoch
+  20 as well, which has the gradient steps of epoch 12 there. The amount of training
+  data still differs. The `new_seen` cell of the crown-and-date holdout trains on
+  about 118 windows of one half and is the closer reference for that.
+
+Crown-dates of at least 64 px, fully clear and wholly inside the zone
+(`spatial_halves.py check`). A crown in the buffer can also be partly in a window:
+
+| Direction | Zone | Crowns | Crown-dates | Leafless | Flowering |
+|---|---|---|---|---|---|
+| `train_west` | train | 765 | 70,227 | 2,734 | 1,158 |
+| | buffer, any part | 277 | 22,964 | 1,136 | 309 |
+| | test | 735 | 71,252 | 3,202 | 772 |
+| `train_east` | train | 762 | 74,801 | 2,802 | 728 |
+| | buffer, any part | 267 | 21,401 | 1,363 | 299 |
+| | test | 728 | 69,139 | 3,017 | 1,127 |
+
+**The drone classifier's held-out area.** Its test polygons start at easting
+626,523 (the eastern 20% of `geo_folds.csv`). All of the west was open to its
+training, so labels there may be better than on new ground. In the east test
+window, 37% of the width was held out from the drone classifier; in the
+`train_east` training window, 62%. `collect` reports the two parts separately. If
+the retrained drone models use other areas, pass `--drone-holdout-x`.
+
+**Intervals** resample 96 m squares of ground (16 per half) or the blocks of dates.
+They hold the trained models fixed. For training noise, add `--seeds 1,2,3`.
+
+### Running it
+
+On gattaca2, from the repo root, with the `flower` env active:
+
+```bash
+source config/spatial_halves_20261012.sh
+python scripts/spatial_halves.py submit --dry-run
+python scripts/spatial_halves.py submit          # --after JOBID to wait for other jobs
+python scripts/spatial_halves.py status
+```
+
+This queues three tasks, at most two at a time: the two directions, and scoring
+the finished temporal models the same way (`temporal_e012.npz`). The same command
+resumes after a failure. Then on the Mac:
+
+```bash
+F=/Volumes/Earth03/flower
+rsync -a --exclude '*.pth' gattaca2:Documents/tree-flowering/202610_temporal_spatialhalves/ \
+  $F/202610_temporal_spatialhalves/
+python scripts/spatial_halves.py collect --runs $F/202610_temporal_spatialhalves
+python scripts/spatial_halves.py collect --runs $F/202610_temporal_spatialhalves --epoch 20
+```
+
+For new labels, make a split file (`split OUT.csv --chips NEW_CHIPS`), copy the
+config with the new chips, split, folds and runs, and pass the new `--chips`,
+`--split`, `--folds`, `--outlines` and `--classifications` to `collect`.
+
+### How much of the gap between the two existing tests is the test set
+
+`compare_spatial_temporal_tests.py compare` scores the temporal models on exactly
+the 56 east windows of the west/east test (same crowns, dates and labels). Output:
+`figs/20261228_spatial_halves/footing_*.csv` on Earth03.
+
+| | Precision, score 0.5 | Recall, score 0.5 | Detection AP | Leafless found | Flowering found | False alarms |
+|---|---|---|---|---|---|---|
+| Temporal, 142 chips, both halves | 0.50 | 0.41 | 0.35 | 0.73 | 0.33 | 0.033 |
+| Temporal, 56 chips, east | 0.47 | 0.36 | 0.30 | 0.67 | 0.32 | 0.034 |
+| West/east, 56 chips, east | 0.32 | 0.26 | 0.17 | 0.60 | 0.34 | 0.065 |
+
+- **The test set explains the smaller part:** 0.03 of the 0.17 gap in precision and
+  0.05 of the 0.15 in recall. The rest remains on identical windows: 0.14 (95%
+  interval over blocks of dates 0.11-0.17) and 0.10 (0.07-0.13).
+- **The west/east model gives twice the false alarms.** It finds fewer small
+  leafless crowns (0.37 against 0.53 at 36-100 m2), and about as many above 200 m2.
+  Flowering does not differ measurably.
+- **The two test sets are alike in crown size** (median event crown 146 and 147 m2).
+  The 56 east windows have fewer flowering events (17% against 23% of events), fewer
+  wet-season events (3% against 9%), and other species: *Hura crepitans*,
+  *Quararibea stenophylla* and *Cavanillesia platanifolia* are commoner, *Jacaranda
+  copaia* is rarer, and *Spondias mombin* is absent.
+- **What this cannot show.** The remaining gap is not space against time alone: the
+  west/east model saw 56 windows from 2021-2023, a temporal fold about 236 from
+  2021-2026. A saved model trained on the west of all 142 chips does no better on
+  these windows (mAP50 0.105 at epoch 12 and 0.149 at its best, against 0.168), so more
+  dates of the same ground did not close the gap. That model has no buffer and still
+  has fewer windows than a temporal fold. Epoch 12 is also the west/east model's best
+  epoch on this very test set, which favors it.
 
 ## Crown-level comparison with the drone classifications
 
