@@ -574,3 +574,17 @@ cloud masks. Ocean is left white, although CERES covers it.
   clear-sky sunlight, so part of the change may be drift in CERES.
   The change is used only for this diagnosis, not in the model.
 - It says whether the crown can be seen, not whether the event would be detected.
+
+## Clear-view thresholds
+
+`clear_view_thresholds.py` (2026-12-28) gives the days an event needs for a
+chance of at least one clear view, by start date. At BCI the BCI fit is applied
+to real past dates. An 80% chance needs 4 days in February (90% interval 3-7)
+and 17 in June (11-30); crowns give 4 (3-5) and 24 (11-32). Fitted without BCI,
+the model needs 33 in June. The error at held-out sites is the largest source of
+uncertainty. In the crown record, spells and unusual seasons lower the 7-day
+chance from 0.729 to 0.706. At the 21 other sites (independent days), the 90%
+intervals hold 63-74% of measured monthly chances for events up to 28 days, so
+they are too narrow. It needs `calibrate`, `fit`, `cross-validate` and
+`reliability` to have run first. Outputs: `figs/20261228_clear_view_thresholds`
+on Earth03/flower.

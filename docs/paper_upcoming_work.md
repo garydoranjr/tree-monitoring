@@ -161,7 +161,7 @@ been run on the new labels. For "No" items, tick "Built" when done.
 |---|---|---|---|---|---|---|
 | 1 | Degrade drone images of confirmed flowering crowns to 0.5, 1, 2 and 3 m, and measure when flowering can be told apart | "Measure all of observability", "Support the future-sensor claims" | Hand-labeled *Dipteryx oleifera* and *Jacaranda copaia* crowns, on flights whose outlines are in the mosaic's frame | **Yes.** More flowering labels in more species, corrected outlines, realigned mosaics | [ ] | [ ] |
 | 2 | Held-out year (2025), observed half: chance of a clear view fitted on earlier years, against the clear views of that year's drone episodes | "Test observability and detection on a held-out year" | *Dipteryx oleifera* episodes from the current classifications | **Yes.** Episodes come from the drone classifier. The detected half cannot be run until the Planet detector is retrained with 2025 held out | [ ] | [ ] |
-| 3 | Event duration needed for a given chance of a clear view (say 80%), by season, with uncertainty, from the NSRDB model | "Turn these into defensible thresholds" | Everything: uses cloud masks and weather only | **Partly.** The clear-view thresholds are final. The crown size and detection thresholds wait for the reruns | [ ] | [ ] |
+| 3 | Event duration needed for a given chance of a clear view (say 80%), by season, with uncertainty, from the NSRDB model | "Turn these into defensible thresholds" | Everything: uses cloud masks and weather only | **Partly.** The clear-view thresholds are final. The crown size and detection thresholds wait for the reruns | [x] | [ ] |
 | 4 | *Handroanthus guayacan* event length: days that crowns stay yellow, over more crowns; split trap events by gaps | "Check the *Handroanthus* event length" | Crowns checked by eye in the Planet and drone images | **Partly.** Trap splitting and crowns checked by eye are final. Any part that picks events from drone classifier calls is not | [ ] | [ ] |
 | 5 | Score layer 1 for the plot's flora: species that flower at the crown surface, species that are deciduous | "Score layer 1 for the BCI flora" | Everything: published tables and crown maps | **No** | [ ] | n/a |
 | 6 | Name all 79 trap codes in `trap_latin()` from Table 4 of the trap metadata | Trap durations (Fig. durations) | Everything | **No** | [ ] | n/a |
@@ -172,6 +172,21 @@ been run on the new labels. For "No" items, tick "Built" when done.
 | 11 | One plotting module for the drone and Planet evaluation figures | "Use matching evaluation figures", "Draw ... in one style" | Current result tables | **Yes.** The code is final; every figure it draws is remade | [ ] | [ ] |
 | 12 | Remake figures and Table 1 with crowns required to be 100% clear | "Decide whether to require fully clear crowns" | Everything | **Partly.** Clear-view figures and the clear-view column of Table 1 are final. Detection rates are remade | [ ] | [ ] |
 | 13 | Put the updated sunlight figure and numbers, and the redrawn satellite timeline, in the draft | "Extend the comparison with sunlight" | Everything | **No** | [ ] | n/a |
+
+**Status notes** (one per row, added as each is built):
+
+- **Row 3, built 2026-12-28** (`scripts/clear_view_thresholds.py`, commit
+  `f442d31`; `figs/20261228_clear_view_thresholds`). An 80% chance of at least
+  one clear view at BCI needs an event of 4 days starting in February (90%
+  interval 3-7) and 17 days starting in June (11-30); crown views give 4 (3-5)
+  and 24 (11-32). A 7-day event has a 0.91-0.94 chance in January-March and
+  about 0.50 in June-July, so the draft's rule that events shorter than a week
+  need drones is too strong for January-March. The model is too optimistic in
+  May-July (July, 7 days: 0.50 against 0.41 from crowns), and its 90% intervals
+  at the 21 other sites hold only 63-74% of measured monthly chances. The BCI
+  fit used the same crown views, so the agreement at BCI is not an independent
+  test. No rerun is needed after the new labels; the crown-size and detection
+  thresholds still wait for retraining. Not yet in the paper.
 
 For the "Yes" items, write each script so that the full rerun is one command:
 take the classification table, label table and outline set as arguments, and
