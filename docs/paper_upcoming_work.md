@@ -464,6 +464,17 @@ been run on the new labels. For "No" items, tick "Built" when done.
   in the pipeline or the paper. Rerun after new labels: the detection column
   only.
 
+**Cluster runs on current labels (rows 8-10), 2026-12-28.** The Mac could not
+reach gattaca2, so the jobs were sent through the Wigwag channel jpl #flower
+to the agent on the JPL machine, which pulls this repo's `origin` as its
+`public` remote. Row 8: train array 21205928 (18 tasks) and score array
+21205929, submitted 2026-12-28; the first folds trained cleanly at about 55 s
+per epoch, so about 6 h in all. Rows 9 and 10 were requested in messages 7 and
+8 of that channel, to queue after it. Outputs go to
+`~/Documents/tree-flowering/202610_temporal_{repeats,crownholdout,spatialhalves}`
+on gattaca2 and have to be copied to Earth03/flower (without `*.pth`) before
+each script's `collect` step can run on the Mac. **Not yet collected.**
+
 For the "Yes" items, write each script so that the full rerun is one command:
 take the classification table, label table and outline set as arguments, and
 keep the small-set choice (species, flights) as an option, not in the code.
