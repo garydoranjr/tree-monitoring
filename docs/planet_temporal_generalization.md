@@ -5,6 +5,7 @@ Scripts:
 - [`scripts/train_planet_image_maskrcnn.py`](../scripts/train_planet_image_maskrcnn.py), with `--folds/--fold` and `--save-epochs`
 - [`scripts/eval_temporal_cv.py`](../scripts/eval_temporal_cv.py)
 - [`scripts/temporal_repeats.py`](../scripts/temporal_repeats.py) (repeats over random folds)
+- [`scripts/crown_date_holdout.py`](../scripts/crown_date_holdout.py) (crowns and dates held out together)
 - [`scripts/plot_temporal_cv.py`](../scripts/plot_temporal_cv.py)
 - [`scripts/plot_temporal_cv_detail.py`](../scripts/plot_temporal_cv_detail.py)
 - [`scripts/coreg_planet_to_nearest_drone.py`](../scripts/coreg_planet_to_nearest_drone.py)
@@ -641,6 +642,151 @@ false alarms.
 (unseeded and `--seed 1`) differ at epoch 12 by 0.022 in `map_50`, 0.022 in IoU,
 0.026 in precision and 0.020 in recall. If the spread over repeats is of that
 size, the choice of folds adds little to the noise of training.
+
+## Holding out crowns and dates together
+
+**Status (2026-12-28):** built and tested on the Mac with 4 chips, 2 folds and 1
+epoch; not yet trained in full. The evidence from saved runs below needed no
+training.
+
+The temporal cross-validation tests new dates on trees the model has seen, so its
+score may include memory of individual crowns. Scripts:
+- `scripts/crown_date_holdout.py` submits, trains, scores, checks and tabulates;
+- `scripts/slurm/planet_crown_date_holdout.sh` is the array job it submits;
+- `scripts/crown_memory.py` holds the crown histories, baselines and intervals;
+- `scripts/crown_memory_evidence.py` makes the evidence from saved runs.
+
+### Design
+
+Each of the six temporal folds is trained twice, on the west or the east window of
+its training chips only (`--train-window left` or `right`): 12 runs. Each model
+scores both windows of its held-out chips and of the next fold's chips, whose dates
+it trained on.
+
+| Cell | Dates | Crowns |
+|---|---|---|
+| `new_seen` | new | seen in training on other dates |
+| `seen_new` | seen | new |
+| `new_new` | new | new |
+| `seen_seen` | seen | seen (training data: a measure of fit, not a test) |
+
+- **The cells hold the same crown-dates.** Each half is the training side once, so
+  every crown-date falls in every cell, and the models of all cells have the same
+  number of training windows. East-west differences cancel.
+- **A new crown has no pixel in the training half on any chip.** The windows share
+  no pixel. Scene shifts move some crowns across the line, so the 85 crowns that
+  touch both halves on some chip are left out (861 touch the west, 851 the east).
+- **Why not mask crowns inside the training chips.** An event crown without a label
+  is trained as background unless its area is ignored in the loss. The model would
+  also still see its pixels as context for its neighbors.
+- **Baselines on the same crown-dates.** Own-crown persistence is the crown's label
+  on its nearest clear date in the other folds. Same-species persistence is the
+  majority state of the other crowns of the species in the training half, on the
+  nearest training date (or the same date, for seen dates). For new crowns only the
+  second is available to the model.
+- **Intervals** resample date blocks and 96 m tiles together (500 draws). They do
+  not include the variation from training.
+- **Epochs 12 and 25 are both reported.** With half the windows, epoch 25 has about
+  the gradient steps of epoch 12 of the six-fold run. The main result is epoch 12,
+  the epoch the paper uses.
+
+**Weaknesses**
+- `new_seen` minus `new_new` is the value of having seen the same ground: the crown,
+  its neighbors and its surroundings. It is an upper bound on memory of the crown.
+- The model can still learn a species in one half and use it in the other. That is
+  not crown memory, and `new_new` includes it.
+- Crowns near the dividing line have neighbors of the same species in training.
+  `--buffer-m` leaves out crowns near the line.
+- Each model has half the training windows, so all cells should fall below the
+  six-fold run. `--six-fold-cache` puts that run on the same crown-dates.
+- There is one plot and one dividing line.
+
+### Running it
+
+On gattaca2, from the repo root, with the `flower` env active:
+
+```bash
+source config/temporal_cv_20261012.sh
+python scripts/crown_date_holdout.py submit --dry-run
+python scripts/crown_date_holdout.py submit      # --after JOBID to wait for other jobs
+python scripts/crown_date_holdout.py status
+```
+
+Run `submit` again to resume. Expect about 3-4 GPU hours, estimated from the 27
+minutes that a fold of the six-fold run took for 40 epochs. Then, on the Mac:
+
+```bash
+F=/Volumes/Earth03/flower
+rsync -a --exclude '*.pth' \
+  gattaca2:Documents/tree-flowering/202610_temporal_crownholdout/ $F/202610_temporal_crownholdout/
+python scripts/crown_date_holdout.py collect --runs $F/202610_temporal_crownholdout \
+  --six-fold-cache $F/figs/20261228_paper_clear100/materials/temporal_eval_cache.npz
+```
+
+For the rerun on new labels, pass `--chips`, `--folds` and `--runs` to `submit`, and
+also `--outlines` and `--classifications` to `collect`. `check` tests a new fold
+file: no held-out date, flight or block in training, and one grid for all chips.
+
+### What saved runs already show
+
+`crown_memory_evidence.py` scores one more saved model on all 142 chips: the
+checkpoint trained on the west windows of 56 chips (epoch 12). The other 86 chips
+are 76-812 days from its training dates. Tables are in
+`figs/20261228_crown_memory` on Earth03. All crown-dates are fully clear, and the
+intervals are as above.
+
+**Persistence.** The paper compares 0.54 with 0.35, but these are different
+measures. Both were recomputed:
+- 0.54 is an area-weighted overlap between two sets of drone labels: a flight's
+  event crowns against those of the flight of the nearest training chip, over every
+  mapped crown of at least 64 px, clouded or not.
+- 0.35 is a pixel IoU of the detector's masks with the label masks, on clear pixels.
+
+On the same 143,475 held-out crown-dates and with the same metrics, the two are about
+equal overall. The detector is ahead when training dates are far away:
+
+| Days to training | Detector overlap | Persistence overlap | Detector AUROC | Persistence AUROC |
+|---|---|---|---|---|
+| All | 0.50 (0.45-0.55) | 0.49 (0.40-0.55) | 0.86 | 0.80 |
+| 0-7 | 0.59 | 0.64 | 0.90 | 0.88 |
+| 8-14 | 0.53 | 0.52 | 0.86 | 0.82 |
+| 15-30 | 0.40 | 0.35 | 0.81 | 0.71 |
+| >30 | 0.33 (0.11-0.46) | 0.15 (0.08-0.23) | 0.83 | 0.61 |
+
+**Detection follows the crown's history** in the six-fold run:
+
+| Crown's labels on training dates | Leafless detected | Flowering detected | False alarms |
+|---|---|---|---|
+| Event on the nearest date | 0.81 of 4,246 | 0.53 of 659 | 0.30 of 3,065 |
+| Event, but not on the nearest date | 0.55 of 1,634 | 0.23 of 943 | 0.058 of 46,676 |
+| Never an event | 0.21 of 133 | 0.08 of 188 | 0.009 of 85,931 |
+
+No event crown-date lacked a clear training date, so "never seen" cannot be tested
+here. At equal species, season and crown size, an event on the nearest training date
+raises detection by 0.21 (0.13-0.28) for leafless and 0.24 (0.04-0.40) for flowering
+crowns, and false alarms by 0.23 (0.16-0.29).
+
+**Much of that is not memory.** The west-trained model never saw the east crowns, yet
+its false alarms there also rise with the crown's label on the six-fold run's nearest
+training date: by 0.20 (0.11-0.30), against 0.32 (0.21-0.43) for the six-fold model on
+the same 40,135 crown-dates. A crown near the end of its event, or with a wrong label,
+does look like an event. The excess of 0.12 (0.01-0.22) is what memory could explain.
+
+**New crowns on new dates are still detected.** On the 86 chips, the west-trained
+model reached:
+
+| | West (seen crowns) | East (new crowns) | Difference | Minus the same difference for the six-fold run |
+|---|---|---|---|---|
+| Crown AUROC | 0.85 | 0.82 | 0.04 (-0.02 to 0.09) | 0.03 (-0.02 to 0.08) |
+| Crown AP | 0.54 | 0.44 | 0.11 (-0.01 to 0.23) | 0.05 (-0.03 to 0.13) |
+| Leafless recall | 0.81 | 0.67 | 0.14 (0.06 to 0.22) | 0.11 (0.01 to 0.20) |
+| Flowering recall | 0.31 | 0.30 | 0.01 (-0.15 to 0.17) | -0.06 (-0.22 to 0.12) |
+
+**Limits.** The two models differ in training size (56 windows against about 237) and
+in how freely they flag crowns (7-8% against 3% false alarms), which affects
+differences in rates. The west checkpoint's training dates are far from its test dates,
+so it could remember a crown's habits but not its recent state. This bounds memory
+loosely and does not replace the trained test.
 
 ## Crown-level comparison with the drone classifications
 
