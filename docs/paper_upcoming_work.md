@@ -171,7 +171,7 @@ been run on the new labels. For "No" items, tick "Built" when done.
 | 10 | West/east split on all 142 chips, and with the halves swapped | "Rerun the spatial split on all 142 chips" | One run each way on current labels | **Yes**, as for 9 | [ ] | [ ] |
 | 11 | One plotting module for the drone and Planet evaluation figures | "Use matching evaluation figures", "Draw ... in one style" | Current result tables | **Yes.** The code is final; every figure it draws is remade | [ ] | [ ] |
 | 12 | Remake figures and Table 1 with crowns required to be 100% clear | "Decide whether to require fully clear crowns" | Everything | **Partly.** Clear-view figures and the clear-view column of Table 1 are final. Detection rates are remade | [x] | [ ] |
-| 13 | Put the updated sunlight figure and numbers, and the redrawn satellite timeline, in the draft | "Extend the comparison with sunlight" | Everything | **No** | [ ] | n/a |
+| 13 | Put the updated sunlight figure and numbers, and the redrawn satellite timeline, in the draft | "Extend the comparison with sunlight" | Everything | **No** | [x] | n/a |
 
 **Status notes** (one per row, added as each is built):
 
@@ -290,6 +290,24 @@ been run on the new labels. For "No" items, tick "Built" when done.
   repeat, a seed, an option to run without wandb, a rule for the number of
   epochs, a wrapper that picks the held-out model for each flight, and a
   decision on the eastern 20%.
+
+- **Row 13, done 2026-12-28** (paper commit `a6688a9`, not yet pushed to
+  Overleaf or mirrored to the Google Doc; reruns in
+  `figs/20261228_sunlight_timeline`). The draft now has the average-year
+  sunlight figure with the Lutz tower and then the AVA tower, January 2020 to
+  August 2026 (two-week means r = 0.82, was 0.75; per scene 0.48 over 1,850
+  scenes, was 0.44 over 1,232; median sunlight 75% when clear and 55% when
+  cloudy), the AVA citation (doi:10.60635/C3191Q), and the full-catalog
+  satellite timeline with its counts confirmed. The 100% clear-crown rule
+  does not affect the sunlight figure, which uses the share of plot pixels
+  that are clear. The data section now says that 53% is the share of days
+  with a scene we used (of 2,415 days from 2020-01-01), and adds the 529
+  unused scenes and 71% of days since July 2023. "Daily" and "near-daily"
+  were reworded in the abstract, introduction, layer 2 and discussion (for
+  example "an image on most days"); **Gary to check these wording changes.**
+  STRI has not quality-checked AVA solar records after early July 2025, and
+  AVA has no usable record on 25 days in May-June 2025; both are stated in
+  the paper. Still open: whether to draw sunlight with Fig. 4.
 
 For the "Yes" items, write each script so that the full rerun is one command:
 take the classification table, label table and outline set as arguments, and
@@ -546,7 +564,7 @@ avoids the diffuse-only clear-sky value of `illumination.py`.
 **Changed later on 2026-12-23** (Gary): the figure now shows only the average
 year, without the panel matching each scene to its exact 15 minutes, and the
 sunlight continues past the end of the Lutz record (2024-03-19) with the AVA
-tower. **The paper still has the old figure, caption and numbers.**
+tower. In the paper since 2026-12-28 (row 13 of the table above).
 
 - Average year, two-week means, January 2020 to August 2026: r = 0.82 (0.75 with
   Lutz alone).
@@ -819,8 +837,8 @@ the drone and drone labels for Planet, so say that in the captions.
 The method that may replace it is in `observability_model.md` (built 2026-12-23, not yet
 tested outside BCI).
 
-**Satellite timeline (`planet_timeline`, supplement): redrawn 2026-12-23, not yet
-in the paper.** It now shows every scene in Planet's catalog, not only those we
+**Satellite timeline (`planet_timeline`, supplement): redrawn 2026-12-23, in the
+paper since 2026-12-28.** It now shows every scene in Planet's catalog, not only those we
 used, because our search left out "preview" and most PS2 scenes (see
 `data_sources.md`). New file in `figs/20261223_paper/`. When it goes in:
 
