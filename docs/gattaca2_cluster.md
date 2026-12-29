@@ -107,3 +107,17 @@ hits the limit and retries forever. Set `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=
 for that one command (as a prefix, not with `export`). `sbatch` passes the shell's environment to
 the job, so exported thread limits would also make the job single-threaded.
 `scripts/temporal_repeats.py` sets them for itself and submits jobs without them.
+
+## GPFS outage of 2026-12-28
+
+`/scratch` hung cluster-wide for about 1.5 h on the evening of 2026-12-28
+(`ls /scratch` stuck on the login node and on gn01 and gn03; `/home` and Slurm
+kept working). Jobs staging chips sat in `rsync` in uninterruptible I/O with
+the GPU idle; moving them to another node did not help. Afterwards 140 of the
+711 files in
+`/scratch/tree-monitoring/20261012_full_label_extended2_mkl_x4_coreg_4band_stretch_stats_curated/`
+returned Input/output error, including 43 of the 142 chips, and gn01 was
+drained. Before using a chip set on `/scratch` again, check that it reads in
+full (for example `rsync -rcn` against the Earth03 copy) and restore it from
+Earth03 if not. The copies on gn01 and gn03 `/local/gdoran_flower` were
+complete at the time. `stage_chips` now stops the job when the copy fails.

@@ -475,6 +475,43 @@ per epoch, so about 6 h in all. Rows 9 and 10 were requested in messages 7 and
 on gattaca2 and have to be copied to Earth03/flower (without `*.pth`) before
 each script's `collect` step can run on the Mac. **Not yet collected.**
 
+**State at close of 2026-12-29 05:53 UTC (rows 8-10 still not collected).**
+The record is in jpl #flower, threads 1, 7 and 9.
+
+- Row 8 (repeats): done on the cluster, all 3 seeds trained and scored
+  (arrays 21205928, 21205929).
+- Row 9 (crown-and-date holdout): done, 12 of 12 runs (array 21207175), each
+  with `done.json`, `metrics.jsonl`, `scores_e012.npz` and `scores_e025.npz`.
+- Row 10 (west/east split): **failed** (array 21207432, 0 of 3 tasks). A GPFS
+  outage on gattaca2 that evening left 140 of the 711 files of the chip set on
+  `/scratch/tree-monitoring` unreadable (Input/output error), including 43 of
+  the 142 chips. It needs a rerun, about 1.5 GPU h: either restore the chip set
+  on `/scratch` from Earth03 first, or run on gn03, whose `/local` copy was
+  complete. Nothing is queued on the cluster.
+- `scripts/slurm/stage_chips.sh` used to carry on after a failed copy, which
+  is how the row 10 tasks got as far as training with a partial chip set; it
+  now stops the job (fixed on the Mac after the failure, not yet run on the
+  cluster).
+
+Next steps, from the Mac when gattaca2 is reachable:
+
+```
+F=/Volumes/Earth03/flower
+rsync -a --exclude '*.pth' gattaca2:Documents/tree-flowering/202610_temporal_repeats/ $F/202610_temporal_repeats/
+rsync -a --exclude '*.pth' gattaca2:Documents/tree-flowering/202610_temporal_crownholdout/ $F/202610_temporal_crownholdout/
+python scripts/temporal_repeats.py collect --runs $F/202610_temporal_repeats --seeds 1,2,3 \
+    --reference unseeded=$F/202610_temporal/temporal_cv.json,$F/figs/20261103_presentation/materials/temporal_eval_cache.npz \
+    --reference seed1=$F/202610_temporal_seed1/temporal_cv.json
+python scripts/crown_date_holdout.py collect --runs $F/202610_temporal_crownholdout \
+    --six-fold-cache $F/figs/20261228_paper_clear100/materials/temporal_eval_cache.npz
+```
+
+Then rerun row 10 (`source config/spatial_halves_20261012.sh; python
+scripts/spatial_halves.py submit`), copy `202610_temporal_spatialhalves` the
+same way, and run `python scripts/spatial_halves.py collect --runs
+$F/202610_temporal_spatialhalves` (and again with `--epoch 20`). Record the
+three results in the status notes above and change "Code only" to `[x]`.
+
 For the "Yes" items, write each script so that the full rerun is one command:
 take the classification table, label table and outline set as arguments, and
 keep the small-set choice (species, flights) as an option, not in the code.
